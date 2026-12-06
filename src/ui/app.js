@@ -35,6 +35,7 @@ import { play, initSound } from '../services/sound.js';
 import { getSetting, setSetting } from '../services/settings.js';
 import { commentate, stopNarration, preloadVoice } from '../services/voice.js';
 import { howToHtml, mountWalkthrough } from './tutorial.js';
+import { cover, reveal, transition, curtainNote, curtainCovered } from './curtain.js';
 
 const app = document.getElementById('app');
 const howto = document.getElementById('howto');
@@ -200,6 +201,7 @@ const RULE_PICS = {
   touch: `<svg viewBox="0 0 48 48">${picGrid((r, c) => (r >= 1 && r <= 2 && c >= 1 && c <= 2 ? '#86D9A0' : '#4a3a2e'))}${PIC_GEM(18, 18)}${PIC_GEM(29, 29)}<circle cx="24" cy="24" r="16" fill="none" stroke="#e5484d" stroke-width="2.6"/><path d="M12.7 35.3 35.3 12.7" stroke="#e5484d" stroke-width="2.6"/></svg>`,
 };
 const CLOCK_ICON = `<svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M12 9v4l2.5 2M9.5 2.5h5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const HELP_ICON = `<svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8.8 8.6a3.3 3.3 0 0 1 6.4 1.1c0 2.3-3.2 2.8-3.2 5"/><circle cx="12" cy="18.6" r=".9" fill="currentColor"/></g></svg>`;
 const GEAR_ICON = `<svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></g></svg>`;
 const TAP_ICON = `<svg viewBox="0 0 24 24"><path d="M9 11.5V5a1.6 1.6 0 0 1 3.2 0v5.2l.4-.1a1.6 1.6 0 0 1 3 .4l.2-.1a1.6 1.6 0 0 1 2.9.6l.2-.1a1.5 1.5 0 0 1 2.1 1.4V16a6 6 0 0 1-6 6h-1.4a6 6 0 0 1-4.5-2l-3.6-4.2a1.6 1.6 0 0 1 2.3-2.2z" fill="#fff6e0" stroke="#3a2412" stroke-width="1.4" stroke-linejoin="round"/><path d="M6.5 4.5 5 3M4 8H2M12 1V0" stroke="#fff6e0" stroke-width="1.4" stroke-linecap="round"/></svg>`;
 // A compass rose drawn in old ink for the corner of the map.
@@ -248,11 +250,11 @@ function openModal(html) {
 // Swaps what's on screen with a soft cross-fade where the browser supports it.
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 function screen(update) {
-  if (!document.startViewTransition || calm() || document.getElementById('boot')?.isConnected) {
+  if (calm() || curtainCovered() || document.getElementById('boot')?.isConnected) {
     update();
     return Promise.resolve();
   }
-  return document.startViewTransition(update).updateCallbackDone.catch(() => {});
+  return transition(update);
 }
 
 // ---------- Home ----------
@@ -517,22 +519,27 @@ async function startLevel(levelNumber) {
   session?.stopTimer?.();
   session = null;
   const info = levelInfo(levelNumber);
-  // The mine is usually built already; only show "Preparing" if it takes a moment.
-  const slow = setTimeout(() => {
+  // The tiles sweep in straight away while the mine is fetched (it's usually built already).
+  const animate = !calm() && !document.getElementById('boot')?.isConnected;
+  const building = fetchLevel(levelNumber).then(
+    (d) => ({ d }),
+    (err) => ({ err }),
+  );
+  let slow = 0;
+  if (animate) {
+    slow = setTimeout(() => curtainNote(`Digging level ${levelNumber}`), 900);
+    await cover();
+  }
+  const { d: data, err } = await building;
+  clearTimeout(slow);
+  if (err) {
     disposeMine();
     document.body.classList.remove('on-landing');
     document.body.classList.add('in-game');
-    app.innerHTML = `<section class="loading"><p>Preparing level ${levelNumber}</p><span class="loading-bar"><span></span></span></section>`;
-  }, 350);
-  let data;
-  try {
-    data = await fetchLevel(levelNumber);
-  } catch (err) {
-    clearTimeout(slow);
     app.innerHTML = `<section class="loading"><p>Couldn't build this mine. ${esc(err.message)}</p><button data-action="home">Back</button></section>`;
+    if (animate) reveal();
     return;
   }
-  clearTimeout(slow);
   const game = loadLevel(data);
   const n = game.size * game.size;
   session = {
@@ -558,19 +565,22 @@ async function startLevel(levelNumber) {
     session.usedPowerUps = saved.usedPowerUps || 0;
   }
   const timer = setInterval(() => {
-    if (document.hidden || !session || session.solved || session.intro) return;
+    if (document.hidden || !session || session.solved || session.intro || howto.open) return;
     session.elapsed++;
     if (session.elapsed % 5 === 0) saveSession();
     const el = document.getElementById('timer');
     if (el) el.textContent = formatTime(session.elapsed);
   }, 1000);
   session.stopTimer = () => clearInterval(timer);
-  await screen(() => {
-    disposeMine();
-    document.body.classList.remove('on-landing');
-    document.body.classList.add('in-game');
-    renderGame();
-  });
+  disposeMine();
+  document.body.classList.remove('on-landing');
+  document.body.classList.add('in-game');
+  renderGame();
+  if (animate) {
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    reveal();
+    await new Promise((r) => setTimeout(r, 200));
+  }
   openDailyChest();
   // The layer is announced only on the two hardest layers; easier mines just show the level.
   const tier = DIFFICULTIES.indexOf(session.info.difficulty);
@@ -593,6 +603,7 @@ function renderGame() {
             ${showsLayer(DIFFICULTIES.indexOf(info.difficulty)) ? `<span class="hud-layer">${esc(info.difficulty.name)}</span>` : ''}
           </div>
           <span class="hud-timer" aria-label="Time"><span class="ui-icon">${CLOCK_ICON}</span><b id="timer">${formatTime(session.elapsed)}</b></span>
+          <button class="hud-btn" data-action="howto" aria-label="How to play"><span class="ui-icon">${HELP_ICON}</span></button>
           <button class="hud-btn" data-action="settings" aria-label="Settings"><span class="ui-icon">${GEAR_ICON}</span></button>
         </div>
         <div class="hud-bar">
@@ -1634,7 +1645,7 @@ document.addEventListener('keydown', (e) => {
 
 let walkthrough = null;
 async function openHowTo() {
-  await ensureArt(['compass', 'map']);
+  await ensureArt(['compass', 'map', 'heart']);
   howto.innerHTML = howToHtml(ART);
   walkthrough?.stop();
   walkthrough = mountWalkthrough(howto, ART);
@@ -1651,48 +1662,35 @@ howto.addEventListener('close', () => {
   }
 });
 
-// The loading screen: a cute miner slides down a rope into the mine while the
-// game gets ready. How far down he is shows how much has loaded; when it's all
-// ready he lets go, lands and cheers, and the mine fades in behind him.
+// The loading screen: the logo gets dug out (tiles drop in, a pickaxe cracks
+// the rock, the diamond bursts out, the name lands). It is all CSS, so it runs
+// smoothly while the game loads, and it lasts about 3.3 seconds.
 const boot = document.getElementById('boot');
-let bootScene = null;
+const BOOT_MIN = 3300;
+const BOOT_FADE = 550;
+const bootStart = performance.now();
 function bootProgress(k) {
-  boot?.style.setProperty('--p', `${Math.round(k * 100)}%`);
-  bootScene?.setProgress(k);
-}
-async function mountBootScene() {
-  if (!boot) return;
-  try {
-    const { createRopeScene } = await import('../three/rope-scene.js');
-    if (!boot.isConnected || boot.classList.contains('out')) return;
-    bootScene = createRopeScene(boot.querySelector('canvas'), { reduceMotion: matchMedia('(prefers-reduced-motion: reduce)').matches });
-    // Let the first frame draw before the canvas fades in.
-    requestAnimationFrame(() => requestAnimationFrame(() => boot.classList.add('has-scene')));
-  } catch {}
+  boot?.style.setProperty('--p', k.toFixed(3));
 }
 // Roughly how long until the loader is gone, so the mine's own intro waits for it.
 function bootLeft() {
   if (!boot?.isConnected || boot.classList.contains('out')) return 0;
-  return 1700;
+  return Math.max(0, BOOT_MIN - (performance.now() - bootStart)) + BOOT_FADE;
 }
 async function hideBoot() {
   if (!boot) return;
   bootProgress(1);
-  // Wait for him to land, but never hold anyone up for more than 1.6 seconds.
-  if (bootScene) await Promise.race([bootScene.finish(), new Promise((r) => setTimeout(r, 1600))]);
+  const calmBoot = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const left = calmBoot ? 300 : BOOT_MIN - (performance.now() - bootStart);
+  if (left > 0) await new Promise((r) => setTimeout(r, left));
   boot.classList.add('out');
-  setTimeout(() => {
-    bootScene?.dispose();
-    bootScene = null;
-    boot.remove();
-  }, 700);
+  setTimeout(() => boot.remove(), BOOT_FADE + 100);
 }
 
 async function init() {
   initSound();
-  // Everything that can load side by side does: the loader, the player, the
-  // first mine, the 3D landing code and the item pictures.
-  const scene = mountBootScene();
+  // Everything that can load side by side does: the player, the first mine,
+  // the 3D landing code and the item pictures.
   bootProgress(0.05);
   const playerReady = loadPlayer().then(async (p) => {
     player = p;
@@ -1703,7 +1701,6 @@ async function init() {
     return fetchLevel(player.level).catch(() => {});
   });
   const landingCode = import('../three/mine.js').catch(() => {});
-  await scene;
   await new Promise((r) => requestAnimationFrame(() => r()));
   await loadArt();
   await playerReady;
