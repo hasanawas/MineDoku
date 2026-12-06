@@ -1,5 +1,5 @@
-// "How to play": the rules in plain words, and a narrated walkthrough that
-// plays a real mine step by step, like a short video with a voice-over.
+// "How to play": a narrated walkthrough that plays a real mine step by step,
+// like a short video with a voice-over. No reading needed.
 import { buildLevel } from '../core/build-level.js';
 import { loadLevel, RUBBLE, DUG, EMPTY } from '../core/game.js';
 import { VEIN_COLOURS, ITEM_BY_ID, RUBBLE_ICON, UI } from './items.js';
@@ -10,12 +10,11 @@ import { getSetting } from '../services/settings.js';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export function howToHtml(art) {
-  const img = (id) => (art[id] ? `<img src="${art[id]}" alt="" />` : ITEM_BY_ID[id]?.icon || '');
   return `
     <div class="howto">
       <header class="howto-head">
         <h2>How to play</h2>
-        <p class="muted">Every mine hides one treasure in each colour. You never need to guess.</p>
+        <button class="ghost icon-close" data-action="close-howto" aria-label="Close">&times;</button>
       </header>
 
       <section class="walkthrough" id="walkthrough">
@@ -24,38 +23,20 @@ export function howToHtml(art) {
           <div class="wt-side">
             <div class="wt-hearts" id="wt-hearts">${[0, 1, 2].map(() => `<span class="heart">${UI.heart}</span>`).join('')}</div>
             <div class="wt-tools" id="wt-tools">
-              <span class="item-icon">${img('compass')}</span>
-              <span class="item-icon">${img('map')}</span>
+              <span class="item-icon">${art.compass ? `<img src="${art.compass}" alt="" />` : ''}</span>
+              <span class="item-icon">${art.map ? `<img src="${art.map}" alt="" />` : ''}</span>
             </div>
           </div>
           <div class="wt-cover" id="wt-cover">
-            <button class="primary big wt-play" data-wt="play"><span class="ui-icon">${UI.play}</span>Watch the walkthrough</button>
-            <span class="muted">About a minute, with voice-over</span>
+            <button class="wt-play" data-wt="play" aria-label="Play the walkthrough"><span class="ui-icon">${UI.play}</span></button>
           </div>
         </div>
-        <p class="wt-caption" id="wt-caption" aria-live="polite"></p>
+        <div class="wt-step-head"><span class="wt-step-no" id="wt-step-no"></span><p class="wt-caption" id="wt-caption" aria-live="polite"></p></div>
         <div class="wt-controls">
-          <button class="ghost small" data-wt="restart">Restart</button>
-          <span class="wt-progress"><span id="wt-progress"></span></span>
-          <label class="wt-voice"><input type="checkbox" id="wt-voice" ${getSetting('voice') !== false ? 'checked' : ''} /> Voice-over</label>
+          <ol class="wt-steps" id="wt-steps" aria-label="Steps"></ol>
+          <label class="wt-voice"><input type="checkbox" id="wt-voice" ${getSetting('voice') !== false ? 'checked' : ''} /> Voice</label>
         </div>
       </section>
-
-      <ol class="rule-cards">
-        <li><strong>One per row</strong><span>Every row has exactly one treasure.</span></li>
-        <li><strong>One per column</strong><span>Every column has exactly one treasure.</span></li>
-        <li><strong>One per colour</strong><span>Every colour hides exactly one treasure.</span></li>
-        <li><strong>Never touching</strong><span>Treasures never sit next to each other, not even corner to corner.</span></li>
-      </ol>
-
-      <dl class="controls-list">
-        <div><dt>Tap</dt><dd>Tick a box with a cross where nothing can be. Tap again to untick it</dd></div>
-        <div><dt>Double tap</dt><dd>Dig. A wrong dig costs one of your 3 hearts</dd></div>
-        <div><dt>Drag</dt><dd>Cross out lots of boxes at once</dd></div>
-        <div><dt>After a find</dt><dd>Cross out its row, column, colour and the 8 boxes around it</dd></div>
-        <div><dt>${img('compass')} Compass</dt><dd>Shows your next safe move</dd></div>
-        <div><dt>${img('map')} Treasure Map</dt><dd>Reveals where one colour's treasure is</dd></div>
-      </dl>
 
       <div class="win-actions"><button class="primary" data-action="close-howto">Start digging</button></div>
     </div>`;
@@ -68,7 +49,8 @@ export function mountWalkthrough(root, art) {
   const { size, regions, solution } = game;
   const board = root.querySelector('#wt-board');
   const caption = root.querySelector('#wt-caption');
-  const progress = root.querySelector('#wt-progress');
+  const stepsEl = root.querySelector('#wt-steps');
+  const stepNo = root.querySelector('#wt-step-no');
   const cover = root.querySelector('#wt-cover');
   const voiceBox = root.querySelector('#wt-voice');
   board.style.setProperty('--n', size);
@@ -217,14 +199,15 @@ export function mountWalkthrough(root, art) {
       if (my !== token) return;
       const step = steps[k];
       caption.textContent = step.say;
-      progress.style.width = `${((k + 1) / steps.length) * 100}%`;
+      stepNo.textContent = `${k + 1}`;
+      [...stepsEl.children].forEach((d, j) => (d.className = j < k ? 'done' : j === k ? 'on' : ''));
       await Promise.all([narrate(step.say, { enabled: voiceBox.checked, clip: `tut-${String(k + 1).padStart(2, '0')}.mp3` }), step.run()]);
       if (my !== token) return;
       await wait(250);
     }
     if (my !== token) return;
     cover.hidden = false;
-    cover.querySelector('.wt-play').lastChild.textContent = 'Watch again';
+    cover.classList.add('again');
   }
 
   function stop() {
@@ -232,11 +215,12 @@ export function mountWalkthrough(root, art) {
     stopNarration();
   }
 
+  stepsEl.innerHTML = steps.map((_, k) => `<li><span class="sr-only">Step ${k + 1}</span></li>`).join('');
   paint();
   root.addEventListener('click', (e) => {
     const b = e.target.closest('[data-wt]');
     if (!b) return;
-    if (b.dataset.wt === 'play' || b.dataset.wt === 'restart') {
+    if (b.dataset.wt === 'play') {
       stop();
       start();
     }

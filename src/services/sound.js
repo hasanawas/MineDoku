@@ -161,6 +161,13 @@ const SFX = {
   win: () => [N.C5, N.E5, N.G5, N.C6].forEach((f, k) => note(f, { at: k * 0.11, dur: 0.6, gain: 0.11 })),
   // Behind the commentator: a bright rising sparkle with a warm chord.
   sting: () => sparkle(),
+  // Level start: a deep drum hit, a cymbal shimmer and a rising chord.
+  levelStart: () => {
+    note(55, { dur: 0.7, gain: 0.5 });
+    note(82, { at: 0.02, dur: 0.4, gain: 0.25, type: 'triangle' });
+    noise({ dur: 1.1, gain: 0.12, from: 9000, to: 3000 });
+    [N.C4, N.G4, N.C5, N.E5, N.G5].forEach((f, k) => note(f, { at: 0.12 + k * 0.07, dur: 0.9, gain: 0.07 }));
+  },
   bigSting: () => sparkle({ big: true }),
   sad: () => sadTrombone(0.15),
   // A cart rumbling along the rails, then braking.
