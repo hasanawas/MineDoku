@@ -1,12 +1,44 @@
-// Spoken cheers ("Impressive!", "Fantastic!") using the browser's built-in
-// speech synthesis, so there are no audio files and nothing to pay for.
+// The commentator. When a treasure is found, a crowd roars and a voice calls
+// it like a last-minute winner. Uses the browser's built-in speech, so there
+// are no files and nothing to pay for.
+//
+// For a real commentator's voice, drop recordings into src/assets/voice/ and
+// list them in CLIPS below (for example 'what-a-find.mp3'). Recorded clips are
+// used instead of the browser voice whenever they are listed.
 import { getSetting } from './settings.js';
+import { play, duck } from './sound.js';
+
+const CLIPS = {
+  find: [], // e.g. ['what-a-find.mp3', 'magnificent.mp3']
+  rare: [],
+  last: [],
+  miss: [],
+};
+
+const LINES = {
+  find: [
+    'Oh, what a find!',
+    'Impressive! Absolutely impressive!',
+    'Fantastic! Just fantastic!',
+    'Get in there!',
+    'Oh, that is magnificent!',
+    'Unbelievable!',
+    'What a moment!',
+    'Brilliant! Simply brilliant!',
+    'Right on the money!',
+    'Oh, you beauty!',
+  ],
+  rare: ['Oh, my word! A {item}! What a moment!', 'Unbelievable! A {item}! Unbelievable!', 'Oh, would you look at that! A {item}!'],
+  last: ['And that is the winner! The mine is cleared!', 'Oh, what a finish! That is the last one!', 'Game, set and match! Mine cleared!'],
+  miss: ['Oh no! So close!', 'Ooh, that is unlucky!', 'Oh, that hurts!', 'Not this time!'],
+};
 
 const synth = typeof window !== 'undefined' ? window.speechSynthesis : null;
 let voice = null;
+const counters = {};
 
-// Prefer a natural-sounding English voice when the device has one.
-const PREFERRED = [/Google UK English Male/i, /Google US English/i, /Daniel/i, /Samantha/i, /Aria|Jenny|Guy/i, /Natural/i];
+// Prefer a lively English voice when the device has one.
+const PREFERRED = [/Google UK English Male/i, /Daniel/i, /Arthur/i, /Guy|Ryan|Christopher/i, /Natural/i, /Google US English/i, /Alex/i];
 
 function pickVoice() {
   if (!synth) return null;
@@ -24,16 +56,83 @@ if (synth) {
   synth.addEventListener?.('voiceschanged', () => (voice = pickVoice()));
 }
 
-export function speak(text, { pitch = 1.08, rate = 1.02 } = {}) {
+function nextOf(list, key) {
+  counters[key] = ((counters[key] ?? Math.floor(Math.random() * list.length)) + 1) % list.length;
+  return list[counters[key]];
+}
+
+export function speak(text, { pitch = 1.12, rate = 1.14, delay = 0 } = {}) {
   if (!synth || !getSetting('voice')) return;
+  setTimeout(() => {
+    try {
+      synth.cancel();
+      // Shouted words come out better in capitals on some voices.
+      const u = new SpeechSynthesisUtterance(text);
+      if (voice) u.voice = voice;
+      u.lang = voice?.lang || 'en-GB';
+      u.pitch = pitch;
+      u.rate = rate;
+      u.volume = 1;
+      synth.speak(u);
+    } catch {}
+  }, delay);
+}
+
+function playClip(kind) {
+  const list = CLIPS[kind];
+  if (!list?.length) return false;
+  const file = nextOf(list, `clip-${kind}`);
+  const audio = new Audio(new URL(`../assets/voice/${file}`, import.meta.url));
+  audio.volume = 1;
+  audio.play().catch(() => {});
+  return true;
+}
+
+// kind: 'find' | 'rare' | 'last' | 'miss'
+export function commentate(kind, { item = '' } = {}) {
+  const loud = kind !== 'miss';
+  if (loud) {
+    play(kind === 'find' ? 'crowd' : 'bigCrowd');
+    duck(kind === 'find' ? 2.4 : 3.4);
+  }
+  if (!getSetting('voice')) return;
+  if (playClip(kind)) return;
+  const line = nextOf(LINES[kind], kind).replace('{item}', item.toLowerCase());
+  speak(line, kind === 'miss' ? { pitch: 0.95, rate: 1, delay: 450 } : { pitch: 1.15, rate: 1.16, delay: 120 });
+}
+
+// A calm narrator for the walkthrough. Resolves when the line has been read,
+// or after a reading-time estimate when speech is off or unavailable.
+export function narrate(text, { enabled = true } = {}) {
+  const estimate = 900 + text.split(/\s+/).length * 330;
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      resolve();
+    };
+    const timer = setTimeout(finish, estimate + (enabled && synth ? 2500 : 0));
+    if (!enabled || !synth) return;
+    try {
+      synth.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      if (voice) u.voice = voice;
+      u.lang = voice?.lang || 'en-GB';
+      u.pitch = 1;
+      u.rate = 0.98;
+      u.onend = () => setTimeout(finish, 350);
+      u.onerror = () => setTimeout(finish, estimate);
+      synth.speak(u);
+    } catch {
+      setTimeout(finish, estimate);
+    }
+  });
+}
+
+export function stopNarration() {
   try {
-    synth.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    if (voice) u.voice = voice;
-    u.lang = voice?.lang || 'en-GB';
-    u.pitch = pitch;
-    u.rate = rate;
-    u.volume = 1;
-    synth.speak(u);
+    synth?.cancel();
   } catch {}
 }

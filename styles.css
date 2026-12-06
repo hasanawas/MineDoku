@@ -2157,3 +2157,507 @@ dialog::backdrop {
 .ride .blast-title {
   animation: none;
 }
+
+/* ---------- Losing a life ---------- */
+.heart {
+  position: relative;
+  width: 24px;
+  height: 24px;
+}
+.heart.breaking {
+  color: #ef6b5a;
+  animation: heart-pulse 0.3s var(--ease);
+}
+.heart .half {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+.heart .half svg {
+  width: 100%;
+  height: 100%;
+}
+.heart .half.left {
+  clip-path: polygon(0 0, 52% 0, 40% 30%, 56% 52%, 42% 75%, 50% 100%, 0 100%);
+  animation: half-left 0.9s 0.25s cubic-bezier(0.5, 0, 0.9, 0.6) forwards;
+}
+.heart .half.right {
+  clip-path: polygon(52% 0, 100% 0, 100% 100%, 50% 100%, 42% 75%, 56% 52%, 40% 30%);
+  animation: half-right 0.9s 0.25s cubic-bezier(0.5, 0, 0.9, 0.6) forwards;
+}
+.heart .minus {
+  position: absolute;
+  left: 50%;
+  top: -4px;
+  transform: translateX(-50%);
+  font: 700 0.85rem var(--mono);
+  color: #ef6b5a;
+  animation: minus-up 1s var(--ease) forwards;
+  pointer-events: none;
+}
+@keyframes heart-pulse {
+  50% {
+    transform: scale(1.35);
+  }
+}
+@keyframes half-left {
+  20% {
+    transform: translate(-2px, 0) rotate(-8deg);
+    filter: grayscale(0.4);
+  }
+  to {
+    transform: translate(-10px, 26px) rotate(-40deg);
+    opacity: 0;
+    filter: grayscale(1);
+  }
+}
+@keyframes half-right {
+  20% {
+    transform: translate(2px, 0) rotate(8deg);
+    filter: grayscale(0.4);
+  }
+  to {
+    transform: translate(10px, 26px) rotate(40deg);
+    opacity: 0;
+    filter: grayscale(1);
+  }
+}
+@keyframes minus-up {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 6px);
+  }
+  25% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: translate(-50%, -22px);
+  }
+}
+.heart.lost {
+  animation: fadein 0.4s var(--ease);
+}
+.hurt {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 40;
+  box-shadow: inset 0 0 120px 30px rgba(220, 50, 40, 0.45);
+  animation: hurt 0.9s var(--ease) forwards;
+}
+@keyframes hurt {
+  from {
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+.board-wrap.jolt {
+  animation: jolt 0.4s var(--ease);
+}
+@keyframes jolt {
+  20% {
+    transform: translateX(-7px);
+  }
+  40% {
+    transform: translateX(6px);
+  }
+  60% {
+    transform: translateX(-4px);
+  }
+  80% {
+    transform: translateX(2px);
+  }
+}
+.ride .blast-title .haul {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+.ride .blast-title .pill.big {
+  background: rgba(234, 165, 60, 0.16);
+  border-color: rgba(234, 165, 60, 0.4);
+  color: #ffe2a8;
+  font-weight: 700;
+}
+.ride.arrived .haul .pill {
+  animation: word-in 0.45s cubic-bezier(0.2, 1.5, 0.35, 1) both;
+}
+.ride.arrived .haul .pill + .pill {
+  animation-delay: 0.1s;
+}
+
+/* ---------- Cleared mine: the 3D treasure chest ---------- */
+.reward {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  display: grid;
+  grid-template-rows: 1fr auto;
+  background:
+    radial-gradient(60% 50% at 50% 38%, rgba(255, 190, 100, 0.16), transparent 70%),
+    #0c0907;
+  animation: fadein 0.35s var(--ease);
+}
+.reward-canvas {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  display: block;
+}
+.reward-panel {
+  width: min(440px, 92vw);
+  margin: 0 auto;
+  padding: 0 0 max(24px, env(safe-area-inset-bottom));
+  text-align: center;
+  animation: word-in 0.5s 0.5s var(--ease) both;
+}
+.reward-panel h2 {
+  font-size: 1.8rem;
+  margin: 0 0 4px;
+}
+.reward-panel > .muted {
+  margin: 0 0 12px;
+}
+.reward-note {
+  margin: 0 0 8px;
+  color: #e2c999;
+  font-size: 0.95rem;
+}
+.reward-fallback {
+  align-self: center;
+  justify-content: center;
+}
+.wallet {
+  border: none;
+  background: none;
+  padding: 0;
+  display: flex;
+  gap: 8px;
+  cursor: pointer;
+}
+.wallet:hover .pill {
+  border-color: rgba(243, 236, 225, 0.22);
+}
+.shop-pill {
+  gap: 6px;
+  color: var(--accent);
+  font-weight: 600;
+}
+.shop-pill .ui-icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* ---------- Shop ---------- */
+dialog.sheet:has(.shop) {
+  max-width: min(640px, 94vw);
+}
+.shop-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.shop-head h2 {
+  margin: 0;
+}
+.shop-head .wallet {
+  cursor: default;
+}
+.shop-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  background: var(--paper);
+  border-radius: 12px;
+  margin-bottom: 16px;
+}
+.shop-tabs button {
+  flex: 1;
+  border: none;
+  background: transparent;
+  color: var(--ink-soft);
+  box-shadow: none;
+}
+.shop-tabs button.active {
+  background: var(--raised);
+  color: var(--ink);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 2px 0 #0c0a08;
+}
+.shop-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 12px;
+  max-height: 56vh;
+  overflow: auto;
+}
+.shop-card {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 6px;
+  padding: 12px 12px 14px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #2a231d, #201b17);
+  border: 1px solid var(--line);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 3px 0 #0c0a08;
+}
+.shop-card.equipped {
+  border-color: rgba(234, 165, 60, 0.5);
+}
+.shop-art {
+  width: 96px;
+  height: 96px;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle, rgba(255, 210, 140, 0.12), transparent 70%);
+}
+.shop-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 6px 8px rgba(0, 0, 0, 0.55));
+}
+.shop-card .small {
+  font-size: 0.82rem;
+  line-height: 1.35;
+}
+.shop-card button {
+  margin-top: 4px;
+  min-width: 96px;
+  display: inline-flex;
+  justify-content: center;
+  gap: 8px;
+}
+.price {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--mono);
+  font-weight: 700;
+}
+.price .item-icon {
+  width: 18px;
+  height: 18px;
+}
+.tag {
+  margin-top: 4px;
+  font-size: 0.8rem;
+  color: var(--accent);
+  padding: 6px 10px;
+}
+.shop-foot {
+  margin: 14px 0 0;
+}
+
+/* ---------- How to play ---------- */
+dialog.howto-sheet {
+  max-width: min(720px, 96vw);
+  max-height: 92vh;
+  overflow: auto;
+}
+.howto-head h2 {
+  margin: 0 0 4px;
+}
+.howto-head p {
+  margin: 0 0 16px;
+}
+.walkthrough {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 14px;
+  margin-bottom: 18px;
+}
+.wt-stage {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 300px) auto;
+  gap: 16px;
+  justify-content: center;
+  align-items: center;
+  min-height: 260px;
+}
+.wt-board {
+  --n: 5;
+  width: 100%;
+  max-width: 300px;
+  transform: none;
+  pointer-events: none;
+}
+.wt-board .cell {
+  display: grid;
+}
+.wt-board .cell.wt-hi {
+  outline: 3px solid #ffd27a;
+  outline-offset: 1px;
+  z-index: 1;
+}
+.wt-board .cell.wt-warn {
+  outline: 3px dashed var(--bad);
+  outline-offset: 1px;
+}
+.wt-board .cell.wt-tap {
+  transform: translateY(2px) scale(0.94);
+}
+.wt-board .cell.wt-found {
+  animation: heart-pulse 0.5s var(--ease);
+}
+.wt-side {
+  display: grid;
+  gap: 18px;
+  justify-items: center;
+}
+.wt-hearts,
+.wt-tools {
+  display: flex;
+  gap: 6px;
+  opacity: 0.15;
+  transition: opacity 0.4s var(--ease);
+}
+.wt-hearts.show,
+.wt-tools.show {
+  opacity: 1;
+}
+.wt-tools .item-icon {
+  width: 52px;
+  height: 52px;
+}
+.wt-pop {
+  animation: heart-pulse 0.4s var(--ease);
+}
+.wt-cover {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 8px;
+  background: rgba(20, 16, 13, 0.72);
+  backdrop-filter: blur(3px);
+  border-radius: 12px;
+}
+.wt-cover[hidden] {
+  display: none;
+}
+.wt-play {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.wt-caption {
+  min-height: 3em;
+  margin: 12px 4px 8px;
+  font-size: 1.02rem;
+  line-height: 1.45;
+}
+.wt-controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 0.85rem;
+  color: var(--ink-soft);
+}
+.wt-progress {
+  flex: 1;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(243, 236, 225, 0.1);
+  overflow: hidden;
+}
+.wt-progress span {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: var(--accent);
+  transition: width 0.4s var(--ease);
+}
+.wt-voice {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  cursor: pointer;
+}
+.rule-cards {
+  list-style: none;
+  margin: 0 0 16px;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+}
+.rule-cards li {
+  display: grid;
+  gap: 4px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  font-size: 0.9rem;
+  color: var(--ink-soft);
+}
+.rule-cards strong {
+  color: var(--ink);
+}
+.controls-list {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 18px;
+}
+.controls-list > div {
+  display: grid;
+  grid-template-columns: 150px 1fr;
+  gap: 12px;
+  font-size: 0.92rem;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+.controls-list dt {
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.controls-list dt img {
+  width: 22px;
+  height: 22px;
+}
+.controls-list dd {
+  margin: 0;
+  color: var(--ink-soft);
+}
+.landing-howto {
+  color: #e8dccb;
+}
+@media (max-width: 600px) {
+  .wt-stage {
+    grid-template-columns: 1fr;
+  }
+  .wt-side {
+    grid-auto-flow: column;
+  }
+  .controls-list > div {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+  .reward-panel h2 {
+    font-size: 1.5rem;
+  }
+}
+.shop-head .shop-pill {
+  display: none;
+}
+.shop-tabs button {
+  white-space: nowrap;
+  padding: 0.5rem 0.4rem;
+}

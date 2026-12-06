@@ -135,6 +135,7 @@ const line = (body) =>
 
 export const UI = {
   back: line('<path d="M15 6 L9 12 L15 18"/>'),
+  bag: line('<path d="M5.5 8.5 H18.5 L17.5 20 H6.5 Z"/><path d="M9 8.5 V7 a3 3 0 0 1 6 0 V8.5"/>'),
   check: line('<path d="M5 12.5 L10 17 L19 7.5"/>'),
   play: svg('<path d="M8 5.5 L18.5 12 L8 18.5 Z" fill="currentColor"/>', '0 0 24 24'),
   heart: svg(

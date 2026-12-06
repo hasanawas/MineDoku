@@ -348,16 +348,153 @@ export function treasureMap() {
   return g;
 }
 
-export const BUILDERS = { dynamite, gold, silver, torch, pickaxe, crystal, fossil, ruby, diamond, compass, map: treasureMap };
+export function heart() {
+  const shape = new THREE.Shape();
+  shape.moveTo(0, -0.9);
+  shape.bezierCurveTo(-0.2, -0.65, -1, -0.25, -1, 0.25);
+  shape.bezierCurveTo(-1, 0.75, -0.4, 0.95, 0, 0.5);
+  shape.bezierCurveTo(0.4, 0.95, 1, 0.75, 1, 0.25);
+  shape.bezierCurveTo(1, -0.25, 0.2, -0.65, 0, -0.9);
+  const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.3, bevelEnabled: true, bevelThickness: 0.22, bevelSize: 0.2, bevelSegments: 8, curveSegments: 32 });
+  geo.center();
+  const m = new THREE.Mesh(geo, new THREE.MeshPhysicalMaterial({ color: 0xe0413a, roughness: 0.2, clearcoat: 1, clearcoatRoughness: 0.1 }));
+  const g = new THREE.Group();
+  g.add(m);
+  g.rotation.set(0.15, -0.35, 0);
+  return g;
+}
+
+// A treasure chest. Returns the group; the lid is group.userData.lid.
+export function chest() {
+  const g = new THREE.Group();
+  const wood = new THREE.MeshStandardMaterial({ color: 0x6b4226, roughness: 0.7 });
+  const trim = mat.brass();
+  const base = new THREE.Mesh(new RoundedBoxGeometry(2.2, 1.1, 1.4, 4, 0.06), wood);
+  base.position.y = 0.55;
+  g.add(base);
+  // Inside: a dark hollow so the treasure shows up.
+  const inside = new THREE.Mesh(new THREE.BoxGeometry(2.02, 0.05, 1.22), new THREE.MeshStandardMaterial({ color: 0x24160d, roughness: 1 }));
+  inside.position.y = 1.1;
+  g.add(inside);
+  for (const x of [-0.85, 0.85]) {
+    const band = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.14, 1.44), trim);
+    band.position.set(x, 0.55, 0);
+    g.add(band);
+  }
+  const rim = new THREE.Mesh(new THREE.BoxGeometry(2.24, 0.1, 1.44), trim);
+  rim.position.y = 1.08;
+  g.add(rim);
+  const lock = new THREE.Mesh(new RoundedBoxGeometry(0.32, 0.38, 0.1, 3, 0.04), trim);
+  lock.position.set(0, 0.85, 0.72);
+  g.add(lock);
+  // The lid, hinged along the back edge.
+  const hinge = new THREE.Group();
+  hinge.position.set(0, 1.1, -0.7);
+  const lidGeo = new THREE.CylinderGeometry(0.7, 0.7, 2.2, 32, 1, false, 0, Math.PI);
+  lidGeo.rotateZ(Math.PI / 2);
+  lidGeo.rotateX(-Math.PI / 2);
+  const lid = new THREE.Mesh(lidGeo, wood);
+  lid.position.z = 0.7;
+  hinge.add(lid);
+  for (const x of [-0.85, 0.85]) {
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.72, 0.14, 32, 1, true, 0, Math.PI), trim);
+    band.geometry.rotateZ(Math.PI / 2);
+    band.geometry.rotateX(-Math.PI / 2);
+    band.material = trim;
+    band.position.set(x, 0, 0.7);
+    hinge.add(band);
+  }
+  g.add(hinge);
+  g.userData.lid = hinge;
+  g.traverse((o) => {
+    if (o.isMesh) {
+      o.castShadow = true;
+      o.receiveShadow = true;
+    }
+  });
+  return g;
+}
+
+function minerPreview(helmet) {
+  return () => {
+    const m = miner({ helmet });
+    const head = m.head;
+    head.remove(m.beam, m.lamp, m.lamp.target);
+    head.parent?.remove(head);
+    head.position.set(0, 0, 0);
+    head.rotation.set(0.1, -0.5, 0);
+    return head;
+  };
+}
+function cartPreview(style) {
+  return () => {
+    const c = cart({ style });
+    c.rotation.y = -0.6;
+    return c;
+  };
+}
+function prospectorPack() {
+  const g = new THREE.Group();
+  const c = compass();
+  c.position.set(-0.7, 0.2, 0.2);
+  c.scale.setScalar(0.75);
+  const m = treasureMap();
+  m.position.set(0.6, -0.1, -0.3);
+  m.scale.setScalar(0.8);
+  g.add(m, c);
+  return g;
+}
+
+export const BUILDERS = {
+  dynamite,
+  gold,
+  silver,
+  torch,
+  pickaxe,
+  crystal,
+  fossil,
+  ruby,
+  diamond,
+  compass,
+  map: treasureMap,
+  heart,
+  chest,
+  pack: prospectorPack,
+  'helmet-classic': minerPreview('classic'),
+  'helmet-ember': minerPreview('ember'),
+  'helmet-cobalt': minerPreview('cobalt'),
+  'helmet-frost': minerPreview('frost'),
+  'helmet-golden': minerPreview('golden'),
+  'cart-timber': cartPreview('timber'),
+  'cart-iron': cartPreview('iron'),
+  'cart-copper': cartPreview('copper'),
+  'cart-golden': cartPreview('golden'),
+};
+
+// Shop styles ------------------------------------------------------------------
+
+export const HELMETS = {
+  classic: { color: 0xf2b632, metalness: 0.1, roughness: 0.35 },
+  ember: { color: 0xc8402e, metalness: 0.1, roughness: 0.35 },
+  cobalt: { color: 0x2f62b8, metalness: 0.15, roughness: 0.3 },
+  frost: { color: 0xeef1f4, metalness: 0.05, roughness: 0.3 },
+  golden: { color: 0xe8a524, metalness: 1, roughness: 0.2 },
+};
+export const CARTS = {
+  timber: { color: 0x5b3d2a, metalness: 0.2, roughness: 0.75 },
+  iron: { color: 0x4a5058, metalness: 0.85, roughness: 0.4 },
+  copper: { color: 0xb5653a, metalness: 0.9, roughness: 0.3 },
+  golden: { color: 0xe0a32c, metalness: 1, roughness: 0.22 },
+};
 
 // The miner --------------------------------------------------------------------
 
-export function miner() {
+export function miner({ helmet = 'classic' } = {}) {
   const skin = new THREE.MeshStandardMaterial({ color: 0xe0a67f, roughness: 0.7 });
   const overalls = new THREE.MeshStandardMaterial({ color: 0x2e4a6b, roughness: 0.85 });
   const shirt = new THREE.MeshStandardMaterial({ color: 0xb5562f, roughness: 0.9 });
   const boots = new THREE.MeshStandardMaterial({ color: 0x3a2a1f, roughness: 0.7 });
-  const hatMat = new THREE.MeshStandardMaterial({ color: 0xf2b632, roughness: 0.35, metalness: 0.1 });
+  const hatMat = new THREE.MeshStandardMaterial({ ...(HELMETS[helmet] || HELMETS.classic) });
   const beard = new THREE.MeshStandardMaterial({ color: 0x5a3b26, roughness: 1 });
   const dark = new THREE.MeshStandardMaterial({ color: 0x1b1612, roughness: 0.5 });
 
@@ -500,16 +637,17 @@ export function miner() {
 
 // The mine cart -------------------------------------------------------------------
 
-export function cart() {
+export function cart({ style = 'timber', showLoad = true } = {}) {
   const g = new THREE.Group();
   const body = new THREE.Group();
-  const plate = new THREE.MeshStandardMaterial({ color: 0x5b3d2a, roughness: 0.75, metalness: 0.2 });
+  const finish = CARTS[style] || CARTS.timber;
+  const plate = new THREE.MeshStandardMaterial({ ...finish });
   const iron = mat.darkSteel();
   // A tapered tub: wider on top, built from a four-sided cylinder.
   const tubGeo = new THREE.CylinderGeometry(1.05, 0.78, 0.9, 4, 1, true);
   tubGeo.rotateY(Math.PI / 4);
   tubGeo.scale(1, 1, 0.68);
-  const tub = new THREE.Mesh(tubGeo, new THREE.MeshStandardMaterial({ color: 0x5b3d2a, roughness: 0.75, metalness: 0.2, side: THREE.DoubleSide, flatShading: true }));
+  const tub = new THREE.Mesh(tubGeo, new THREE.MeshStandardMaterial({ ...finish, side: THREE.DoubleSide, flatShading: true }));
   const floor = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.05, 0.75), plate);
   floor.position.y = -0.43;
   body.add(tub, floor);
@@ -565,6 +703,7 @@ export function cart() {
   load.add(gemA, gemB, gemC);
   load.position.y = 1.08;
   g.add(load);
+  load.visible = showLoad;
   // Wheels and axles.
   const wheels = [];
   for (const x of [-0.45, 0.45]) {

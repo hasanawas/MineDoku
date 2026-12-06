@@ -62,6 +62,106 @@ function noise({ at = 0, dur = 0.6, gain = 0.5, from = 1800, to = 120 } = {}) {
   src.start(t);
 }
 
+// A stadium crowd: band-passed noise that swells and rumbles, with a few
+// voices shouting over it.
+function crowd({ at = 0, dur = 2.4, gain = 0.32 } = {}) {
+  const ac = audio();
+  if (!ac) return;
+  const t = ac.currentTime + at;
+  const len = Math.floor(ac.sampleRate * dur);
+  const buffer = ac.createBuffer(2, len, ac.sampleRate);
+  for (let ch = 0; ch < 2; ch++) {
+    const d = buffer.getChannelData(ch);
+    let last = 0;
+    for (let i = 0; i < len; i++) {
+      // Slightly smoothed noise sounds more like many distant voices.
+      last = last * 0.55 + (Math.random() * 2 - 1) * 0.45;
+      d[i] = last;
+    }
+  }
+  const src = ac.createBufferSource();
+  src.buffer = buffer;
+  const band = ac.createBiquadFilter();
+  band.type = 'bandpass';
+  band.frequency.setValueAtTime(700, t);
+  band.frequency.linearRampToValueAtTime(1100, t + 0.4);
+  band.frequency.linearRampToValueAtTime(800, t + dur);
+  band.Q.value = 0.55;
+  const g = ac.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(gain, t + 0.28);
+  g.gain.setValueAtTime(gain, t + 0.5);
+  g.gain.exponentialRampToValueAtTime(gain * 0.55, t + dur * 0.6);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  // A slow wobble, like a crowd breathing in and out.
+  const lfo = ac.createOscillator();
+  const lfoGain = ac.createGain();
+  lfo.frequency.value = 5.5;
+  lfoGain.gain.value = gain * 0.18;
+  lfo.connect(lfoGain).connect(g.gain);
+  src.connect(band).connect(g).connect(master);
+  src.start(t);
+  lfo.start(t);
+  lfo.stop(t + dur);
+  // Shouts: voices gliding up, then falling away.
+  for (let k = 0; k < 7; k++) {
+    const o = ac.createOscillator();
+    const og = ac.createGain();
+    const f = ac.createBiquadFilter();
+    o.type = 'sawtooth';
+    const st = t + 0.05 + Math.random() * 0.35;
+    const base = 280 + Math.random() * 380;
+    o.frequency.setValueAtTime(base, st);
+    o.frequency.exponentialRampToValueAtTime(base * 1.45, st + 0.25);
+    o.frequency.exponentialRampToValueAtTime(base * 1.1, st + 1.1);
+    f.type = 'bandpass';
+    f.frequency.value = 1200;
+    f.Q.value = 1.2;
+    og.gain.setValueAtTime(0.0001, st);
+    og.gain.exponentialRampToValueAtTime(0.012, st + 0.12);
+    og.gain.exponentialRampToValueAtTime(0.0001, st + 1.2);
+    o.connect(f).connect(og).connect(master);
+    o.start(st);
+    o.stop(st + 1.3);
+  }
+}
+
+// A sad trombone: four falling notes with a wobble on the last.
+function sadTrombone(at = 0) {
+  const ac = audio();
+  if (!ac) return;
+  const notes = [311.13, 293.66, 277.18, 261.63];
+  notes.forEach((freq, k) => {
+    const t = ac.currentTime + at + k * 0.32;
+    const len = k === 3 ? 0.9 : 0.3;
+    const o = ac.createOscillator();
+    const f = ac.createBiquadFilter();
+    const g = ac.createGain();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(freq / 2, t);
+    if (k === 3) {
+      const vib = ac.createOscillator();
+      const vg = ac.createGain();
+      vib.frequency.value = 6;
+      vg.gain.value = 4;
+      vib.connect(vg).connect(o.frequency);
+      vib.start(t + 0.15);
+      vib.stop(t + len);
+      o.frequency.linearRampToValueAtTime(freq / 2 - 8, t + len);
+    }
+    f.type = 'lowpass';
+    f.frequency.value = 900;
+    f.Q.value = 2;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.14, t + 0.04);
+    g.gain.setValueAtTime(0.12, t + len - 0.08);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+    o.connect(f).connect(g).connect(master);
+    o.start(t);
+    o.stop(t + len + 0.05);
+  });
+}
+
 const N = { C4: 261.63, E4: 329.63, G4: 392, A4: 440, C5: 523.25, D5: 587.33, E5: 659.25, G5: 783.99, A5: 880, C6: 1046.5, E6: 1318.5 };
 
 const SFX = {
@@ -84,8 +184,31 @@ const SFX = {
     noise({ dur: 0.9, gain: 0.6, from: 2400, to: 80 });
   },
   win: () => [N.C5, N.E5, N.G5, N.C6].forEach((f, k) => note(f, { at: k * 0.11, dur: 0.6, gain: 0.11 })),
+  crowd: () => {
+    crowd();
+    note(65, { dur: 0.35, gain: 0.4 }); // a drum hit under the roar
+  },
+  bigCrowd: () => {
+    crowd({ dur: 3.2, gain: 0.42 });
+    note(55, { dur: 0.5, gain: 0.45 });
+    note(65, { at: 0.18, dur: 0.4, gain: 0.35 });
+  },
+  sad: () => sadTrombone(0.15),
+  heartbreak: () => {
+    noise({ dur: 0.12, gain: 0.25, from: 4000, to: 800 }); // the crack
+    note(220, { at: 0.02, dur: 0.25, gain: 0.12, type: 'triangle' });
+  },
   reward: () => [N.G5, N.C6, N.E6].forEach((f, k) => note(f, { at: k * 0.08, dur: 0.35, gain: 0.07, type: 'triangle' })),
 };
+
+// Lowers the music for a moment so a cheer can be heard.
+export function duck(seconds = 2.5) {
+  if (!ctx || !musicTimer) return;
+  const t = ctx.currentTime;
+  musicBus.gain.cancelScheduledValues(t);
+  musicBus.gain.setTargetAtTime(0.25, t, 0.08);
+  musicBus.gain.setTargetAtTime(1, t + seconds, 0.6);
+}
 
 export function play(name) {
   if (!getSetting('sound') || !unlocked) return;

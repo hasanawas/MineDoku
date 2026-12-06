@@ -8,7 +8,7 @@
 //   dispose()
 import * as THREE from 'three';
 import { RoomEnvironment } from '../vendor/three/RoomEnvironment.js';
-import { miner as buildMiner, cart as buildCart, timberFrame, lantern, lumpy, dynamite as buildDynamite } from './models.js';
+import { miner as buildMiner, cart as buildCart, timberFrame, lantern, lumpy, dynamite as buildDynamite, nugget, diamond as buildDiamond, mat } from './models.js';
 
 const STEP = 1; // track parameter per level
 const WINDOW_BACK = 40;
@@ -85,7 +85,7 @@ function signTexture(level, state, label) {
   return t;
 }
 
-export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = false, interactive = true } = {}) {
+export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = false, interactive = true, helmet = 'classic', cartStyle = 'timber' } = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -287,11 +287,11 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
 
   // ---- Cart and miner -------------------------------------------------------------
   const cartGroup = new THREE.Group();
-  const cartMesh = buildCart();
+  const cartMesh = buildCart({ style: cartStyle });
   cartMesh.rotation.y = Math.PI / 2; // cart's long side runs across the track
   cartMesh.scale.setScalar(0.92);
   cartGroup.add(cartMesh);
-  const m = buildMiner();
+  const m = buildMiner({ helmet });
   // He sits in the cart: hide the legs and drop him in.
   m.legL.visible = false;
   m.legR.visible = false;
@@ -334,6 +334,29 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
   scene.add(fireball);
   const blastLight = new THREE.PointLight(0xffa040, 0, 26, 1.4);
   scene.add(blastLight);
+  // Treasure that flies out of the blast towards the camera.
+  const haul = [];
+  let haulPlan = null;
+  function spawnHaul(centre) {
+    if (!haulPlan) return;
+    const goldMat = mat.gold();
+    keep(goldMat);
+    const pieces = [];
+    const nuggets = Math.min(14, Math.max(haulPlan.gold ? 5 : 0, Math.round(haulPlan.gold / 1.5)));
+    for (let k = 0; k < nuggets; k++) pieces.push(nugget(k + 3, 0.34, goldMat));
+    for (let k = 0; k < (haulPlan.diamonds || 0) * 3; k++) {
+      const gem = buildDiamond();
+      gem.scale.setScalar(0.38);
+      pieces.push(gem);
+    }
+    const toCam = camera.position.clone().sub(centre).normalize();
+    pieces.forEach((obj, k) => {
+      obj.position.copy(centre);
+      scene.add(obj);
+      const spread = new THREE.Vector3((Math.random() - 0.5) * 3.2, Math.random() * 2.6 + 1.2, (Math.random() - 0.5) * 3.2);
+      haul.push({ obj, v: toCam.clone().multiplyScalar(5 + Math.random() * 3).add(spread), spin: new THREE.Vector3(Math.random() * 8, Math.random() * 8, 0), delay: k * 0.025 });
+    });
+  }
 
   // ---- State and animation --------------------------------------------------------
   let cartT = level - 0.35; // the cart waits just before its station
@@ -466,6 +489,13 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
         debris.setMatrixAt(k, m4);
       });
       debris.instanceMatrix.needsUpdate = true;
+      for (const h of haul) {
+        if (age < h.delay) continue;
+        h.v.y -= 6 * dt;
+        h.obj.position.addScaledVector(h.v, dt);
+        h.obj.rotation.x += h.spin.x * dt;
+        h.obj.rotation.y += h.spin.y * dt;
+      }
     }
 
     renderer.render(scene, camera);
@@ -480,6 +510,7 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
     fireball.position.copy(blastCentre);
     blastLight.position.copy(blastCentre);
     st.group.userData.planks?.forEach((p) => (p.visible = false));
+    spawnHaul(blastCentre);
     if (st.group.userData.dynamite) st.group.userData.dynamite.visible = false;
     debrisState.length = 0;
     for (let k = 0; k < 70; k++) {
@@ -550,7 +581,8 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
     focus(lv) {
       focusT = Math.max(minT, Math.min(maxT, lv));
     },
-    rideTo(target) {
+    rideTo(target, bonus = null) {
+      haulPlan = bonus && (bonus.gold || bonus.diamonds) ? bonus : null;
       return new Promise((resolve) => {
         focusT = cartT + 0.35;
         camT = focusT;

@@ -12,6 +12,12 @@ import {
   adsLeft,
   rewardAdWatched,
   shouldShowInterstitial,
+  claimBreakthrough,
+  SHOP,
+  SHOP_BY_ID,
+  canBuy,
+  buyShopItem,
+  equip,
   describeReward,
   blastLoot,
   lootValue,
@@ -27,7 +33,8 @@ import { getCurrentUser } from '../services/auth.js';
 import { adsEnabled, showRewarded, showInterstitial, mountBanner } from '../services/ads.js';
 import { play, initSound } from '../services/sound.js';
 import { getSetting, setSetting } from '../services/settings.js';
-import { speak } from '../services/voice.js';
+import { commentate, stopNarration } from '../services/voice.js';
+import { howToHtml, mountWalkthrough } from './tutorial.js';
 
 const app = document.getElementById('app');
 const howto = document.getElementById('howto');
@@ -41,11 +48,21 @@ const ART = {}; // item id -> 3D render (data URL), when WebGL is available
 let mine = null; // the 3D mine on the landing page
 let threeOk = true;
 
+// Renders extra 3D pictures (shop items) the first time they are needed.
+async function ensureArt(ids) {
+  const missing = ids.filter((id) => !ART[id]);
+  if (!missing.length || !threeOk) return;
+  try {
+    const { renderArt } = await import('../three/art.js');
+    Object.assign(ART, renderArt(missing));
+  } catch {}
+}
+
 // Renders every treasure as a 3D object and swaps the flat icons for them.
 async function loadArt() {
   try {
     const { renderArt } = await import('../three/art.js');
-    Object.assign(ART, renderArt());
+    Object.assign(ART, renderArt([...ITEMS.map((i) => i.id), 'compass', 'map', 'heart']));
   } catch (err) {
     threeOk = false;
     console.warn('3D art unavailable, using flat icons', err);
@@ -144,10 +161,11 @@ function pruneLevelCache() {
 
 function walletHtml() {
   return `
-    <div class="wallet" aria-label="Your treasure">
+    <button class="wallet" data-action="shop" aria-label="Your treasure. Open the shop">
       <span class="pill" title="Gold"><span class="item-icon">${GOLD_ICON}</span><b id="w-gold">${player.gold}</b></span>
       <span class="pill" title="Diamonds"><span class="item-icon">${DIAMOND_ICON}</span><b id="w-diamonds">${player.diamonds}</b></span>
-    </div>`;
+      <span class="pill shop-pill"><span class="ui-icon">${UI.bag}</span>Shop</span>
+    </button>`;
 }
 
 function refreshWallet() {
@@ -196,6 +214,7 @@ function renderHome() {
         <p class="station-info" id="station-info"></p>
         <div class="landing-actions">
           <button class="primary big" id="play-button" data-play="${level}"></button>
+          <button class="ghost big landing-howto" data-action="howto">How to play</button>
         </div>
         <div class="landing-wallet">${walletHtml()}</div>
       </div>
@@ -232,9 +251,15 @@ function selectStation(lv) {
 }
 
 async function mountMine() {
-  const canvas = document.getElementById('mine');
+  let canvas = document.getElementById('mine');
   if (!canvas) return;
-  disposeMine();
+  if (mine) {
+    // A canvas can't be reused once its 3D context is released, so swap in a fresh one.
+    disposeMine();
+    const fresh = canvas.cloneNode(false);
+    canvas.replaceWith(fresh);
+    canvas = fresh;
+  }
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
   try {
     if (!threeOk) throw new Error('no WebGL');
@@ -245,6 +270,8 @@ async function mountMine() {
       layerOf: (lv) => DIFFICULTIES.indexOf(levelInfo(Math.min(lv, player.level)).difficulty),
       onSelect: (lv) => selectStation(lv),
       reduceMotion,
+      helmet: player.equipped?.helmet,
+      cartStyle: player.equipped?.cart,
     });
   } catch (err) {
     console.warn('3D mine unavailable, showing the drawing', err);
@@ -292,7 +319,7 @@ document.addEventListener('change', (e) => {
   if (!key) return;
   setSetting(key, e.target.checked);
   if (key === 'sound' && e.target.checked) play('tap');
-  if (key === 'voice' && e.target.checked) speak('Fantastic!');
+  if (key === 'voice' && e.target.checked) commentate('find');
 });
 
 function welcome() {
@@ -305,6 +332,83 @@ function welcome() {
     </ul>
     <p class="muted">Clear mines to earn gold and diamonds, open the daily chest, and unlock deeper layers.</p>
     <div class="win-actions"><button class="primary" data-action="close-modal">Start</button></div>`);
+}
+
+// ---------- Shop ----------
+
+const SHOP_TABS = [
+  { id: 'powerup', name: 'Power-ups' },
+  { id: 'helmet', name: 'Helmets' },
+  { id: 'cart', name: 'Carts' },
+];
+let shopTab = 'powerup';
+
+function priceHtml(price) {
+  return Object.entries(price)
+    .map(([k, v]) => `<span class="price"><span class="item-icon">${k === 'gold' ? GOLD_ICON : DIAMOND_ICON}</span>${v}</span>`)
+    .join('');
+}
+
+async function openShop(tab = shopTab) {
+  shopTab = tab;
+  const items = SHOP.filter((x) => x.kind === tab);
+  const ids = items.map((x) => x.id);
+  if (tab !== 'powerup') ids.push(`${tab}-${tab === 'helmet' ? 'classic' : 'timber'}`);
+  await ensureArt(ids);
+  const base = tab === 'helmet' ? { id: 'helmet-classic', name: 'Classic helmet', note: 'The one you started with', style: 'classic', kind: 'helmet' } : tab === 'cart' ? { id: 'cart-timber', name: 'Timber cart', note: 'The one you started with', style: 'timber', kind: 'cart' } : null;
+  const list = base ? [base, ...items] : items;
+  const owned = (it) => it.kind !== 'powerup' && player.owned?.[it.id];
+  const equipped = (it) => it.kind !== 'powerup' && player.equipped?.[it.kind] === it.style;
+  const count = (it) => ({ compass: player.compasses, map: player.maps, heart: player.spareHearts || 0 })[it.id];
+  openModal(`
+    <div class="shop">
+      <header class="shop-head">
+        <h2>Shop</h2>
+        ${walletHtml().replace('data-action="shop"', 'data-action="none" tabindex="-1"')}
+      </header>
+      <nav class="shop-tabs" role="tablist">
+        ${SHOP_TABS.map((t) => `<button role="tab" class="${t.id === tab ? 'active' : ''}" aria-selected="${t.id === tab}" data-action="shop-tab" data-tab="${t.id}">${t.name}</button>`).join('')}
+      </nav>
+      <ul class="shop-grid">
+        ${list
+          .map((it) => {
+            const art = ART[it.id] ? `<img src="${ART[it.id]}" alt="" />` : '';
+            let action;
+            if (equipped(it)) action = `<span class="tag">In use</span>`;
+            else if (owned(it)) action = `<button class="small" data-action="shop-equip" data-item="${it.id}">Use</button>`;
+            else action = `<button class="small ${canBuy(player, it.id) ? 'primary' : ''}" data-action="shop-buy" data-item="${it.id}" ${canBuy(player, it.id) ? '' : 'disabled'}>${priceHtml(it.price)}</button>`;
+            const have = count(it);
+            return `<li class="shop-card ${equipped(it) ? 'equipped' : ''}">
+              <div class="shop-art">${art}</div>
+              <strong>${esc(it.name)}</strong>
+              <span class="muted small">${esc(it.note)}${have !== undefined ? ` · You have ${have}` : ''}</span>
+              ${action}
+            </li>`;
+          })
+          .join('')}
+      </ul>
+      <p class="muted small shop-foot">Earn gold and diamonds by clearing mines, blasting through, and opening the daily chest.</p>
+      <div class="win-actions"><button class="primary" data-action="close-modal">Done</button></div>
+    </div>`);
+}
+
+async function shopBuy(id) {
+  if (!buyShopItem(player, id)) return;
+  await save();
+  play('reward');
+  refreshWallet();
+  const it = SHOP_BY_ID[id];
+  toast(it.kind === 'powerup' ? `${it.name} added` : `${it.name} is now on your miner`);
+  if (it.kind !== 'powerup' && document.body.classList.contains('on-landing')) mountMine();
+  openShop(shopTab);
+}
+
+async function shopEquip(id) {
+  if (!equip(player, id)) return;
+  await save();
+  play('tap');
+  if (document.body.classList.contains('on-landing')) mountMine();
+  openShop(shopTab);
 }
 
 // ---------- Saving a level in progress ----------
@@ -569,7 +673,7 @@ function dig(i, next) {
 
 // Encouraging words when a treasure is found: the treasure rises out of the
 // ground in 3D, the word appears, and a voice says it.
-const CHEERS = ['Impressive', 'Fantastic', 'Brilliant', 'Great find', 'Amazing', 'Superb', 'Excellent', 'Outstanding', 'Spot on', 'Wonderful'];
+const CHEERS = ['What a find', 'Impressive', 'Fantastic', 'Magnificent', 'Unbelievable', 'Brilliant', 'Superb', 'Outstanding', 'What a moment', 'Spot on'];
 let cheerIndex = Math.floor(Math.random() * CHEERS.length);
 
 function celebrate(i) {
@@ -582,7 +686,7 @@ function celebrate(i) {
   const found = game.solution.filter((j) => session.marks[j] === DUG).length;
   const last = found === game.size;
   const word = rare ? 'Incredible' : found === game.size - 1 ? 'One more to go' : last ? 'Mine cleared' : CHEERS[cheerIndex++ % CHEERS.length];
-  speak(rare ? `Incredible! A ${item.name.toLowerCase()}!` : `${word}!`);
+  commentate(last ? 'last' : rare ? 'rare' : 'find', { item: item.name });
   if (last) return; // the win sequence takes over
 
   document.querySelector('.find-burst')?.remove();
@@ -606,7 +710,9 @@ function celebrate(i) {
 }
 
 function wrongDig(i) {
-  play('wrong');
+  play('heartbreak');
+  play('sad');
+  commentate('miss');
   session.lives--;
   session.history = session.history.filter((step) => !step.some(([j]) => j === i));
   session.marks[i] = RUBBLE;
@@ -616,10 +722,37 @@ function wrongDig(i) {
   const el = document.querySelector(`#board [data-cell="${i}"]`);
   el?.classList.add('miss');
   setTimeout(() => el?.classList.remove('miss'), 500);
-  const lives = document.getElementById('lives');
-  if (lives) lives.innerHTML = livesHtml();
-  if (session.lives <= 0) setTimeout(outOfLives, 450);
+  breakHeart();
+  if (session.lives <= 0 && player.spareHearts > 0) {
+    // A spare heart from the shop steps in.
+    player.spareHearts--;
+    save();
+    setTimeout(() => {
+      addLife();
+      toast(`Spare heart used. ${player.spareHearts} left`);
+    }, 1100);
+    return;
+  }
+  if (session.lives <= 0) setTimeout(outOfLives, 1100);
   else toast(`Nothing buried there. ${session.lives} ${session.lives === 1 ? 'life' : 'lives'} left`);
+}
+
+// The lost heart cracks, splits in two and falls away; the screen flushes red.
+function breakHeart() {
+  const lives = document.getElementById('lives');
+  const heart = lives?.querySelectorAll('.heart')[session.lives];
+  const hurt = document.createElement('div');
+  hurt.className = 'hurt';
+  document.body.appendChild(hurt);
+  setTimeout(() => hurt.remove(), 900);
+  document.querySelector('.board-wrap')?.classList.add('jolt');
+  setTimeout(() => document.querySelector('.board-wrap')?.classList.remove('jolt'), 450);
+  if (!heart) return;
+  heart.classList.add('breaking');
+  heart.innerHTML = `<span class="half left">${UI.heart}</span><span class="half right">${UI.heart}</span><span class="minus">-1</span>`;
+  setTimeout(() => {
+    if (lives.isConnected) lives.innerHTML = livesHtml();
+  }, 1000);
 }
 
 function outOfLives() {
@@ -911,38 +1044,65 @@ async function checkWin() {
 
   await blastDone;
   play('win');
-  setTimeout(
-    () =>
-      openModal(`
-    <h2>${wasReplay ? 'Replay complete' : 'Mine cleared'}</h2>
-    <p class="muted">Level ${levelNumber} · ${esc(info.difficulty.name)} · ${formatTime(elapsed)}</p>
-    <ul class="finds">
-      ${finds.map((item, k) => `<li style="--d:${k * 90}ms"><span class="item-icon">${item.icon}</span>${esc(item.name)}</li>`).join('')}
-    </ul>
-    ${wasReplay ? '<p class="small muted">Replays are practice, so there are no rewards this time.</p>' : ''}
-    <div class="earned" ${wasReplay ? 'hidden' : ''}>
-      <span class="pill big"><span class="item-icon">${GOLD_ICON}</span>+<b id="earned-gold">${reward.gold}</b></span>
-      ${reward.diamonds ? `<span class="pill big"><span class="item-icon">${DIAMOND_ICON}</span>+${reward.diamonds}</span>` : ''}
-    </div>
-    ${reward.perfect ? '<p class="small muted">Includes a bonus for clearing it without power-ups.</p>' : ''}
-    <p class="loot-note" ${wasReplay ? 'hidden' : ''}><span class="item-icon">${ITEM_BY_ID.dynamite.icon}</span>${
-      loot.length
-        ? `Blast yield: <strong>${esc(describeReward(lootTotal).replace('diamond', 'gem'))}</strong> from around the Dynamite`
-        : 'Blast yield: nothing loose around the Dynamite this time'
-    }</p>
-    ${gift ? `<p class="unlock">Level gift: <strong>${esc(describeReward(gift))}</strong></p>` : ''}
-    ${newLayer ? `<p class="unlock">New layer reached: <strong>${esc(newLayer.name)}</strong></p>` : ''}
-    <div class="win-actions column">
+  commentate('last');
+  openReward({
+    title: wasReplay ? 'Replay complete' : 'Mine cleared',
+    meta: `Level ${levelNumber} · ${esc(info.difficulty.name)} · ${formatTime(elapsed)}`,
+    finds: finds.map((f) => f.id),
+    gold: wasReplay ? 0 : reward.gold + lootTotal.gold,
+    gems: wasReplay ? 0 : (reward.diamonds || 0) + lootTotal.diamonds,
+    notes: [
+      wasReplay ? 'Replays are practice, so there are no rewards this time.' : '',
+      reward.perfect ? 'Cleared without power-ups: bonus gold in the chest.' : '',
+      gift ? 'A level gift has been added to your kit.' : '',
+      newLayer ? `You have reached a new layer: <strong>${esc(newLayer.name)}</strong>` : '',
+    ].filter(Boolean),
+    actions: `
       <button class="primary blast-button" data-action="next"><span class="item-icon">${ITEM_BY_ID.dynamite.icon}</span>${wasReplay ? `Back to level ${player.level}` : `Blast through to level ${nextNumber}`}</button>
-      ${
-        !wasReplay && adsEnabled() && left.doubleGold > 0
-          ? `<button data-action="ad-double" id="ad-double">Watch an ad to double your gold</button>`
-          : ''
-      }
-      <button class="ghost" data-action="home">Home</button>
-    </div>`),
-    300
-  );
+      ${!wasReplay && adsEnabled() && left.doubleGold > 0 ? `<button data-action="ad-double" id="ad-double">Watch an ad to double your gold</button>` : ''}
+      <button class="ghost" data-action="home">Home</button>`,
+  });
+}
+
+// The cleared-mine screen: a 3D chest fills with what was earned.
+let reward3d = null;
+async function openReward({ title, meta, finds, gold, gems, notes, actions }) {
+  closeReward();
+  const el = document.createElement('div');
+  el.className = 'reward';
+  el.id = 'reward';
+  el.innerHTML = `
+    <canvas class="reward-canvas"></canvas>
+    <div class="reward-panel">
+      <h2>${title}</h2>
+      <p class="muted">${meta}</p>
+      ${notes.map((n) => `<p class="reward-note">${n}</p>`).join('')}
+      <div class="win-actions column">${actions}</div>
+    </div>`;
+  document.body.appendChild(el);
+  el.querySelector('.blast-button')?.focus();
+  try {
+    if (!threeOk) throw new Error('no WebGL');
+    const { createHaul } = await import('../three/haul.js');
+    if (!el.isConnected) return;
+    reward3d = createHaul(el.querySelector('canvas'), { gold, gems, finds, reduceMotion: matchMedia('(prefers-reduced-motion: reduce)').matches });
+    let lastClink = 0;
+    reward3d.onLand((gem) => {
+      const now = performance.now();
+      if (now - lastClink < 70) return;
+      lastClink = now;
+      play(gem ? 'reward' : 'coin');
+    });
+  } catch {
+    // No WebGL: show the treasures as pictures instead.
+    el.querySelector('canvas').outerHTML = `<ul class="finds reward-fallback">${finds.map((id) => `<li><span class="item-icon">${ITEM_BY_ID[id].icon}</span></li>`).join('')}</ul>`;
+  }
+}
+
+function closeReward() {
+  reward3d?.dispose();
+  reward3d = null;
+  document.getElementById('reward')?.remove();
 }
 
 // Blows up the Dynamite on the board and pops out any loot around it.
@@ -961,9 +1121,7 @@ function playDynamite(cell, loot) {
           if (!el) return;
           el.classList.add('loot');
           el.style.setProperty('--d', `${k * 120}ms`);
-          el.innerHTML = `<span class="item-icon">${kind === 'gem' ? DIAMOND_ICON : GOLD_ICON}</span><span class="loot-amount">${
-            kind === 'gem' ? '+1' : '+5'
-          }</span>`;
+          el.innerHTML = `<span class="item-icon">${kind === 'gem' ? DIAMOND_ICON : GOLD_ICON}</span>`;
           el.setAttribute('aria-label', kind === 'gem' ? 'Loose gem, +1 diamond' : 'Gold nugget, +5 gold');
         });
         setTimeout(resolve, reduce ? 200 : 900 + loot.length * 120);
@@ -1007,12 +1165,17 @@ function blast(levelNumber) {
 
 // The miner rides his cart down the track, the Dynamite blows the boards off
 // the next station, and the next mine begins.
-async function rideToNext(from, to) {
+async function rideToNext(from, to, bonus) {
   const overlay = document.createElement('div');
   overlay.className = 'ride';
   const info = levelInfo(to);
+  const haul = bonus && (bonus.gold || bonus.diamonds)
+    ? `<span class="haul">${bonus.gold ? `<span class="pill big"><span class="item-icon">${GOLD_ICON}</span>+${bonus.gold}</span>` : ''}${
+        bonus.diamonds ? `<span class="pill big"><span class="item-icon">${DIAMOND_ICON}</span>+${bonus.diamonds}</span>` : ''
+      }</span>`
+    : '';
   overlay.innerHTML = `<canvas></canvas>
-    <div class="blast-title"><span class="muted-light">${esc(info.difficulty.name)}</span><strong>Level ${to}</strong></div>`;
+    <div class="blast-title"><span class="muted-light">${esc(info.difficulty.name)}</span><strong>Level ${to}</strong>${haul}</div>`;
   document.body.appendChild(overlay);
   let ride = null;
   try {
@@ -1023,15 +1186,19 @@ async function rideToNext(from, to) {
       layerOf: (lv) => DIFFICULTIES.indexOf(levelInfo(Math.min(lv, to)).difficulty),
       interactive: false,
       reduceMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
+      helmet: player.equipped?.helmet,
+      cartStyle: player.equipped?.cart,
     });
     setTimeout(() => play('blast'), 1700);
-    await ride.rideTo(to);
+    if (haul) setTimeout(() => (play('coin'), play('reward')), 2100);
+    await ride.rideTo(to, bonus);
     overlay.classList.add('arrived');
     await new Promise((r) => setTimeout(r, 700));
   } catch (err) {
     console.warn('3D ride unavailable', err);
     overlay.remove();
     play('blast');
+    if (haul) toast(`Blast haul: ${describeReward(bonus).replace('diamond', 'gem')}`);
     return blast(to);
   }
   overlay.classList.add('out');
@@ -1042,10 +1209,17 @@ async function rideToNext(from, to) {
 
 async function goNext() {
   if (modal.open) modal.close();
+  closeReward();
   const next = player.level;
   const from = session?.levelNumber ?? next - 1;
   fetchLevel(next).catch(() => {});
-  if (from === next - 1) await rideToNext(from, next);
+  if (from === next - 1) {
+    // Gold and gems fly out of the rock as the cart blasts through.
+    const bonus = claimBreakthrough(player, next);
+    if (bonus) await save();
+    await rideToNext(from, next, bonus);
+    refreshWallet();
+  }
   if (shouldShowInterstitial(player, next)) {
     player.lastInterstitialLevel = next;
     save();
@@ -1060,10 +1234,21 @@ async function onAction(action, target) {
   switch (action) {
     case 'home':
       if (modal.open) modal.close();
+      closeReward();
       return renderHome();
     case 'howto':
       if (modal.open) modal.close();
-      return howto.showModal();
+      return openHowTo();
+    case 'close-howto':
+      return howto.close();
+    case 'shop':
+      return openShop();
+    case 'shop-buy':
+      return shopBuy(target.dataset.item);
+    case 'shop-equip':
+      return shopEquip(target.dataset.item);
+    case 'shop-tab':
+      return openShop(target.dataset.tab);
     case 'settings':
       return openSettings();
     case 'track-back':
@@ -1101,16 +1286,14 @@ async function onAction(action, target) {
     case 'ad-double': {
       target.disabled = true;
       const amount = session?.reward?.gold || 0;
-      modal.close();
       const watched = await showRewarded('doubleGold');
       if (watched && rewardAdWatched(player, today(), 'doubleGold', amount)) {
         await save();
-        toast(`+${amount} more gold`);
+        refreshWallet();
+        play('reward');
+        toast('Your gold has been doubled');
         document.getElementById('ad-double')?.remove();
-        const el = document.getElementById('earned-gold');
-        if (el) el.textContent = amount * 2;
-      }
-      if (modal.innerHTML) modal.showModal();
+      } else target.disabled = false;
       return;
     }
     case 'next':
@@ -1185,7 +1368,18 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
+let walkthrough = null;
+async function openHowTo() {
+  await ensureArt(['compass', 'map']);
+  howto.innerHTML = howToHtml(ART);
+  walkthrough?.stop();
+  walkthrough = mountWalkthrough(howto, ART);
+  howto.showModal();
+}
+
 howto.addEventListener('close', () => {
+  walkthrough?.stop();
+  stopNarration();
   localStorage.setItem(SEEN_HOWTO, '1');
   if (player.isNew) {
     player.isNew = false;
@@ -1203,7 +1397,7 @@ async function init() {
   renderHome();
   // Start building the next mine straight away.
   fetchLevel(player.level).catch(() => {});
-  if (!localStorage.getItem(SEEN_HOWTO)) howto.showModal();
+  if (!localStorage.getItem(SEEN_HOWTO)) openHowTo();
   else if (player.isNew) {
     player.isNew = false;
     welcome();
