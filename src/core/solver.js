@@ -54,8 +54,18 @@ export function neighbours(size, i) {
   return out;
 }
 
-// Every cell that a treasure at i rules out.
+// Every cell that a treasure at i rules out (cached per puzzle).
+const blockedCache = new WeakMap();
 export function blockedBy(puzzle, i) {
+  let table = blockedCache.get(puzzle);
+  if (!table) {
+    table = [];
+    blockedCache.set(puzzle, table);
+  }
+  return (table[i] ??= computeBlocked(puzzle, i));
+}
+
+function computeBlocked(puzzle, i) {
   const { size, regions } = puzzle;
   const r = Math.floor(i / size);
   const c = i % size;

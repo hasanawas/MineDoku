@@ -1,6 +1,9 @@
 // Game rules that don't touch the page: loading a level, checking the player's
 // marks, spotting conflicts, and working out hints.
 import { createRng } from './rng.js';
+import { pickTreasures } from './treasures.js';
+
+export const COLOUR_COUNT = 8;
 import {
   UNKNOWN,
   CLEARED,
@@ -17,7 +20,7 @@ export const EMPTY = 0;
 export const RUBBLE = 1;
 export const DUG = 2;
 
-export function loadLevel(level, itemCount) {
+export function loadLevel(level) {
   const size = level.size;
   const regions = level.veins.join('').split('').map(Number);
   const puzzle = { size, regions };
@@ -25,10 +28,12 @@ export function loadLevel(level, itemCount) {
   if (!result.solved) throw new Error(`Level ${level.id} cannot be solved by logic`);
   const solution = [];
   result.state.forEach((v, i) => v === TREASURE && solution.push(i));
-  // Which treasure each vein hides. Shuffled per level so the item never gives away a row.
+  // Which treasure each vein hides, shuffled per level so it never gives away a row.
   const rng = createRng(level.id * 31 + 7);
-  const veinItems = rng.shuffle([...Array(Math.min(size, itemCount)).keys()]);
-  return { ...puzzle, id: level.id, tier: level.tier, solution, veinItems, units: buildUnits(size, regions) };
+  // veinItems[v] is the treasure id in vein v; veinColours[v] is its palette index.
+  const veinItems = rng.shuffle(pickTreasures(size, rng));
+  const veinColours = rng.shuffle([...Array(COLOUR_COUNT).keys()]).slice(0, size);
+  return { ...puzzle, id: level.id, tier: level.tier, solution, veinItems, veinColours, units: buildUnits(size, regions) };
 }
 
 // Cells whose treasure breaks a rule, plus lines/veins that have been fully ruled out.
@@ -118,4 +123,9 @@ export function hintFor(game, marks) {
     return { kind: 'step', text: 'Dig here.', focus: [next], clear: [], place: [next] };
   }
   return { kind: 'step', text: step.text, focus: step.focus, clear: step.clear, place: step.place, tier: step.tier };
+}
+
+// Treasure Map: where a vein's treasure is buried.
+export function treasureOfVein(game, vein) {
+  return game.solution.find((i) => game.regions[i] === vein);
 }

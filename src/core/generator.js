@@ -1,7 +1,7 @@
 // Builds MineDoku puzzles: bury N treasures, grow N veins around them, then keep
 // only layouts the logic solver can finish within the wanted difficulty.
 import { createRng } from './rng.js';
-import { solveLogically } from './solver.js';
+import { solveLogically, countSolutions } from './solver.js';
 
 function buryTreasures(size, rng) {
   const cols = [];
@@ -63,14 +63,27 @@ function growVeins(size, treasures, rng) {
 }
 
 // Generates a puzzle whose hardest needed deduction is between minTier and maxTier.
-export function generatePuzzle({ size, minTier = 1, maxTier = 4, seed = 1, maxAttempts = 20000 }) {
+// `timeLimitMs` caps the search; after it, the best easier puzzle found is used.
+export function generatePuzzle({ size, minTier = 1, maxTier = 4, seed = 1, maxAttempts = 20000, timeLimitMs = Infinity }) {
   const rng = createRng(seed);
+  const started = Date.now();
   let fallback = null;
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    if (fallback && Date.now() - started > timeLimitMs) break;
     const solution = buryTreasures(size, rng);
     for (let tries = 0; tries < 6; tries++) {
       const regions = growVeins(size, solution, rng);
       const puzzle = { size, regions, solution };
+      // Cheap checks first: a puzzle the easier tiers already finish is too easy,
+      // and one with several answers can never be finished by logic.
+      if (minTier > 1) {
+        const easy = solveLogically(puzzle, minTier - 1);
+        if (easy.solved) {
+          if (!fallback || easy.hardest > fallback.tier) fallback = { ...puzzle, tier: easy.hardest, steps: easy.steps };
+          continue;
+        }
+        if (countSolutions(puzzle) !== 1) continue;
+      }
       const result = solveLogically(puzzle, maxTier);
       if (!result.solved) continue;
       if (result.hardest >= minTier) return { ...puzzle, tier: result.hardest, steps: result.steps };

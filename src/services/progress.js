@@ -1,11 +1,13 @@
-// Progress storage. Today it lives in the browser (localStorage).
+// Player save data. Today it lives in the browser (localStorage).
 //
-// This is the seam for Supabase later: keep the same three functions and swap
-// the body for Supabase calls (a `level_results` table keyed by user id and
-// level id). The rest of the game only talks to this module.
+// This is the seam for Supabase later: keep these functions and swap the
+// bodies for Supabase calls (a `player_state` row per user). The rest of the
+// game only talks to this module. Gold, diamonds and power-ups should move to
+// the server at that point so they can't be edited in the browser.
 import { getCurrentUser } from './auth.js';
+import { newPlayer } from '../core/economy.js';
 
-const KEY = 'minedoku.progress.v1';
+const KEY = 'minedoku.player.v2';
 
 function readAll() {
   try {
@@ -15,32 +17,15 @@ function readAll() {
   }
 }
 
-function userBucket(all) {
-  const user = getCurrentUser();
-  all[user.id] ??= { levels: {} };
-  return all[user.id];
+export async function loadPlayer() {
+  const saved = readAll()[getCurrentUser().id];
+  const fresh = newPlayer();
+  return { ...fresh, ...saved, isNew: !saved };
 }
 
-// Returns { levels: { [levelId]: { bestTime, hintsUsed, completedAt } } }
-export async function loadProgress() {
-  return userBucket(readAll());
-}
-
-export async function saveLevelResult(levelId, { time, hintsUsed }) {
+export async function savePlayer(state) {
   const all = readAll();
-  const bucket = userBucket(all);
-  const prev = bucket.levels[levelId];
-  bucket.levels[levelId] = {
-    bestTime: prev ? Math.min(prev.bestTime, time) : time,
-    hintsUsed: prev ? Math.min(prev.hintsUsed, hintsUsed) : hintsUsed,
-    completedAt: new Date().toISOString(),
-  };
-  localStorage.setItem(KEY, JSON.stringify(all));
-  return bucket;
-}
-
-export async function resetProgress() {
-  const all = readAll();
-  delete all[getCurrentUser().id];
+  const { isNew, ...rest } = state;
+  all[getCurrentUser().id] = rest;
   localStorage.setItem(KEY, JSON.stringify(all));
 }
