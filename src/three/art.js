@@ -7,6 +7,18 @@ import { BUILDERS } from './models.js';
 const SIZE = 192;
 
 export function renderArt(ids = Object.keys(BUILDERS)) {
+  const r = createArtRenderer();
+  const out = {};
+  for (const id of ids) {
+    const url = r.render(id);
+    if (url) out[id] = url;
+  }
+  r.dispose();
+  return out;
+}
+
+// Renders one picture at a time, so a caller can let the page breathe between them.
+export function createArtRenderer() {
   const canvas = document.createElement('canvas');
   const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, preserveDrawingBuffer: true });
   renderer.setPixelRatio(1);
@@ -29,12 +41,10 @@ export function renderArt(ids = Object.keys(BUILDERS)) {
   camera.position.set(0, 1.2, 6);
   camera.lookAt(0, 0, 0);
 
-  const out = {};
-  for (const id of ids) {
+  const render = (id) => {
     const build = BUILDERS[id];
-    if (!build) continue;
+    if (!build) return null;
     const obj = build();
-    // Fit the object to the frame.
     const box = new THREE.Box3().setFromObject(obj);
     const centre = box.getCenter(new THREE.Vector3());
     const radius = box.getSize(new THREE.Vector3()).length() / 2;
@@ -44,7 +54,8 @@ export function renderArt(ids = Object.keys(BUILDERS)) {
     holder.scale.setScalar(1.55 / radius);
     scene.add(holder);
     renderer.render(scene, camera);
-    out[id] = canvas.toDataURL('image/png');
+    let url = canvas.toDataURL('image/webp', 0.92);
+    if (!url.startsWith('data:image/webp')) url = canvas.toDataURL('image/png');
     scene.remove(holder);
     holder.traverse((o) => {
       o.geometry?.dispose();
@@ -53,10 +64,13 @@ export function renderArt(ids = Object.keys(BUILDERS)) {
         m.dispose();
       });
     });
-  }
-  env.dispose();
-  pmrem.dispose();
-  renderer.dispose();
-  renderer.forceContextLoss();
-  return out;
+    return url;
+  };
+  const dispose = () => {
+    env.dispose();
+    pmrem.dispose();
+    renderer.dispose();
+    renderer.forceContextLoss();
+  };
+  return { render, dispose };
 }

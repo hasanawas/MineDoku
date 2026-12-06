@@ -85,7 +85,7 @@ function signTexture(level, state, label) {
   return t;
 }
 
-export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = false, interactive = true, helmet = 'classic', cartStyle = 'timber', intro = false, onDoubleTap } = {}) {
+export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = false, interactive = true, helmet = 'classic', cartStyle = 'timber', intro = false, introDelay = 0, onDoubleTap } = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -591,7 +591,7 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
     cartT = level - 1.7;
     focusT = cartT + 0.35;
     camT = focusT;
-    ride = { from: cartT, to: level - 0.35, start: 0.35, duration: 3.2, target: null, easeOut: true, resolve: null };
+    ride = { from: cartT, to: level - 0.35, start: 0.35 + introDelay, duration: 3.2, target: null, easeOut: true, resolve: null };
   }
 
   raf = requestAnimationFrame(frame);
