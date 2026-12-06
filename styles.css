@@ -3489,3 +3489,22 @@ body.on-landing .player {
   overflow: hidden;
   clip: rect(0 0 0 0);
 }
+
+/* Level intro shows the layer's name, in its own colour. */
+.li-word {
+  font-family: var(--game);
+  font-size: clamp(4rem, 22vw, 8.5rem);
+  line-height: 0.95;
+  text-transform: uppercase;
+  color: var(--li, #ffd25a);
+  -webkit-text-stroke: 4px #3a2412;
+  paint-order: stroke fill;
+  text-shadow: 0 8px 0 #3a2412, 0 0 60px rgba(255, 190, 80, 0.45);
+}
+.li-word + .li-word {
+  animation: li-slam 0.55s 0.12s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+.li-tier-0 { --li: #e8b27a; }
+.li-tier-1 { --li: #d98b4e; }
+.li-tier-2 { --li: #c9c4bd; }
+.li-tier-3 { --li: #9fb4d6; }

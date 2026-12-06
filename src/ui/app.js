@@ -514,7 +514,7 @@ async function startLevel(levelNumber) {
   }, 1000);
   session.stopTimer = () => clearInterval(timer);
   renderGame();
-  levelIntro(levelNumber);
+  levelIntro(session.info.difficulty.name, DIFFICULTIES.indexOf(session.info.difficulty));
   // Get the next mine ready in the background.
   fetchLevel(levelNumber + 1).catch(() => {});
 }
@@ -568,14 +568,17 @@ function renderGame() {
   mountBanner(document.getElementById('banner'));
 }
 
-// Before each level: the level number fills the screen with a drum hit, then
+// Before each level: the layer's name fills the screen with a drum hit, then
 // the board drops in and play starts.
-function levelIntro(n) {
+function levelIntro(layer, tier) {
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   session.intro = true;
   const el = document.createElement('div');
   el.className = 'level-intro';
-  el.innerHTML = `<div class="li-inner"><span class="li-label">Level</span><span class="li-num">${n}</span></div>`;
+  el.innerHTML = `<div class="li-inner li-tier-${tier}">${esc(layer)
+    .split(' ')
+    .map((w) => `<span class="li-word">${w}</span>`)
+    .join('')}</div>`;
   document.body.appendChild(el);
   play('levelStart');
   const me = session;
