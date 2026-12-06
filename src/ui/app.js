@@ -114,7 +114,8 @@ let worker = null;
 const waiting = new Map();
 
 // Levels are cached per player, because every player has their own mines.
-const cacheKey = (level) => `minedoku.level.${player.mineKey}.${level}`;
+// v2: levels after the layer mix change (a cached mine from before may have the old layer)
+const cacheKey = (level) => `minedoku.level.v2.${player.mineKey}.${level}`;
 
 function getWorker() {
   if (worker) return worker;
@@ -169,7 +170,7 @@ function fetchLevel(level) {
 
 // Drops cached mines from older versions and from levels already cleared.
 function pruneLevelCache() {
-  const keep = `minedoku.level.${player.mineKey}.`;
+  const keep = `minedoku.level.v2.${player.mineKey}.`;
   for (let k = localStorage.length - 1; k >= 0; k--) {
     const name = localStorage.key(k);
     if (!name?.startsWith('minedoku.level.')) continue;
@@ -571,7 +572,9 @@ async function startLevel(levelNumber) {
     renderGame();
   });
   openDailyChest();
-  levelIntro(session.info.difficulty.name, DIFFICULTIES.indexOf(session.info.difficulty));
+  // The layer is announced only on the two hardest layers; easier mines just show the level.
+  const tier = DIFFICULTIES.indexOf(session.info.difficulty);
+  levelIntro(showsLayer(tier) ? session.info.difficulty.name : `Level ${levelNumber}`, tier);
   // Get the next mine ready in the background.
   fetchLevel(levelNumber + 1).catch(() => {});
 }
@@ -587,7 +590,7 @@ function renderGame() {
           <button class="hud-btn" data-action="home" aria-label="Back to the mine"><span class="ui-icon">${UI.back}</span></button>
           <div class="hud-plaque li-tier-${DIFFICULTIES.indexOf(info.difficulty)}">
             <span class="hud-level">Level <b>${levelNumber}</b></span>
-            <span class="hud-layer">${esc(info.difficulty.name)}</span>
+            ${showsLayer(DIFFICULTIES.indexOf(info.difficulty)) ? `<span class="hud-layer">${esc(info.difficulty.name)}</span>` : ''}
           </div>
           <span class="hud-timer" aria-label="Time"><span class="ui-icon">${CLOCK_ICON}</span><b id="timer">${formatTime(session.elapsed)}</b></span>
           <button class="hud-btn" data-action="settings" aria-label="Settings"><span class="ui-icon">${GEAR_ICON}</span></button>
@@ -634,6 +637,9 @@ function renderGame() {
 
 // Before each level: the layer's name fills the screen with a drum hit, then
 // the board drops in and play starts.
+// Only Hard Rock and Solid Rock (the two hardest layers) are named on screen.
+const showsLayer = (tier) => tier >= DIFFICULTIES.length - 2;
+
 function levelIntro(layer, tier) {
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   session.intro = true;
@@ -1257,7 +1263,7 @@ async function checkWin() {
 
   const nextNumber = levelNumber + 1;
   const nextInfo = levelInfo(nextNumber);
-  const newLayer = nextInfo.difficulty !== info.difficulty && UNLOCK_AT.includes(nextNumber) ? nextInfo.difficulty : null;
+  const newLayer = nextInfo.difficulty !== info.difficulty && UNLOCK_AT.includes(nextNumber) && showsLayer(DIFFICULTIES.indexOf(nextInfo.difficulty)) ? nextInfo.difficulty : null;
   const left = adsLeft(player, today());
 
   session.earned = wasReplay ? null : { gold: reward.gold + lootTotal.gold, diamonds: (reward.diamonds || 0) + lootTotal.diamonds };
@@ -1266,7 +1272,7 @@ async function checkWin() {
   commentate('last');
   openReward({
     title: wasReplay ? 'Replay done!' : 'Mine cleared!',
-    meta: `<span class="rw-chip rw-level">Level ${levelNumber}</span><span class="rw-chip rw-layer li-tier-${DIFFICULTIES.indexOf(info.difficulty)}">${esc(info.difficulty.name)}</span><span class="rw-chip rw-time"><span class="ui-icon">${CLOCK_ICON}</span>${formatTime(elapsed)}</span>`,
+    meta: `<span class="rw-chip rw-level">Level ${levelNumber}</span>${showsLayer(DIFFICULTIES.indexOf(info.difficulty)) ? `<span class="rw-chip rw-layer li-tier-${DIFFICULTIES.indexOf(info.difficulty)}">${esc(info.difficulty.name)}</span>` : ''}<span class="rw-chip rw-time"><span class="ui-icon">${CLOCK_ICON}</span>${formatTime(elapsed)}</span>`,
     finds: finds.map((f) => f.id),
     gold: wasReplay ? 0 : reward.gold + lootTotal.gold,
     gems: wasReplay ? 0 : (reward.diamonds || 0) + lootTotal.diamonds,
@@ -1402,7 +1408,7 @@ function blast(levelNumber) {
       <div class="flash"></div>
       ${dust}
       <div class="blast-title">
-        <span class="muted-light">${esc(info.difficulty.name)}</span>
+        ${showsLayer(DIFFICULTIES.indexOf(info.difficulty)) ? `<span class="muted-light">${esc(info.difficulty.name)}</span>` : ''}
         <strong>Level ${levelNumber}</strong>
       </div>`;
     document.body.appendChild(overlay);
@@ -1426,7 +1432,7 @@ async function rideToNext(from, to, bonus) {
   const info = levelInfo(to);
   const haul = bonus && (bonus.gold || bonus.diamonds) ? tallyHtml(bonus) : '';
   overlay.innerHTML = `<canvas></canvas>
-    <div class="blast-title"><span class="muted-light">${esc(info.difficulty.name)}</span><strong>Level ${to}</strong></div>${haul}`;
+    <div class="blast-title">${showsLayer(DIFFICULTIES.indexOf(info.difficulty)) ? `<span class="muted-light">${esc(info.difficulty.name)}</span>` : ''}<strong>Level ${to}</strong></div>${haul}`;
   document.body.appendChild(overlay);
   let ride = null;
   try {
