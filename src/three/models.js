@@ -364,44 +364,148 @@ export function heart() {
   return g;
 }
 
-// A treasure chest. Returns the group; the lid is group.userData.lid.
+// Wood grain painted on a canvas: planks with streaks and knots.
+let woodTex = null;
+function woodTexture() {
+  if (woodTex || typeof document === 'undefined') return woodTex;
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 512;
+  const x = c.getContext('2d');
+  const planks = 5;
+  for (let p = 0; p < planks; p++) {
+    const y0 = (p * 512) / planks;
+    const h = 512 / planks;
+    const base = [118 + p * 7, 70 + p * 4, 38 + p * 2];
+    x.fillStyle = `rgb(${base})`;
+    x.fillRect(0, y0, 512, h);
+    for (let k = 0; k < 70; k++) {
+      const yy = y0 + Math.random() * h;
+      x.strokeStyle = `rgba(${Math.random() < 0.5 ? '40,22,10' : '170,110,60'},${0.08 + Math.random() * 0.14})`;
+      x.lineWidth = 0.6 + Math.random() * 1.8;
+      x.beginPath();
+      x.moveTo(0, yy);
+      for (let xx = 0; xx <= 512; xx += 32) x.lineTo(xx, yy + Math.sin(xx * 0.02 + k) * 2.5);
+      x.stroke();
+    }
+    if (Math.random() < 0.8) {
+      const kx = 60 + Math.random() * 390;
+      const ky = y0 + h * (0.3 + Math.random() * 0.4);
+      const grad = x.createRadialGradient(kx, ky, 1, kx, ky, 11);
+      grad.addColorStop(0, 'rgba(40,20,8,0.85)');
+      grad.addColorStop(1, 'rgba(40,20,8,0)');
+      x.fillStyle = grad;
+      x.beginPath();
+      x.ellipse(kx, ky, 16, 7, 0, 0, Math.PI * 2);
+      x.fill();
+    }
+    x.fillStyle = 'rgba(20,10,4,0.85)';
+    x.fillRect(0, y0, 512, 3);
+  }
+  woodTex = new THREE.CanvasTexture(c);
+  woodTex.colorSpace = THREE.SRGBColorSpace;
+  woodTex.anisotropy = 4;
+  return woodTex;
+}
+
+// A gold coin with a raised rim.
+export function coin(material = mat.gold()) {
+  const g = new THREE.Group();
+  const face = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.035, 28), material);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.162, 0.016, 6, 28), material);
+  rim.rotation.x = Math.PI / 2;
+  const boss = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 0.05, 6), material);
+  g.add(face, rim, boss);
+  return g;
+}
+
+// A cut gem in one of the treasure colours.
+const GEM_COLOURS = [0xdff2ff, 0xd01845, 0x18b060, 0x2a5cff, 0x9d72f0];
+export function gem(k = 0) {
+  const c = GEM_COLOURS[k % GEM_COLOURS.length];
+  const g = new THREE.Group();
+  const stone = brilliant(mat.gem(c, c === 0xdff2ff ? { iridescence: 1, metalness: 0.92, envMapIntensity: 3.5 } : { metalness: 0.45 }), { segments: c === 0xdff2ff ? 16 : 10 });
+  g.add(stone);
+  return g;
+}
+
+// A treasure chest: planked wood, black iron straps with rivets, brass corners
+// and a red velvet lining. Returns the group; the lid is group.userData.lid.
 export function chest() {
   const g = new THREE.Group();
-  const wood = new THREE.MeshStandardMaterial({ color: 0x6b4226, roughness: 0.7 });
-  const trim = mat.brass();
-  const base = new THREE.Mesh(new RoundedBoxGeometry(2.2, 1.1, 1.4, 4, 0.06), wood);
-  base.position.y = 0.55;
+  const tex = woodTexture();
+  const wood = new THREE.MeshStandardMaterial({ color: tex ? 0xffffff : 0x6b4226, map: tex, roughness: 0.75 });
+  const iron = new THREE.MeshStandardMaterial({ color: 0x1d1b1a, metalness: 0.85, roughness: 0.45 });
+  const brass = mat.brass();
+  const velvet = new THREE.MeshStandardMaterial({ color: 0x6e0f1a, roughness: 1 });
+  const W = 2.2;
+  const H = 1.1;
+  const D = 1.4;
+  const base = new THREE.Mesh(new RoundedBoxGeometry(W, H, D, 4, 0.05), wood);
+  base.position.y = H / 2;
   g.add(base);
-  // Inside: a dark hollow so the treasure shows up.
-  const inside = new THREE.Mesh(new THREE.BoxGeometry(2.02, 0.05, 1.22), new THREE.MeshStandardMaterial({ color: 0x24160d, roughness: 1 }));
-  inside.position.y = 1.1;
+  const inside = new THREE.Mesh(new THREE.BoxGeometry(W - 0.16, 0.04, D - 0.16), velvet);
+  inside.position.y = H + 0.001;
   g.add(inside);
-  for (const x of [-0.85, 0.85]) {
-    const band = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.14, 1.44), trim);
-    band.position.set(x, 0.55, 0);
+  // Iron straps going round the body, with rivets.
+  const rivet = new THREE.SphereGeometry(0.035, 10, 8);
+  for (const x of [-0.7, 0.7]) {
+    const band = new THREE.Mesh(new THREE.BoxGeometry(0.16, H + 0.04, D + 0.04), iron);
+    band.position.set(x, H / 2, 0);
     g.add(band);
+    for (const y of [0.18, 0.55, 0.92]) {
+      const r = new THREE.Mesh(rivet, brass);
+      r.position.set(x, y, D / 2 + 0.03);
+      g.add(r);
+    }
   }
-  const rim = new THREE.Mesh(new THREE.BoxGeometry(2.24, 0.1, 1.44), trim);
-  rim.position.y = 1.08;
+  // Brass corner caps.
+  for (const x of [-1, 1])
+    for (const z of [-1, 1])
+      for (const y of [0, 1]) {
+        const cap = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, 0.22), brass);
+        cap.position.set((x * W) / 2 - x * 0.09, y * H + (y ? -0.09 : 0.09), (z * D) / 2 - z * 0.09);
+        cap.scale.setScalar(1.02);
+        g.add(cap);
+      }
+  const rim = new THREE.Mesh(new THREE.BoxGeometry(W + 0.04, 0.08, D + 0.04), iron);
+  rim.position.y = H - 0.02;
   g.add(rim);
-  const lock = new THREE.Mesh(new RoundedBoxGeometry(0.32, 0.38, 0.1, 3, 0.04), trim);
-  lock.position.set(0, 0.85, 0.72);
-  g.add(lock);
+  // The lock plate and keyhole.
+  const lock = new THREE.Mesh(new RoundedBoxGeometry(0.36, 0.44, 0.08, 3, 0.03), brass);
+  lock.position.set(0, H - 0.26, D / 2 + 0.04);
+  const hole = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.1, 12), iron);
+  hole.rotation.x = Math.PI / 2;
+  hole.position.set(0, H - 0.24, D / 2 + 0.06);
+  g.add(lock, hole);
+  // Side handles.
+  for (const x of [-1, 1]) {
+    const handle = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.03, 8, 20, Math.PI), iron);
+    handle.rotation.set(0, (x * Math.PI) / 2, Math.PI);
+    handle.position.set((x * W) / 2 + x * 0.03, H * 0.62, 0);
+    g.add(handle);
+  }
   // The lid, hinged along the back edge.
   const hinge = new THREE.Group();
-  hinge.position.set(0, 1.1, -0.7);
-  const lidGeo = new THREE.CylinderGeometry(0.7, 0.7, 2.2, 32, 1, false, 0, Math.PI);
+  hinge.position.set(0, H, -D / 2);
+  const lidGeo = new THREE.CylinderGeometry(D / 2, D / 2, W, 32, 1, false, 0, Math.PI);
   lidGeo.rotateZ(Math.PI / 2);
   lidGeo.rotateX(-Math.PI / 2);
   const lid = new THREE.Mesh(lidGeo, wood);
-  lid.position.z = 0.7;
+  lid.position.z = D / 2;
   hinge.add(lid);
-  for (const x of [-0.85, 0.85]) {
-    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.72, 0.14, 32, 1, true, 0, Math.PI), trim);
+  const lining = new THREE.Mesh(new THREE.CylinderGeometry(D / 2 - 0.05, D / 2 - 0.05, W - 0.1, 24, 1, true, 0, Math.PI), velvet);
+  lining.geometry.rotateZ(Math.PI / 2);
+  lining.geometry.rotateX(-Math.PI / 2);
+  lining.material = velvet.clone();
+  lining.material.side = THREE.BackSide;
+  lining.position.z = D / 2;
+  hinge.add(lining);
+  for (const x of [-0.7, 0.7]) {
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(D / 2 + 0.02, D / 2 + 0.02, 0.16, 32, 1, true, 0, Math.PI), iron);
     band.geometry.rotateZ(Math.PI / 2);
     band.geometry.rotateX(-Math.PI / 2);
-    band.material = trim;
-    band.position.set(x, 0, 0.7);
+    band.position.set(x, 0, D / 2);
     hinge.add(band);
   }
   g.add(hinge);
