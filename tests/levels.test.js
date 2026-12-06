@@ -74,3 +74,19 @@ test('touching digs are flagged as conflicts', () => {
   const { bad } = findConflicts(game, marks);
   assert.ok(bad.has(0) && bad.has(game.size + 1));
 });
+
+test('every player gets their own mine for the same level', async () => {
+  const { buildLevel } = await import('../src/core/build-level.js');
+  const { solveLogically } = await import('../src/core/solver.js');
+  for (const level of [1, 5, 12]) {
+    const a = buildLevel(level, 123456789);
+    const b = buildLevel(level, 987654321);
+    assert.equal(a.size, b.size, 'same layer and size for everyone');
+    assert.notDeepEqual(a.veins, b.veins, `level ${level} differs between players`);
+    assert.deepEqual(buildLevel(level, 123456789).veins, a.veins, 'the same player always gets the same mine');
+    for (const data of [a, b]) {
+      const regions = data.veins.join('').split('').map(Number);
+      assert.ok(solveLogically({ size: data.size, regions }, 4).solved, 'still solvable by logic alone');
+    }
+  }
+});

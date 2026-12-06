@@ -49,6 +49,9 @@ const levelCache = new Map();
 let worker = null;
 const waiting = new Map();
 
+// Levels are cached per player, because every player has their own mines.
+const cacheKey = (level) => `minedoku.level.${player.mineKey}.${level}`;
+
 function getWorker() {
   if (worker) return worker;
   try {
@@ -60,7 +63,7 @@ function getWorker() {
       if (data) {
         levelCache.set(level, data);
         try {
-          localStorage.setItem(`minedoku.level.${level}`, JSON.stringify(data));
+          localStorage.setItem(cacheKey(level), JSON.stringify(data));
         } catch {}
       }
       cbs.forEach(([resolve, reject]) => (data ? resolve(data) : reject(new Error(error))));
@@ -73,7 +76,7 @@ function getWorker() {
 
 function fetchLevel(level) {
   if (levelCache.has(level)) return Promise.resolve(levelCache.get(level));
-  const stored = localStorage.getItem(`minedoku.level.${level}`);
+  const stored = localStorage.getItem(cacheKey(level));
   if (stored) {
     try {
       const data = JSON.parse(stored);
@@ -86,7 +89,7 @@ function fetchLevel(level) {
     if (!w) {
       // No worker support: build on the main thread.
       import('../core/build-level.js').then(({ buildLevel }) => {
-        const data = buildLevel(level);
+        const data = buildLevel(level, player.mineKey);
         levelCache.set(level, data);
         resolve(data);
       }, reject);
@@ -94,10 +97,21 @@ function fetchLevel(level) {
     }
     if (!waiting.has(level)) {
       waiting.set(level, []);
-      w.postMessage({ level });
+      w.postMessage({ level, key: player.mineKey });
     }
     waiting.get(level).push([resolve, reject]);
   });
+}
+
+// Drops cached mines from older versions and from levels already cleared.
+function pruneLevelCache() {
+  const keep = `minedoku.level.${player.mineKey}.`;
+  for (let k = localStorage.length - 1; k >= 0; k--) {
+    const name = localStorage.key(k);
+    if (!name?.startsWith('minedoku.level.')) continue;
+    const level = Number(name.slice(keep.length));
+    if (!name.startsWith(keep) || level < player.level - 1) localStorage.removeItem(name);
+  }
 }
 
 // ---------- Shared bits ----------
@@ -145,7 +159,6 @@ function renderHome() {
   session = null;
   document.body.classList.add('on-landing');
   const level = player.level;
-  const info = levelInfo(level);
 
   app.innerHTML = `
     <section class="landing">
@@ -157,7 +170,6 @@ function renderHome() {
           <button class="primary big" data-play="${level}">
             <span class="ui-icon">${UI.play}</span>${player.cleared ? `Continue level ${level}` : 'Start digging'}
           </button>
-          <span class="landing-meta">${esc(info.difficulty.name)} · ${info.size}×${info.size}</span>
         </div>
         <div class="landing-wallet">${walletHtml()}</div>
       </div>
@@ -734,7 +746,7 @@ async function checkWin() {
   });
   // The Dynamite blows up and collects any loose gold or gems in the 8 boxes around it.
   const dynamiteCell = game.solution.find((i) => game.veinItems[game.regions[i]] === 'dynamite');
-  const loot = blastLoot(levelNumber, game.size, dynamiteCell);
+  const loot = blastLoot(levelNumber, game.size, dynamiteCell, player.mineKey);
   const lootTotal = lootValue(loot);
   addReward(player, lootTotal);
   await save();
@@ -988,7 +1000,8 @@ async function init() {
   initSound();
   document.getElementById('player-name').textContent = getCurrentUser().username;
   player = await loadPlayer();
-  if (player.isNew) await save();
+  await save(); // also stores the mine key for players from before it existed
+  pruneLevelCache();
   renderHome();
   // Start building the next mine straight away.
   fetchLevel(player.level).catch(() => {});

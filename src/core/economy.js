@@ -69,8 +69,17 @@ export const AD_LIMITS = { compassPerDay: 3, doubleGoldPerDay: 5, lifePerDay: 5 
 // Interstitial ads never interrupt new players, and come at most every few levels.
 export const INTERSTITIAL = { firstLevel: 12, every: 3 };
 
+// A random number unique to each player. It is mixed into every level's seed
+// so each player digs their own mines.
+export function newMineKey() {
+  const c = globalThis.crypto;
+  if (c?.getRandomValues) return c.getRandomValues(new Uint32Array(1))[0] || 1;
+  return Math.floor(Math.random() * 0xfffffffe) + 1;
+}
+
 export function newPlayer() {
   return {
+    mineKey: newMineKey(),
     level: 1, // the next level to play
     cleared: 0,
     gold: 0,
@@ -227,8 +236,8 @@ export const BLAST_LOOT = {
 };
 
 // Returns [{ cell, kind: 'gold' | 'gem' }] for a level, the same every time.
-export function blastLoot(level, size, dynamiteCell) {
-  const rng = createRng(level * 97 + 13);
+export function blastLoot(level, size, dynamiteCell, mineKey = 0) {
+  const rng = createRng((level * 97 + 13 + mineKey) >>> 0);
   const odds = level <= WARM_UP_UNTIL ? BLAST_LOOT.early : BLAST_LOOT.later;
   const r = Math.floor(dynamiteCell / size);
   const c = dynamiteCell % size;
