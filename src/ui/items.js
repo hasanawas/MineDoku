@@ -115,14 +115,14 @@ export const ITEMS = [
 // Pastel vein colours, one per vein. Tiles are separate, so these are picked to
 // stay easy to tell apart side by side.
 export const VEIN_COLOURS = [
-  { fill: '#FFDB7A', name: 'butter' },
-  { fill: '#C5CEDA', name: 'slate' },
-  { fill: '#FFBE98', name: 'peach' },
-  { fill: '#B6E3BF', name: 'mint' },
-  { fill: '#CDBEF5', name: 'lavender' },
-  { fill: '#E2CBA4', name: 'sand' },
-  { fill: '#F6ABC0', name: 'rose' },
-  { fill: '#A8D8F0', name: 'sky' },
+  { fill: '#FFD25A', name: 'butter' },
+  { fill: '#A9BCD6', name: 'slate' },
+  { fill: '#FFA978', name: 'peach' },
+  { fill: '#86D9A0', name: 'mint' },
+  { fill: '#B49CF4', name: 'lavender' },
+  { fill: '#E2BE85', name: 'sand' },
+  { fill: '#F587AC', name: 'rose' },
+  { fill: '#74C6F0', name: 'sky' },
 ];
 
 // ---- Interface icons: one line set, 24 grid, 1.5 stroke, colour from the text ----
@@ -145,8 +145,17 @@ export const UI = {
   lock: line('<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11 V8 a4 4 0 0 1 8 0 V11"/>'),
 };
 
+// The cross: two raised, rounded bars with a lit top edge, dark enough to read on
+// every colour.
 export const RUBBLE_ICON = svg(
-  `<path d="M10 10 L22 22 M22 10 L10 22" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>`
+  `<defs>
+     <linearGradient id="x-face" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4b3f37"/><stop offset="1" stop-color="#1d1713"/></linearGradient>
+   </defs>
+   <g stroke-linecap="round">
+     <path d="M9.5 10.5 L22.5 23.5 M22.5 10.5 L9.5 23.5" stroke="rgba(0,0,0,.28)" stroke-width="5.2"/>
+     <path d="M9.5 9.5 L22.5 22.5 M22.5 9.5 L9.5 22.5" stroke="url(#x-face)" stroke-width="4.4"/>
+     <path d="M10.2 9.6 L22 21.4 M21.8 9.6 L10 21.4" stroke="rgba(255,255,255,.32)" stroke-width="1.1"/>
+   </g>`
 );
 
 // The brand mark: a 3x3 claim with one spot dug out.
