@@ -168,10 +168,12 @@ const picGrid = (fill) => {
   return out;
 };
 const RULE_PICS = {
-  // One colour (purple) holds a single treasure.
-  colour: `<svg viewBox="0 0 48 48">${picGrid((r, c) => ((r < 2 && c > 0 && c < 3) || (r === 1 && c === 3) ? '#B49CF4' : '#4a3a2e'))}${PIC_GEM(18, 7)}<text x="40" y="44" font-size="10" fill="#ffd25a" font-family="Lilita One, sans-serif" text-anchor="middle">1</text></svg>`,
+  // One colour (green, an L shape) holds a single treasure; the rest of it is crossed.
+  colour: `<svg viewBox="0 0 48 48">${picGrid((r, c) => ((c === 1 && r <= 2) || (r === 2 && c <= 2) ? '#86D9A0' : '#4a3a2e'))}${PIC_GEM(18, 7)}${PIC_X(18, 18)}${PIC_X(18, 29)}${PIC_X(7, 29)}${PIC_X(29, 29)}</svg>`,
   // A row and a column, each with one treasure where they cross.
   line: `<svg viewBox="0 0 48 48">${picGrid((r, c) => (r === 2 || c === 1 ? '#FFD25A' : '#4a3a2e'))}${PIC_GEM(18, 29)}${[0, 2, 3].map((c) => PIC_X(7 + 11 * c, 29)).join('')}${[0, 1, 3].map((r) => PIC_X(18, 7 + 11 * r)).join('')}</svg>`,
+  // A find: all 8 boxes around it are crossed out.
+  around: `<svg viewBox="0 0 48 48">${picGrid((r, c) => (r >= 0 && r <= 2 && c >= 0 && c <= 2 ? (r === 1 && c === 1 ? '#FFD25A' : '#6b5a4c') : '#4a3a2e'))}${PIC_GEM(18, 18)}${[0, 1, 2].flatMap((r) => [0, 1, 2].filter((c) => r !== 1 || c !== 1).map((c) => PIC_X(7 + 11 * c, 7 + 11 * r))).join('')}</svg>`,
   // Two treasures side by side are not allowed.
   touch: `<svg viewBox="0 0 48 48">${picGrid((r, c) => (r >= 1 && r <= 2 && c >= 1 && c <= 2 ? '#86D9A0' : '#4a3a2e'))}${PIC_GEM(18, 18)}${PIC_GEM(29, 29)}<circle cx="24" cy="24" r="16" fill="none" stroke="#e5484d" stroke-width="2.6"/><path d="M12.7 35.3 35.3 12.7" stroke="#e5484d" stroke-width="2.6"/></svg>`,
 };
@@ -540,6 +542,7 @@ function renderGame() {
         <span class="rule-pic" title="One treasure in each colour" aria-label="One treasure in each colour">${RULE_PICS.colour}</span>
         <span class="rule-pic" title="One treasure in each row and column" aria-label="One treasure in each row and column">${RULE_PICS.line}</span>
         <span class="rule-pic" title="Treasures never touch, not even at corners" aria-label="Treasures never touch">${RULE_PICS.touch}</span>
+        <span class="rule-pic" title="Around a find, all 8 boxes are empty" aria-label="Around a find, all 8 boxes are empty">${RULE_PICS.around}</span>
       </div>
 
       <div class="board-wrap">

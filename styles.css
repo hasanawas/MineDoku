@@ -3508,3 +3508,6 @@ body.on-landing .player {
 .li-tier-1 { --li: #d98b4e; }
 .li-tier-2 { --li: #c9c4bd; }
 .li-tier-3 { --li: #9fb4d6; }
+.rule-pics {
+  gap: 10px;
+}
