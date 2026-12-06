@@ -2819,3 +2819,217 @@ body.on-landing .player {
   opacity: 0.6;
   filter: saturate(0.6) brightness(0.8);
 }
+
+/* ---------- Game skin: chunky, bouncy buttons and a game logo ---------- */
+@font-face {
+  font-family: 'Lilita One';
+  src: url('./src/assets/fonts/lilita-one.woff2') format('woff2');
+  font-display: swap;
+}
+:root {
+  --game: 'Lilita One', 'Arial Rounded MT Bold', system-ui, sans-serif;
+}
+
+/* Logo: gold letters with a dark outline and a drop. */
+.brand span {
+  font-family: var(--game);
+  font-size: 1.45rem;
+  letter-spacing: 0.02em;
+  color: #ffd25a;
+  -webkit-text-stroke: 1.5px #3a2412;
+  paint-order: stroke fill;
+  text-shadow: 0 3px 0 #3a2412, 0 5px 10px rgba(0, 0, 0, 0.45);
+}
+
+/* Round chunky icon buttons up top. */
+.topbar .icon-button {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: linear-gradient(#5a3f2a, #3d2a1c);
+  border: 2px solid #22160d;
+  box-shadow: 0 4px 0 #22160d, inset 0 2px 0 rgba(255, 255, 255, 0.18);
+  color: #ffe9c4;
+  transition: transform 0.08s, box-shadow 0.08s;
+}
+.topbar .icon-button:active {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 #22160d, inset 0 2px 0 rgba(255, 255, 255, 0.18);
+}
+
+/* Big bouncing PLAY. */
+.landing .play-button {
+  height: 60px;
+  padding: 0 26px 0 20px;
+  border-radius: 18px;
+  font-family: var(--game);
+  font-size: 1.6rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #fff;
+  -webkit-text-stroke: 1px #6b3400;
+  paint-order: stroke fill;
+  text-shadow: 0 2px 0 #8a4300;
+  background: linear-gradient(#ffd54a 0%, #ffab1f 55%, #f08a00 100%);
+  border: 3px solid #6b3400;
+  box-shadow: 0 6px 0 #6b3400, 0 10px 18px rgba(0, 0, 0, 0.45), inset 0 3px 0 rgba(255, 255, 255, 0.55);
+  animation: hint-in 0.5s 3.2s var(--ease) both, play-bounce 1.8s 4s ease-in-out infinite;
+  transition: transform 0.08s, box-shadow 0.08s;
+}
+.landing .play-button .ui-icon svg {
+  width: 22px;
+  height: 22px;
+  filter: drop-shadow(0 2px 0 #8a4300);
+}
+.landing .play-button:active {
+  transform: translateY(5px) scale(0.98);
+  box-shadow: 0 1px 0 #6b3400, 0 4px 8px rgba(0, 0, 0, 0.4), inset 0 3px 0 rgba(255, 255, 255, 0.55);
+  animation: none;
+}
+@keyframes play-bounce {
+  0%, 60%, 100% { transform: translateY(0) scale(1); }
+  70% { transform: translateY(-6px) scale(1.04); }
+  80% { transform: translateY(0) scale(0.98); }
+  90% { transform: translateY(-2px) scale(1.01); }
+}
+
+/* Treasure counters and the shop: chunky game pills. */
+.landing-bar .wallet .pill {
+  height: 40px;
+  padding: 0 12px 0 6px;
+  border-radius: 14px;
+  background: linear-gradient(#3b2a1d, #24180f);
+  border: 2px solid #120b06;
+  box-shadow: 0 4px 0 #120b06, inset 0 2px 0 rgba(255, 255, 255, 0.1);
+  backdrop-filter: none;
+}
+.landing-bar .wallet .pill b {
+  font-family: var(--game);
+  font-weight: 400;
+  font-size: 1.2rem;
+  color: #fff4dd;
+  text-shadow: 0 2px 0 #000;
+}
+.landing-bar .wallet .shop-pill {
+  padding: 0 14px 0 10px;
+  font-family: var(--game);
+  font-size: 1.1rem;
+  color: #fff;
+  text-shadow: 0 2px 0 #2b1466;
+  background: linear-gradient(#9a7cff, #6a45e6);
+  border-color: #2b1466;
+  box-shadow: 0 4px 0 #2b1466, inset 0 2px 0 rgba(255, 255, 255, 0.35);
+}
+.landing-bar .wallet:active .pill {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 #120b06;
+}
+
+/* Level picker: a wooden plank. */
+.landing .station-picker {
+  padding: 4px 6px;
+  border-radius: 14px;
+  background:
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.06) 0 2px, transparent 2px 22px),
+    linear-gradient(#a26a3b, #7a4a25);
+  border: 2px solid #3a2412;
+  box-shadow: 0 4px 0 #3a2412, inset 0 2px 0 rgba(255, 255, 255, 0.22);
+  backdrop-filter: none;
+}
+.landing .station-picker button {
+  color: #fff4dd;
+  filter: drop-shadow(0 2px 0 #3a2412);
+}
+.landing .station-picker .station-label {
+  font-family: var(--game);
+  font-size: 1rem;
+  color: #ffe9c4;
+  text-shadow: 0 2px 0 #3a2412;
+}
+.landing .station-label b {
+  font-family: var(--game);
+  font-weight: 400;
+  font-size: 1.5rem;
+  color: #fff;
+  text-shadow: 0 2px 0 #3a2412;
+}
+
+/* Double tap hint: a finger tapping twice with ripples. */
+.landing .tap-hint {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 18px 6px 10px;
+  border-radius: 999px;
+  background: rgba(20, 12, 6, 0.6);
+  border: 2px solid rgba(255, 210, 90, 0.5);
+  animation: hint-in 0.6s 3.6s var(--ease) both;
+}
+.tap-words {
+  font-family: var(--game);
+  font-size: 1.35rem;
+  letter-spacing: 0.03em;
+  color: #ffd25a;
+  -webkit-text-stroke: 1px #3a2412;
+  paint-order: stroke fill;
+  text-shadow: 0 2px 0 #3a2412;
+  animation: words-pop 1.6s 4.2s ease-in-out infinite;
+}
+.tap-finger {
+  position: relative;
+  width: 34px;
+  height: 34px;
+}
+.tap-finger svg {
+  position: relative;
+  z-index: 1;
+  width: 34px;
+  height: 34px;
+  transform-origin: 50% 100%;
+  animation: finger-tap 1.6s 4.2s ease-in-out infinite;
+}
+.tap-finger i {
+  position: absolute;
+  left: 10px;
+  top: -2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid #ffd25a;
+  opacity: 0;
+  animation: tap-ring 1.6s 4.2s ease-out infinite;
+}
+.tap-finger i + i {
+  animation-delay: 4.45s;
+}
+@keyframes finger-tap {
+  0%, 40%, 100% { transform: translateY(0) scale(1); }
+  8%, 24% { transform: translateY(4px) scale(0.92); }
+  16%, 32% { transform: translateY(0) scale(1); }
+}
+@keyframes tap-ring {
+  0% { opacity: 0.9; transform: scale(0.4); }
+  40%, 100% { opacity: 0; transform: scale(2.2); }
+}
+@keyframes words-pop {
+  0%, 40%, 100% { transform: scale(1); }
+  12%, 28% { transform: scale(1.1) rotate(-2deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .landing .play-button,
+  .tap-words,
+  .tap-finger svg,
+  .tap-finger i {
+    animation: none;
+  }
+}
+@media (max-width: 520px) {
+  .landing .play-button {
+    height: 54px;
+    padding: 0 18px 0 14px;
+    font-size: 1.35rem;
+  }
+  .landing-bar .wallet .shop-pill {
+    font-size: 1rem;
+  }
+}

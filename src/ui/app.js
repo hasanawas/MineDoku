@@ -208,7 +208,10 @@ function renderHome() {
   app.innerHTML = `
     <section class="landing">
       <canvas class="mine-canvas" id="mine" aria-label="Your mine. Drag to look along the track, double tap to play."></canvas>
-      <p class="tap-hint" id="tap-hint">Double tap to dig in</p>
+      <p class="tap-hint" id="tap-hint" aria-label="Double tap to play">
+        <span class="tap-finger" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M13 4.5a2.5 2.5 0 0 1 5 0V14l5.6 1.2a3 3 0 0 1 2.3 3.4l-1.2 7.6A3 3 0 0 1 21.7 29h-7.2a3 3 0 0 1-2.4-1.2L6.6 20.6a2.2 2.2 0 0 1 3.2-3l3.2 2.6z" fill="#fff4dd" stroke="#3a2412" stroke-width="2" stroke-linejoin="round"/></svg><i></i><i></i></span>
+        <span class="tap-words">Double tap!</span>
+      </p>
       <div class="landing-bar">
         ${walletHtml()}
         <div class="station-picker">
