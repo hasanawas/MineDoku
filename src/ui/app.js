@@ -792,6 +792,9 @@ function bindBoard() {
     return el && board.contains(el) ? Number(el.dataset.cell) : null;
   };
 
+  // One tap ticks a box (crosses it out), the next tap unticks it.
+  // A quick double tap digs.
+  let lastTap = null;
   board.addEventListener('pointerdown', (e) => {
     const i = cellAt(e.clientX, e.clientY);
     if (i === null || session.solved) return;
@@ -802,11 +805,24 @@ function bindBoard() {
     }
     if (session.revealed.has(i)) return;
     if (session.lives <= 0) return outOfLives();
-    const next = cycle(session.marks[i]);
-    if (next === DUG) {
-      dig(i, next);
+    const now = performance.now();
+    const current = session.marks[i];
+    if (lastTap && lastTap.i === i && now - lastTap.t < 360 && current !== DUG) {
+      // Second tap of a double tap: take back the tick from the first tap, then dig.
+      if (lastTap.changed) {
+        session.history.pop();
+        session.marks[i] = lastTap.before;
+      }
+      lastTap = null;
+      dig(i, DUG);
       return;
     }
+    if (current === DUG) {
+      lastTap = null;
+      return; // a found treasure stays found (Undo can still take it back)
+    }
+    const next = current === RUBBLE ? EMPTY : RUBBLE;
+    lastTap = { i, t: now, before: current, changed: true };
     drag = { value: next, touched: new Set([i]), changes: [[i, next]] };
     applyDragPreview(i, next);
     board.setPointerCapture(e.pointerId);
@@ -829,7 +845,9 @@ function bindBoard() {
     if (!drag) return;
     const { changes } = drag;
     drag = null;
+    if (changes.length > 1) lastTap = null; // a drag is never half of a double tap
     setMarks(changes);
+    play(changes[0][1] === RUBBLE ? 'cross' : 'tap');
   };
   board.addEventListener('pointerup', finish);
   board.addEventListener('pointercancel', finish);
@@ -855,7 +873,7 @@ function bindBoard() {
     }
     if (session.revealed.has(i)) return;
     let next = null;
-    if (e.key === 'Enter' || e.key === ' ') next = cycle(session.marks[i]);
+    if (e.key === 'Enter' || e.key === ' ') next = session.marks[i] === RUBBLE ? EMPTY : session.marks[i] === EMPTY ? RUBBLE : null;
     if (e.key === 'r' || e.key === 'x') next = session.marks[i] === RUBBLE ? EMPTY : RUBBLE;
     if (e.key === 'd') next = session.marks[i] === DUG ? EMPTY : DUG;
     if (e.key === 'Backspace' || e.key === 'Delete') next = EMPTY;

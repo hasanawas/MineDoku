@@ -49,8 +49,8 @@ export function howToHtml(art) {
       </ol>
 
       <dl class="controls-list">
-        <div><dt>Tap once</dt><dd>Cross out a box where nothing can be</dd></div>
-        <div><dt>Tap twice</dt><dd>Dig. A wrong dig costs one of your 3 hearts</dd></div>
+        <div><dt>Tap</dt><dd>Tick a box with a cross where nothing can be. Tap again to untick it</dd></div>
+        <div><dt>Double tap</dt><dd>Dig. A wrong dig costs one of your 3 hearts</dd></div>
         <div><dt>Drag</dt><dd>Cross out lots of boxes at once</dd></div>
         <div><dt>After a find</dt><dd>Cross out its row, column, colour and the 8 boxes around it</dd></div>
         <div><dt>${img('compass')} Compass</dt><dd>Shows your next safe move</dd></div>
@@ -141,7 +141,7 @@ export function mountWalkthrough(root, art) {
       run: async () => paint(cells((i) => regions[i] === smallestVein)),
     },
     {
-      say: "Tap a box once to cross it out when you're sure nothing is buried there.",
+      say: "Tap a box to tick it with a cross when you're sure nothing is buried there. Tap it again to untick it.",
       run: async () => {
         paint();
         const empties = [...cells((i) => regions[i] === smallestVein && i !== first)].slice(0, 3);
@@ -153,7 +153,7 @@ export function mountWalkthrough(root, art) {
       },
     },
     {
-      say: 'Tap twice to dig. Find a treasure, and the crowd goes wild!',
+      say: 'Double tap to dig. Find a treasure, and the crowd goes wild!',
       run: async () => {
         await tap(first, DUG);
         play('crowd');
