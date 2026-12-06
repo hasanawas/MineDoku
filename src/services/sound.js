@@ -62,9 +62,10 @@ function noise({ at = 0, dur = 0.6, gain = 0.5, from = 1800, to = 120 } = {}) {
   src.start(t);
 }
 
-// A stadium crowd: band-passed noise that swells and rumbles, with a few
-// voices shouting over it.
-function crowd({ at = 0, dur = 2.4, gain = 0.32 } = {}) {
+// A stadium crowd: wide-band noise that swells and settles. It used to be a
+// narrow band with buzzy "shouts" on top, which sounded like a radio; now it
+// is a full, soft roar that sits under the commentator.
+function crowd({ at = 0, dur = 2.4, gain = 0.26 } = {}) {
   const ac = audio();
   if (!ac) return;
   const t = ac.currentTime + at;
@@ -74,56 +75,29 @@ function crowd({ at = 0, dur = 2.4, gain = 0.32 } = {}) {
     const d = buffer.getChannelData(ch);
     let last = 0;
     for (let i = 0; i < len; i++) {
-      // Slightly smoothed noise sounds more like many distant voices.
-      last = last * 0.55 + (Math.random() * 2 - 1) * 0.45;
+      last = last * 0.7 + (Math.random() * 2 - 1) * 0.3;
       d[i] = last;
     }
   }
   const src = ac.createBufferSource();
   src.buffer = buffer;
-  const band = ac.createBiquadFilter();
-  band.type = 'bandpass';
-  band.frequency.setValueAtTime(700, t);
-  band.frequency.linearRampToValueAtTime(1100, t + 0.4);
-  band.frequency.linearRampToValueAtTime(800, t + dur);
-  band.Q.value = 0.55;
+  const high = ac.createBiquadFilter();
+  high.type = 'highpass';
+  high.frequency.value = 120;
+  const low = ac.createBiquadFilter();
+  low.type = 'lowpass';
+  low.frequency.setValueAtTime(1800, t);
+  low.frequency.linearRampToValueAtTime(3200, t + 0.4);
+  low.frequency.linearRampToValueAtTime(2000, t + dur);
+  low.Q.value = 0.3;
   const g = ac.createGain();
   g.gain.setValueAtTime(0.0001, t);
-  g.gain.exponentialRampToValueAtTime(gain, t + 0.28);
-  g.gain.setValueAtTime(gain, t + 0.5);
-  g.gain.exponentialRampToValueAtTime(gain * 0.55, t + dur * 0.6);
+  g.gain.exponentialRampToValueAtTime(gain, t + 0.3);
+  g.gain.setValueAtTime(gain, t + 0.6);
+  g.gain.exponentialRampToValueAtTime(gain * 0.5, t + dur * 0.65);
   g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  // A slow wobble, like a crowd breathing in and out.
-  const lfo = ac.createOscillator();
-  const lfoGain = ac.createGain();
-  lfo.frequency.value = 5.5;
-  lfoGain.gain.value = gain * 0.18;
-  lfo.connect(lfoGain).connect(g.gain);
-  src.connect(band).connect(g).connect(master);
+  src.connect(high).connect(low).connect(g).connect(master);
   src.start(t);
-  lfo.start(t);
-  lfo.stop(t + dur);
-  // Shouts: voices gliding up, then falling away.
-  for (let k = 0; k < 7; k++) {
-    const o = ac.createOscillator();
-    const og = ac.createGain();
-    const f = ac.createBiquadFilter();
-    o.type = 'sawtooth';
-    const st = t + 0.05 + Math.random() * 0.35;
-    const base = 280 + Math.random() * 380;
-    o.frequency.setValueAtTime(base, st);
-    o.frequency.exponentialRampToValueAtTime(base * 1.45, st + 0.25);
-    o.frequency.exponentialRampToValueAtTime(base * 1.1, st + 1.1);
-    f.type = 'bandpass';
-    f.frequency.value = 1200;
-    f.Q.value = 1.2;
-    og.gain.setValueAtTime(0.0001, st);
-    og.gain.exponentialRampToValueAtTime(0.012, st + 0.12);
-    og.gain.exponentialRampToValueAtTime(0.0001, st + 1.2);
-    o.connect(f).connect(og).connect(master);
-    o.start(st);
-    o.stop(st + 1.3);
-  }
 }
 
 // A sad trombone: four falling notes with a wobble on the last.
