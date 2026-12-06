@@ -8,7 +8,9 @@
 //   dispose()
 import * as THREE from 'three';
 import { RoomEnvironment } from '../vendor/three/RoomEnvironment.js';
-import { miner as buildMiner, cart as buildCart, timberFrame, lantern, lumpy, dynamite as buildDynamite, nugget, diamond as buildDiamond, mat } from './models.js';
+import { makeMiner } from './miner-rig.js';
+import { rockTexture, gravelTexture, timberTexture } from './textures.js';
+import { cart as buildCart, HELMETS, timberFrame, lantern, lumpy, dynamite as buildDynamite, nugget, diamond as buildDiamond, mat } from './models.js';
 
 const STEP = 1; // track parameter per level
 const WINDOW_BACK = 40;
@@ -85,6 +87,82 @@ function signTexture(level, state, label) {
   return t;
 }
 
+// A soft round dot for dust motes, so they read as specks, not squares.
+function softDot() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 32;
+  const g = c.getContext('2d');
+  const gr = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+  gr.addColorStop(0, 'rgba(255,255,255,1)');
+  gr.addColorStop(0.4, 'rgba(255,255,255,0.5)');
+  gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr;
+  g.fillRect(0, 0, 32, 32);
+  return new THREE.CanvasTexture(c);
+}
+
+// The realistic miner (rigged body, flannel and denim, bearded face, hard hat
+// with a working headlamp) sitting in his cart, holding the rim.
+const SEATED = {
+  pelvis: [0, 0, 0],
+  spine: [-0.08, 0, 0],
+  chest: [-0.05, 0, 0],
+  neck: [0.05, 0, 0],
+  head: [0, 0, 0],
+  lSh: [-0.55, 0.15, 0.32], lEl: [-0.9, 0, 0], lWr: [0, 0, 0],
+  rSh: [-0.6, -0.15, -0.3], rEl: [-1.0, 0, 0], rWr: [0, 0, 0],
+  lHip: [-1.45, 0, 0.12], lKn: [1.45, 0, 0], lAn: [0, 0, 0],
+  rHip: [-1.45, 0, -0.12], rKn: [1.45, 0, 0], rAn: [0, 0, 0],
+};
+function seatedMiner(helmet) {
+  const rig = makeMiner();
+  const style = HELMETS[helmet] || HELMETS.classic;
+  rig.root.traverse((o) => {
+    if (o.isMesh && o.material?.color && o.material.color.getHex() === 0xf2b316) {
+      o.material = o.material.clone();
+      o.material.color.setHex(style.color);
+      if (style.metalness !== undefined) o.material.metalness = style.metalness;
+    }
+  });
+  rig.setPose(SEATED);
+  // his lower legs are hidden inside the cart
+  rig.j.lKn.visible = false;
+  rig.j.rKn.visible = false;
+  // headlamp: a spot light plus a faint cone of light in the dust
+  const lamp = new THREE.SpotLight(0xffe3b0, 30, 9, 0.38, 0.6, 1.6);
+  const target = new THREE.Object3D();
+  target.position.set(0, -0.4, 3);
+  rig.lamp.add(lamp, target);
+  lamp.target = target;
+  const beamGeo = new THREE.ConeGeometry(0.75, 3.4, 32, 1, true);
+  beamGeo.translate(0, -1.7, 0);
+  beamGeo.rotateX(-Math.PI / 2);
+  const beam = new THREE.Mesh(beamGeo, new THREE.MeshBasicMaterial({ color: 0xffe2a8, transparent: true, opacity: 0.03, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+  beam.rotation.x = 0.12;
+  rig.lamp.add(beam);
+  let blinkAt = 2;
+  return {
+    root: rig.root,
+    beam,
+    idle(time) {
+      const p = { ...SEATED };
+      // looks around, shifts his weight, taps the rim, and blinks now and then
+      p.neck = [0.05 + Math.sin(time * 0.5 + 1) * 0.06, Math.sin(time * 0.7) * 0.45 + Math.sin(time * 1.9) * 0.06, 0];
+      p.head = [Math.sin(time * 0.6) * 0.06 - 0.04, Math.sin(time * 0.7 + 0.3) * 0.15, Math.sin(time * 0.4) * 0.04];
+      p.spine = [-0.08 + Math.sin(time * 0.9) * 0.02, 0, Math.sin(time * 1.3) * 0.025];
+      p.chest = [-0.05 + Math.sin(time * 1.8) * 0.012, 0, 0]; // breathing
+      const tap = Math.max(0, Math.sin(time * 6)) * (Math.sin(time * 0.35) > 0.6 ? 1 : 0);
+      p.rWr = [-0.3 * tap, 0, 0];
+      rig.setPose(p);
+      if (time > blinkAt) {
+        const k = (time - blinkAt) / 0.14;
+        rig.setBlink(k < 0.5 ? k * 2 : Math.max(0, 2 - k * 2));
+        if (k >= 1) blinkAt = time + 2.5 + Math.random() * 3;
+      }
+    },
+  };
+}
+
 export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = false, interactive = true, helmet = 'classic', cartStyle = 'timber', intro = false, introDelay = 0, onDoubleTap } = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
@@ -129,7 +207,7 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
   }
   // Sleepers.
   const sleeperCount = Math.ceil((tEnd - tStart) / 0.1);
-  const sleepers = new THREE.InstancedMesh(keep(new THREE.BoxGeometry(1.25, 0.09, 0.26)), keep(new THREE.MeshStandardMaterial({ color: 0x4a3322, roughness: 0.95 })), sleeperCount);
+  const sleepers = new THREE.InstancedMesh(keep(new THREE.BoxGeometry(1.25, 0.09, 0.26)), keep(new THREE.MeshStandardMaterial({ map: keep(timberTexture([0.5, 0.4])), color: 0x9a8070, roughness: 0.9 })), sleeperCount);
   const m4 = new THREE.Matrix4();
   const q = new THREE.Quaternion();
   const s1 = new THREE.Vector3(1, 1, 1);
@@ -148,6 +226,7 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
     const rows = Math.ceil((tEnd - tStart) / 0.1) + 1;
     const cols = 8;
     const pos = [];
+    const uvs = [];
     const idx = [];
     for (let r = 0; r < rows; r++) {
       const { p, side } = trackFrame(tStart + r * 0.1);
@@ -155,6 +234,7 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
         const u = (c / cols - 0.5) * 6.4;
         const lift = Math.pow(Math.abs(u) / 3.2, 3) * 1.2;
         pos.push(p.x + side.x * u, p.y + lift - 0.02, p.z + side.z * u);
+        uvs.push(c / cols, r / 40);
       }
     }
     for (let r = 0; r < rows - 1; r++)
@@ -164,9 +244,11 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
       }
     const geo = keep(new THREE.BufferGeometry());
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
     geo.setIndex(idx);
     geo.computeVertexNormals();
-    const ground = new THREE.Mesh(geo, keep(new THREE.MeshStandardMaterial({ color: 0x2c231c, roughness: 1 })));
+    const gravel = keep(gravelTexture([3, 3]));
+    const ground = new THREE.Mesh(geo, keep(new THREE.MeshStandardMaterial({ map: gravel, bumpMap: gravel, bumpScale: 3, color: 0x9a8a7a, roughness: 1 })));
     ground.receiveShadow = true;
     scene.add(ground);
   }
@@ -175,8 +257,10 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
   {
     const perLevel = 46;
     const count = (last - first + 2) * perLevel;
-    const geo = keep(lumpy(new THREE.IcosahedronGeometry(1, 1), 0.45, 4));
-    const rocks = new THREE.InstancedMesh(geo, keep(new THREE.MeshStandardMaterial({ roughness: 0.95, flatShading: true })), count);
+    // Smooth, textured boulders: weathered stone rather than low-poly facets.
+    const geo = keep(lumpy(new THREE.IcosahedronGeometry(1, 2), 0.16, 4));
+    const rockMap = keep(rockTexture({ base: '#9a8a7a', light: '200,185,165', dark: '40,30,22', repeat: [2, 2] }));
+    const rocks = new THREE.InstancedMesh(geo, keep(new THREE.MeshStandardMaterial({ map: rockMap, bumpMap: rockMap, bumpScale: 4, roughness: 0.9 })), count);
     const gemGeo = keep(new THREE.OctahedronGeometry(0.12, 0));
     const gemCount = (last - first + 2) * 5;
     const gems = new THREE.InstancedMesh(gemGeo, keep(new THREE.MeshStandardMaterial({ roughness: 0.15, metalness: 0.3, emissiveIntensity: 0.9 })), gemCount);
@@ -287,21 +371,14 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
 
   // ---- Cart and miner -------------------------------------------------------------
   const cartGroup = new THREE.Group();
-  const cartMesh = buildCart({ style: cartStyle });
+  const cartMesh = buildCart({ style: cartStyle, showLoad: false });
   cartMesh.rotation.y = Math.PI / 2; // cart's long side runs across the track
   cartMesh.scale.setScalar(0.92);
   cartGroup.add(cartMesh);
-  const m = buildMiner({ helmet });
-  // He sits in the cart: hide the legs and drop him in.
-  m.legL.visible = false;
-  m.legR.visible = false;
-  m.root.scale.setScalar(0.62);
-  m.root.position.set(0, 0.32, 0.18);
-  m.root.rotation.y = Math.PI; // facing down the track (towards -z in cart space)
-  m.armL.rotation.set(-0.9, 0, 0.5);
-  m.armL.userData.elbow.rotation.x = -0.6;
-  m.armR.rotation.set(-1.2, 0, -0.6);
-  m.armR.userData.elbow.rotation.x = -0.4;
+  const m = seatedMiner(helmet);
+  m.root.scale.setScalar(0.95);
+  m.root.position.set(0, 0.0, 0.1);
+  m.root.rotation.y = 0; // turned round in his seat, facing the player
   cartGroup.add(m.root);
   scene.add(cartGroup);
   const lampTarget = new THREE.Object3D();
@@ -312,7 +389,7 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
   const dustGeo = keep(new THREE.BufferGeometry());
   const dustPos = new Float32Array(dustCount * 3);
   dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
-  const dust = new THREE.Points(dustGeo, keep(new THREE.PointsMaterial({ color: 0xffd9a0, size: 0.035, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending })));
+  const dust = new THREE.Points(dustGeo, keep(new THREE.PointsMaterial({ color: 0xffd9a0, size: 0.05, map: keep(softDot()), alphaTest: 0.01, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending })));
   scene.add(dust);
   const placeDust = (t) => {
     for (let k = 0; k < dustCount; k++) {
@@ -453,10 +530,7 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
 
     // The miner looks around while waiting, and his lamp follows his head.
     if (!reduceMotion) {
-      m.head.rotation.y = Math.sin(time * 0.7) * 0.55 + Math.sin(time * 1.9) * 0.08;
-      m.head.rotation.x = Math.sin(time * 0.5 + 1) * 0.12 - 0.05;
-      m.torso.rotation.z = Math.sin(time * 1.3) * 0.03;
-      m.armR.rotation.x = -1.2 + Math.sin(time * 1.1) * 0.08;
+      m.idle(time);
     }
     m.beam.material.opacity = 0.03 + (reduceMotion ? 0 : Math.sin(time * 3) * 0.008);
 

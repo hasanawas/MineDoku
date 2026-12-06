@@ -1,6 +1,7 @@
 // 3D models built from primitives, shared by the treasure renders and the mine
 // scene. Everything is procedural so there are no model files to download.
 import * as THREE from 'three';
+import { timberTexture } from './textures.js';
 import { RoundedBoxGeometry } from '../vendor/three/RoundedBoxGeometry.js';
 
 // Small deterministic noise so rocks and nuggets look the same every time.
@@ -860,15 +861,16 @@ export function cart({ style = 'timber', showLoad = true } = {}) {
 // A timber frame that holds up the tunnel.
 export function timberFrame(width = 4.4, height = 3.3) {
   const g = new THREE.Group();
-  const wood = mat.wood(0x6b4429);
-  wood.flatShading = true;
+  const wood = new THREE.MeshStandardMaterial({ map: timberTexture([1, 2]), color: 0xb09080, roughness: 0.85 });
   const post = (x) => {
     const p = new THREE.Mesh(new THREE.BoxGeometry(0.26, height, 0.26), wood);
     p.position.set(x, height / 2, 0);
     p.rotation.z = -x * 0.012;
     return p;
   };
-  const beam = new THREE.Mesh(new THREE.BoxGeometry(width + 0.5, 0.3, 0.3), wood);
+  const beamWood = new THREE.MeshStandardMaterial({ map: timberTexture([1, 2]), color: 0xb09080, roughness: 0.85 });
+  beamWood.map.rotation = Math.PI / 2;
+  const beam = new THREE.Mesh(new THREE.BoxGeometry(width + 0.5, 0.3, 0.3), beamWood);
   beam.position.y = height + 0.1;
   g.add(post(-width / 2), post(width / 2), beam);
   g.traverse((o) => {

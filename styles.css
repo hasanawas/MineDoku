@@ -4221,3 +4221,385 @@ img.brand-mark {
   font-weight: 400;
   color: #ffc93a;
 }
+
+/* ---------- Smooth transitions ---------- */
+/* Screens cross-fade with a slight zoom (View Transitions, where supported). */
+::view-transition-old(root) {
+  animation: vt-out 0.26s cubic-bezier(0.4, 0, 1, 1) both;
+}
+::view-transition-new(root) {
+  animation: vt-in 0.42s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes vt-out {
+  to { opacity: 0; transform: scale(1.025); }
+}
+@keyframes vt-in {
+  from { opacity: 0; transform: scale(0.975); }
+}
+/* Pop-ups glide up and fade in, and fade out again on close. */
+dialog.sheet {
+  opacity: 0;
+  transform: translateY(18px) scale(0.96);
+  transition:
+    opacity 0.26s ease,
+    transform 0.4s cubic-bezier(0.16, 1, 0.3, 1),
+    overlay 0.4s allow-discrete,
+    display 0.4s allow-discrete;
+}
+dialog.sheet[open] {
+  opacity: 1;
+  transform: none;
+}
+@starting-style {
+  dialog.sheet[open] {
+    opacity: 0;
+    transform: translateY(18px) scale(0.96);
+  }
+}
+dialog::backdrop {
+  opacity: 0;
+  transition:
+    opacity 0.3s ease,
+    overlay 0.3s allow-discrete,
+    display 0.3s allow-discrete;
+}
+dialog[open]::backdrop {
+  opacity: 1;
+}
+@starting-style {
+  dialog[open]::backdrop {
+    opacity: 0;
+  }
+}
+/* Buttons press in softly. */
+button {
+  -webkit-tap-highlight-color: transparent;
+}
+/* The loader fades out slowly over the mine. */
+.boot {
+  transition: opacity 0.7s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.boot.out .boot-ui {
+  transform: translateY(12px);
+  transition: transform 0.7s cubic-bezier(0.4, 0, 0.2, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none;
+  }
+  dialog.sheet,
+  dialog::backdrop {
+    transition: none;
+  }
+}
+
+/* ---------- Mine cleared: game-style panel ---------- */
+.reward {
+  background:
+    radial-gradient(70% 45% at 50% 35%, rgba(255, 180, 90, 0.18), transparent 70%),
+    radial-gradient(120% 60% at 50% 100%, #2a1a0e, #0c0907 70%);
+}
+.reward-panel {
+  width: min(420px, 94vw);
+  margin: 0 auto max(14px, env(safe-area-inset-bottom));
+  padding: 34px 16px 16px;
+  position: relative;
+  border-radius: 22px;
+  background:
+    repeating-linear-gradient(180deg, rgba(0, 0, 0, 0) 0 18px, rgba(0, 0, 0, 0.12) 18px 19px),
+    linear-gradient(180deg, #7a4c2a, #5a361c);
+  border: 3px solid #2a1608;
+  box-shadow: 0 6px 0 #2a1608, 0 16px 40px rgba(0, 0, 0, 0.6), inset 0 2px 0 rgba(255, 220, 170, 0.25);
+}
+/* The title sits on a red ribbon across the top of the plank. */
+.reward-panel h2.rw-title {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  transform: translate(-50%, -55%);
+  margin: 0;
+  white-space: nowrap;
+  font-size: clamp(1.7rem, 8vw, 2.2rem);
+  line-height: 1;
+  padding: 10px 28px 12px;
+  color: #ffe9a8;
+  -webkit-text-stroke: 3px #4a0f08;
+  paint-order: stroke fill;
+  text-shadow: 0 3px 0 #4a0f08;
+  background: linear-gradient(180deg, #e0503a, #a82a1a);
+  border: 3px solid #4a0f08;
+  border-radius: 12px;
+  box-shadow: 0 5px 0 #4a0f08, inset 0 2px 0 rgba(255, 200, 180, 0.4);
+  animation: rw-title-in 0.55s 0.2s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+.reward-panel h2.rw-title::before,
+.reward-panel h2.rw-title::after {
+  content: '';
+  position: absolute;
+  top: 10px;
+  width: 22px;
+  height: 100%;
+  background: #8a2012;
+  border: 3px solid #4a0f08;
+  z-index: -1;
+}
+.reward-panel h2.rw-title::before {
+  left: -16px;
+  border-radius: 8px 0 0 8px;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 40% 50%);
+}
+.reward-panel h2.rw-title::after {
+  right: -16px;
+  border-radius: 0 8px 8px 0;
+  clip-path: polygon(0 0, 100% 0, 60% 50%, 100% 100%, 0 100%);
+}
+@keyframes rw-title-in {
+  from { transform: translate(-50%, -55%) scale(0.3); opacity: 0; }
+}
+.rw-meta {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 10px;
+}
+.rw-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 10px;
+  font-family: var(--game);
+  font-size: 1rem;
+  color: #ffe9c4;
+  background: #1c120b;
+  border: 2px solid #140b05;
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.6), 0 1px 0 rgba(255, 220, 170, 0.2);
+}
+.rw-chip .ui-icon {
+  width: 15px;
+  height: 15px;
+  color: #ffd25a;
+}
+.rw-chip.rw-layer {
+  color: #2a1608;
+  background: var(--li, #e8b27a);
+  box-shadow: 0 2px 0 #2a1608, inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  text-transform: uppercase;
+  font-size: 0.85rem;
+  letter-spacing: 0.05em;
+}
+.rw-badges {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 12px;
+}
+.rw-badge {
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-family: var(--game);
+  font-size: 0.92rem;
+  letter-spacing: 0.02em;
+  color: #3a2005;
+  background: linear-gradient(#ffe07a, #f0a020);
+  border: 2px solid #6a3a05;
+  animation: rw-badge-in 0.4s 0.7s cubic-bezier(0.2, 1.5, 0.4, 1) both;
+}
+.rw-badge.gift {
+  color: #fff;
+  background: linear-gradient(#5fd48a, #2a9a55);
+  border-color: #0e4a24;
+}
+.rw-badge.layer {
+  color: #fff;
+  background: linear-gradient(#7fb4ff, #3a6ad0);
+  border-color: #142a5a;
+}
+.rw-badge.plain {
+  color: #ffe9c4;
+  background: #1c120b;
+  border-color: #140b05;
+}
+@keyframes rw-badge-in {
+  from { transform: scale(0.4); opacity: 0; }
+}
+.rw-actions {
+  display: grid;
+  gap: 10px;
+}
+.rw-row {
+  display: flex;
+  gap: 10px;
+}
+.rw-home {
+  flex: none;
+  width: 60px;
+  height: 60px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 16px;
+  color: #ffe9c4;
+  background: radial-gradient(circle at 50% 30%, #4a3a2e, #2a1f17 75%);
+  border: 3px solid #140b05;
+  box-shadow: 0 5px 0 #140b05, inset 0 2px 0 rgba(255, 255, 255, 0.12);
+}
+.rw-home .ui-icon {
+  width: 26px;
+  height: 26px;
+}
+.reward-panel .blast-button {
+  flex: 1;
+  height: 60px;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 16px;
+  font-family: var(--game);
+  font-weight: 400;
+  font-size: 1.35rem;
+  letter-spacing: 0.02em;
+  color: #fff;
+  -webkit-text-stroke: 2px #6a1a05;
+  paint-order: stroke fill;
+  text-shadow: 0 2px 0 #6a1a05;
+  background: linear-gradient(180deg, #ffb03a, #f06a1a);
+  border: 3px solid #6a1a05;
+  box-shadow: 0 5px 0 #6a1a05, 0 10px 24px rgba(240, 106, 26, 0.35), inset 0 3px 0 rgba(255, 230, 170, 0.6);
+  animation: rw-pulse 1.6s 1.4s ease-in-out infinite;
+}
+.reward-panel .blast-button .item-icon {
+  width: 34px;
+  height: 34px;
+}
+@keyframes rw-pulse {
+  50% { transform: scale(1.035); }
+}
+.rw-home:active,
+.reward-panel .blast-button:active,
+.rw-ad:active {
+  transform: translateY(4px);
+  box-shadow: 0 1px 0 #140b05;
+  animation: none;
+}
+.rw-ad {
+  height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border-radius: 14px;
+  font-family: var(--game);
+  font-size: 1.1rem;
+  color: #fff;
+  background: linear-gradient(180deg, #9a6cff, #6a3ad8);
+  border: 3px solid #26105a;
+  box-shadow: 0 4px 0 #26105a, inset 0 2px 0 rgba(230, 210, 255, 0.5);
+}
+.rw-ad-tag {
+  padding: 1px 6px;
+  border-radius: 6px;
+  font-size: 0.75rem;
+  color: #26105a;
+  background: #ffd25a;
+}
+.rw-ad b {
+  font-weight: 400;
+  color: #ffe07a;
+  font-size: 1.3rem;
+  -webkit-text-stroke: 2px #26105a;
+  paint-order: stroke fill;
+}
+@media (prefers-reduced-motion: reduce) {
+  .reward-panel .blast-button,
+  .reward-panel h2.rw-title,
+  .rw-badge {
+    animation: none;
+  }
+}
+
+/* ---------- Pop-ups and buttons in the game's style ---------- */
+dialog.sheet {
+  background:
+    repeating-linear-gradient(180deg, rgba(0, 0, 0, 0) 0 22px, rgba(0, 0, 0, 0.1) 22px 23px),
+    linear-gradient(180deg, #3e2918, #26180e);
+  border: 3px solid #120a05;
+  border-radius: 22px;
+  box-shadow: 0 6px 0 #120a05, 0 30px 80px -10px rgba(0, 0, 0, 0.9), inset 0 2px 0 rgba(255, 220, 170, 0.14);
+  color: #f3e6d2;
+}
+dialog.sheet h2 {
+  font-family: var(--game);
+  font-weight: 400;
+  font-size: 1.9rem;
+  letter-spacing: 0.01em;
+  color: #ffd25a;
+  -webkit-text-stroke: 2px #2a1608;
+  paint-order: stroke fill;
+  text-shadow: 0 3px 0 #2a1608;
+}
+dialog.sheet h3 {
+  font-family: var(--game);
+  font-weight: 400;
+  letter-spacing: 0.02em;
+  color: #ffe9c4;
+}
+dialog.sheet .muted {
+  color: #c9b296;
+}
+/* Chunky game buttons everywhere outside the board. */
+dialog button.primary,
+.loading button,
+.reward-panel button.primary {
+  font-family: var(--game);
+  font-weight: 400;
+  font-size: 1.15rem;
+  letter-spacing: 0.02em;
+  padding: 0.7rem 1.4rem;
+  color: #fff;
+  -webkit-text-stroke: 1.5px #6a1a05;
+  paint-order: stroke fill;
+  background: linear-gradient(180deg, #ffb03a, #f06a1a);
+  border: 3px solid #6a1a05;
+  border-radius: 14px;
+  box-shadow: 0 5px 0 #6a1a05, inset 0 3px 0 rgba(255, 230, 170, 0.55);
+  transition: transform 0.08s, box-shadow 0.08s, filter 0.15s;
+}
+dialog button.primary:hover:not(:disabled) {
+  background: linear-gradient(180deg, #ffb03a, #f06a1a);
+  border-color: #6a1a05;
+  filter: brightness(1.06);
+}
+dialog button.primary:active:not(:disabled) {
+  transform: translateY(4px);
+  box-shadow: 0 1px 0 #6a1a05, inset 0 3px 0 rgba(255, 230, 170, 0.55);
+}
+dialog button:not(.primary):not(.ghost):not(.cell):not(.switch):not(.tab):not(.wallet):not(.shop-item):not([class*='wt-']) {
+  font-family: var(--game);
+  font-weight: 400;
+  letter-spacing: 0.02em;
+  color: #ffe9c4;
+  background: radial-gradient(circle at 50% 30%, #4a3a2e, #2a1f17 75%);
+  border: 2px solid #140b05;
+  border-radius: 12px;
+  box-shadow: 0 4px 0 #140b05, inset 0 2px 0 rgba(255, 255, 255, 0.1);
+  transition: transform 0.08s, box-shadow 0.08s;
+}
+dialog button:not(.primary):not(.ghost):not(.cell):not(.switch):not(.tab):not(.wallet):not(.shop-item):not([class*='wt-']):active {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 #140b05;
+}
+dialog button.ghost {
+  font-family: var(--game);
+  font-weight: 400;
+  color: #e6cfa8;
+}
+dialog button.ghost:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
