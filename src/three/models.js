@@ -349,18 +349,37 @@ export function treasureMap() {
 }
 
 export function heart() {
-  const shape = new THREE.Shape();
-  shape.moveTo(0, -0.9);
-  shape.bezierCurveTo(-0.2, -0.65, -1, -0.25, -1, 0.25);
-  shape.bezierCurveTo(-1, 0.75, -0.4, 0.95, 0, 0.5);
-  shape.bezierCurveTo(0.4, 0.95, 1, 0.75, 1, 0.25);
-  shape.bezierCurveTo(1, -0.25, 0.2, -0.65, 0, -0.9);
-  const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.3, bevelEnabled: true, bevelThickness: 0.22, bevelSize: 0.2, bevelSegments: 8, curveSegments: 32 });
-  geo.center();
-  const m = new THREE.Mesh(geo, new THREE.MeshPhysicalMaterial({ color: 0xe0413a, roughness: 0.2, clearcoat: 1, clearcoatRoughness: 0.1 }));
+  const outline = (k) => {
+    const shape = new THREE.Shape();
+    shape.moveTo(0, -0.9 * k);
+    shape.bezierCurveTo(-0.2 * k, -0.65 * k, -1 * k, -0.25 * k, -1 * k, 0.25 * k);
+    shape.bezierCurveTo(-1 * k, 0.75 * k, -0.4 * k, 0.95 * k, 0, 0.5 * k);
+    shape.bezierCurveTo(0.4 * k, 0.95 * k, 1 * k, 0.75 * k, 1 * k, 0.25 * k);
+    shape.bezierCurveTo(1 * k, -0.25 * k, 0.2 * k, -0.65 * k, 0, -0.9 * k);
+    return shape;
+  };
   const g = new THREE.Group();
-  g.add(m);
-  g.rotation.set(0.15, -0.35, 0);
+  // A faceted ruby heart set in a thin gold frame.
+  const geo = new THREE.ExtrudeGeometry(outline(1), { depth: 0.34, bevelEnabled: true, bevelThickness: 0.26, bevelSize: 0.2, bevelSegments: 3, curveSegments: 14 });
+  geo.center();
+  const stone = new THREE.Mesh(
+    geo.toNonIndexed(),
+    new THREE.MeshPhysicalMaterial({ color: 0xa8001c, emissive: 0x3a0008, roughness: 0.1, metalness: 0.55, clearcoat: 0.5, clearcoatRoughness: 0.05, iridescence: 0.2, envMapIntensity: 1.3, flatShading: true })
+  );
+  stone.geometry.computeVertexNormals();
+  g.add(stone);
+  const frameGeo = new THREE.ExtrudeGeometry(outline(1.24), { depth: 0.14, bevelEnabled: true, bevelThickness: 0.08, bevelSize: 0.08, bevelSegments: 4, curveSegments: 32 });
+  frameGeo.center();
+  const frame = new THREE.Mesh(frameGeo, new THREE.MeshStandardMaterial({ color: 0xf4b83a, metalness: 1, roughness: 0.28, envMapIntensity: 1.4 }));
+  frame.position.z = -0.12;
+  g.add(frame);
+  // A bright glint on the upper left lobe.
+  const glint = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 10), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85 }));
+  glint.scale.set(1.5, 0.8, 0.3);
+  glint.position.set(-0.5, 0.35, 0.42);
+  glint.rotation.z = 0.6;
+  g.add(glint);
+  g.rotation.set(0.1, -0.18, 0);
   return g;
 }
 

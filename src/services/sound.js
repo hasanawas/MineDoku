@@ -180,6 +180,23 @@ const SFX = {
     noise({ dur: 0.12, gain: 0.25, from: 4000, to: 800 }); // the crack
     note(220, { at: 0.02, dur: 0.25, gain: 0.12, type: 'triangle' });
   },
+  // Old paper unrolling.
+  paper: () => {
+    [0, 0.07, 0.15, 0.22].forEach((at, k) => noise({ at, dur: 0.09, gain: 0.09 - k * 0.012, from: 5200, to: 2400 }));
+  },
+  // An ink stamp thudding onto the map.
+  stamp: () => {
+    note(110, { dur: 0.18, gain: 0.22, type: 'triangle' });
+    noise({ dur: 0.07, gain: 0.18, from: 1800, to: 300 });
+  },
+  // A lost heart: a glassy crack, crystal shards tinkling, then a whoosh as it flies off.
+  heartfly: () => {
+    noise({ dur: 0.08, gain: 0.3, from: 6000, to: 1500 });
+    [2637, 3136, 2349, 3520, 2093].forEach((f, k) => note(f, { at: 0.03 + k * 0.045, dur: 0.22, gain: 0.035, type: 'triangle' }));
+    note(330, { at: 0.02, dur: 0.35, gain: 0.1, type: 'triangle' });
+    note(247, { at: 0.12, dur: 0.45, gain: 0.08, type: 'triangle' });
+    noise({ at: 0.22, dur: 0.55, gain: 0.14, from: 500, to: 3200 });
+  },
   reward: () => [N.G5, N.C6, N.E6].forEach((f, k) => note(f, { at: k * 0.08, dur: 0.35, gain: 0.07, type: 'triangle' })),
 };
 

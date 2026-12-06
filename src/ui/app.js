@@ -44,6 +44,7 @@ let GOLD_ICON = ITEM_BY_ID.gold.icon;
 let DIAMOND_ICON = ITEM_BY_ID.diamond.icon;
 let COMPASS = COMPASS_ICON;
 let MAP = MAP_ICON;
+let HEART = UI.heart;
 const ART = {}; // item id -> 3D render (data URL), when WebGL is available
 let mine = null; // the 3D mine on the landing page
 let threeOk = true;
@@ -59,10 +60,31 @@ async function ensureArt(ids) {
 }
 
 // Renders every treasure as a 3D object and swaps the flat icons for them.
+// The pictures are kept in the browser, so after the first visit this is instant.
+const ART_CACHE = 'minedoku.art.v4';
 async function loadArt() {
+  const ids = [...ITEMS.map((i) => i.id), 'compass', 'map', 'heart'];
   try {
-    const { renderArt } = await import('../three/art.js');
-    Object.assign(ART, renderArt([...ITEMS.map((i) => i.id), 'compass', 'map', 'heart']));
+    const cached = JSON.parse(localStorage.getItem(ART_CACHE) || 'null');
+    if (cached && ids.every((id) => cached[id])) Object.assign(ART, cached);
+  } catch {}
+  try {
+    const missing = ids.filter((id) => !ART[id]);
+    if (missing.length) {
+      // One picture per frame, so the loading miner keeps swinging.
+      const { createArtRenderer } = await import('../three/art.js');
+      const r = createArtRenderer();
+      for (const [k, id] of missing.entries()) {
+        const url = r.render(id);
+        if (url) ART[id] = url;
+        bootProgress(0.35 + (0.45 * (k + 1)) / missing.length);
+        await new Promise((res) => setTimeout(res, 16));
+      }
+      r.dispose();
+      try {
+        localStorage.setItem(ART_CACHE, JSON.stringify(Object.fromEntries(ids.map((id) => [id, ART[id]]))));
+      } catch {}
+    }
   } catch (err) {
     threeOk = false;
     console.warn('3D art unavailable, using flat icons', err);
@@ -74,8 +96,7 @@ async function loadArt() {
   DIAMOND_ICON = ITEM_BY_ID.diamond.icon;
   if (ART.compass) COMPASS = img('compass');
   if (ART.map) MAP = img('map');
-  const mark = document.querySelector('.brand-mark');
-  if (mark && ART.diamond) mark.outerHTML = `<img class="brand-mark" src="${ART.diamond}" alt="" />`;
+  if (ART.heart) HEART = img('heart');
 }
 
 let player = null;
@@ -177,6 +198,11 @@ const RULE_PICS = {
   // Two treasures side by side are not allowed.
   touch: `<svg viewBox="0 0 48 48">${picGrid((r, c) => (r >= 1 && r <= 2 && c >= 1 && c <= 2 ? '#86D9A0' : '#4a3a2e'))}${PIC_GEM(18, 18)}${PIC_GEM(29, 29)}<circle cx="24" cy="24" r="16" fill="none" stroke="#e5484d" stroke-width="2.6"/><path d="M12.7 35.3 35.3 12.7" stroke="#e5484d" stroke-width="2.6"/></svg>`,
 };
+const CLOCK_ICON = `<svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M12 9v4l2.5 2M9.5 2.5h5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const GEAR_ICON = `<svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></g></svg>`;
+const TAP_ICON = `<svg viewBox="0 0 24 24"><path d="M9 11.5V5a1.6 1.6 0 0 1 3.2 0v5.2l.4-.1a1.6 1.6 0 0 1 3 .4l.2-.1a1.6 1.6 0 0 1 2.9.6l.2-.1a1.5 1.5 0 0 1 2.1 1.4V16a6 6 0 0 1-6 6h-1.4a6 6 0 0 1-4.5-2l-3.6-4.2a1.6 1.6 0 0 1 2.3-2.2z" fill="#fff6e0" stroke="#3a2412" stroke-width="1.4" stroke-linejoin="round"/><path d="M6.5 4.5 5 3M4 8H2M12 1V0" stroke="#fff6e0" stroke-width="1.4" stroke-linecap="round"/></svg>`;
+// A compass rose drawn in old ink for the corner of the map.
+const MAP_ROSE = `<svg class="map-rose" viewBox="0 0 60 60"><g fill="none" stroke="#6b3d14" stroke-width="1.4"><circle cx="30" cy="30" r="22"/><circle cx="30" cy="30" r="17" stroke-dasharray="2 2"/></g><path d="M30 4 34 30 30 56 26 30Z" fill="#6b3d14"/><path d="M4 30 30 26 56 30 30 34Z" fill="#9a6a38"/><path d="M30 4 34 30H26Z" fill="#c8402e"/><text x="30" y="3.5" text-anchor="middle" font-size="7" fill="#6b3d14" font-family="serif" font-weight="700">N</text></svg>`;
 const UNDO_ICON = `<svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>`;
 
 function walletHtml() {
@@ -184,7 +210,7 @@ function walletHtml() {
     <button class="wallet" data-action="shop" aria-label="Your treasure. Open the shop">
       <span class="pill" title="Gold"><span class="item-icon">${GOLD_ICON}</span><b id="w-gold">${player.gold}</b></span>
       <span class="pill" title="Diamonds"><span class="item-icon">${DIAMOND_ICON}</span><b id="w-diamonds">${player.diamonds}</b></span>
-      <span class="pill shop-pill"><span class="ui-icon">${UI.bag}</span>Shop</span>
+      <span class="pill shop-pill"><span class="ui-icon">${UI.bag}</span><span class="shop-word">Shop</span></span>
     </button>`;
 }
 
@@ -223,6 +249,7 @@ function renderHome() {
   session?.stopTimer?.();
   session = null;
   document.body.classList.add('on-landing');
+  document.body.classList.remove('in-game');
   const level = player.level;
 
   app.innerHTML = `
@@ -293,9 +320,10 @@ async function mountMine() {
       helmet: player.equipped?.helmet,
       cartStyle: player.equipped?.cart,
       intro: !introPlayed,
+      introDelay: bootLeft() / 1000,
       onDoubleTap: startSelected,
     });
-    if (!introPlayed) play('roll');
+    if (!introPlayed) setTimeout(() => play('roll'), bootLeft());
     introPlayed = true;
   } catch (err) {
     console.warn('3D mine unavailable, showing the drawing', err);
@@ -471,6 +499,7 @@ async function startLevel(levelNumber) {
   saveSession();
   disposeMine();
   document.body.classList.remove('on-landing');
+  document.body.classList.add('in-game');
   openDailyChest();
   session?.stopTimer?.();
   session = null;
@@ -527,15 +556,20 @@ function renderGame() {
 
   app.innerHTML = `
     <section class="game">
-      <div class="game-head">
-        <button class="round" data-action="home" aria-label="Back to home"><span class="ui-icon">${UI.back}</span></button>
-        <div class="stat"><span class="muted">Level</span><b>${levelNumber}</b></div>
-        <div class="stat"><span class="muted">Layer</span><b class="diff diff-${DIFFICULTIES.indexOf(info.difficulty)}">${esc(info.difficulty.name)}</b></div>
-        <div class="stat"><span class="muted">Time</span><b id="timer">${formatTime(session.elapsed)}</b></div>
-      </div>
-      <div class="status-bar">
-        <span class="lives" id="lives" aria-label="Lives">${livesHtml()}</span>
-        ${walletHtml()}
+      <div class="hud">
+        <div class="hud-top">
+          <button class="hud-btn" data-action="home" aria-label="Back to the mine"><span class="ui-icon">${UI.back}</span></button>
+          <div class="hud-plaque li-tier-${DIFFICULTIES.indexOf(info.difficulty)}">
+            <span class="hud-level">Level <b>${levelNumber}</b></span>
+            <span class="hud-layer">${esc(info.difficulty.name)}</span>
+          </div>
+          <span class="hud-timer" aria-label="Time"><span class="ui-icon">${CLOCK_ICON}</span><b id="timer">${formatTime(session.elapsed)}</b></span>
+          <button class="hud-btn" data-action="settings" aria-label="Settings"><span class="ui-icon">${GEAR_ICON}</span></button>
+        </div>
+        <div class="hud-bar">
+          <span class="lives" id="lives" aria-label="Lives">${livesHtml()}</span>
+          ${walletHtml()}
+        </div>
       </div>
 
       <div class="rule-pics" aria-label="Rules">
@@ -545,11 +579,13 @@ function renderGame() {
         <span class="rule-pic" title="Around a find, all 8 boxes are empty" aria-label="Around a find, all 8 boxes are empty">${RULE_PICS.around}</span>
       </div>
 
-      <div class="board-wrap">
-        <div class="board" id="board" role="grid" aria-label="Mine grid" style="--n:${game.size}"></div>
+      <div class="board-area">
+        <div class="board-wrap">
+          <div class="board" id="board" role="grid" aria-label="Mine grid" style="--n:${game.size}"></div>
+        </div>
+        <div class="hint-box" id="hint" aria-live="polite" hidden></div>
+        ${newFind ? `<p class="new-find"><span class="mystery">?</span><span>Something new is buried here</span></p>` : ''}
       </div>
-
-      <div class="hint-box" id="hint" aria-live="polite" hidden></div>
 
       <div class="tool-row">
         <button class="tool-btn undo" data-action="undo" aria-label="Undo"><span class="ui-icon">${UNDO_ICON}</span></button>
@@ -561,7 +597,6 @@ function renderGame() {
         </button>
       </div>
 
-      ${newFind ? `<p class="new-find"><span class="mystery">?</span><span>Something you have never seen before is buried in this mine.</span></p>` : ''}
       <div class="banner-slot" id="banner"></div>
     </section>
   `;
@@ -618,6 +653,7 @@ function paintBoard() {
   const toPlace = new Set(hint?.place ?? []);
   document.getElementById('board')?.classList.toggle('map-mode', mapMode);
   document.querySelector('.tool-btn.map')?.setAttribute('aria-pressed', String(!!mapMode));
+  syncMapSheet();
   document.querySelectorAll('#board .cell').forEach((el) => {
     const i = Number(el.dataset.cell);
     const m = marks[i];
@@ -675,7 +711,7 @@ function crossAround(i) {
 
 function livesHtml() {
   const lives = session?.lives ?? LIVES_PER_LEVEL;
-  return Array.from({ length: LIVES_PER_LEVEL }, (_, k) => `<span class="heart ${k < lives ? '' : 'lost'}">${UI.heart}</span>`).join('');
+  return Array.from({ length: LIVES_PER_LEVEL }, (_, k) => `<span class="heart ${k < lives ? '' : 'lost'}">${HEART}</span>`).join('');
 }
 
 // A dig the player makes by hand. Digging where there is no treasure costs a life.
@@ -728,7 +764,6 @@ function celebrate(i) {
 }
 
 function wrongDig(i) {
-  play('heartbreak');
   play('sad');
   commentate('miss');
   session.lives--;
@@ -766,11 +801,27 @@ function breakHeart() {
   document.querySelector('.board-wrap')?.classList.add('jolt');
   setTimeout(() => document.querySelector('.board-wrap')?.classList.remove('jolt'), 450);
   if (!heart) return;
-  heart.classList.add('breaking');
-  heart.innerHTML = `<span class="half left">${UI.heart}</span><span class="half right">${UI.heart}</span><span class="minus">-1</span>`;
+  // The heart lifts out of its socket, cracks, and flies off spinning,
+  // shedding ruby shards. The socket stays empty.
+  const r = heart.getBoundingClientRect();
+  const fly = document.createElement('div');
+  fly.className = 'heart-fly';
+  fly.style.left = `${r.left + r.width / 2}px`;
+  fly.style.top = `${r.top + r.height / 2}px`;
+  fly.style.setProperty('--s', `${r.width}px`);
+  const shards = Array.from({ length: 9 }, (_, k) => {
+    const a = (k / 9) * Math.PI * 2 + 0.3;
+    const d = 34 + (k % 3) * 16;
+    return `<i class="shard" style="--x:${Math.round(Math.cos(a) * d)}px;--y:${Math.round(Math.sin(a) * d)}px;--r:${k * 47}deg"></i>`;
+  }).join('');
+  fly.innerHTML = `<span class="hf-heart">${HEART}<span class="hf-crack"></span></span>${shards}`;
+  document.body.appendChild(fly);
+  heart.classList.add('lost', 'emptied');
+  play('heartfly');
+  setTimeout(() => fly.remove(), 1500);
   setTimeout(() => {
     if (lives.isConnected) lives.innerHTML = livesHtml();
-  }, 1000);
+  }, 1500);
 }
 
 function outOfLives() {
@@ -1016,43 +1067,103 @@ function applyCompass() {
 }
 
 function startMap() {
-  if (session.solved) return;
-  if (session.mapMode) {
-    session.mapMode = false;
-    session.hint = null;
-    showHint();
-    paintBoard();
-    return;
-  }
+  if (session.solved || session.mapBusy) return;
+  if (session.mapMode) return closeMap();
   if (player.maps <= 0) return outOf('map');
   session.mapMode = true;
-  session.hint = { kind: 'map', text: 'Tap any colour to reveal where its treasure is buried.', focus: [], clear: [], place: [] };
+  session.hint = null;
+  showHint();
+  paintBoard();
+  play('paper');
+}
+
+function closeMap() {
+  session.mapMode = false;
+  session.hint = null;
   showHint();
   paintBoard();
 }
 
+// While the map is out the board turns into an old parchment map: a scroll
+// banner on top shows the map and a tapping finger, and a close button.
+function syncMapSheet() {
+  const area = document.querySelector('.board-area');
+  if (!area) return;
+  const sheet = area.querySelector('.map-sheet');
+  if (session.mapMode && !sheet) {
+    const el = document.createElement('div');
+    el.className = 'map-sheet';
+    el.innerHTML = `
+      <div class="map-frame" aria-hidden="true">${MAP_ROSE}</div>
+      <div class="map-scroll" role="status" aria-label="Tap any box to reveal the treasure of its colour">
+        <span class="map-scroll-art">${MAP}</span>
+        <span class="map-scroll-hint" aria-hidden="true">${TAP_ICON}<span class="map-x">✕</span></span>
+        <button class="map-close" data-action="map-cancel" aria-label="Put the map away">✕</button>
+      </div>`;
+    area.appendChild(el);
+  } else if (!session.mapMode && sheet && !sheet.classList.contains('leaving')) {
+    sheet.classList.add('leaving');
+    setTimeout(() => sheet.remove(), 300);
+  }
+}
+
 function useMapOn(i) {
+  if (session.mapBusy) return;
   const { game, marks } = session;
   const vein = game.regions[i];
   const spot = treasureOfVein(game, vein);
-  session.mapMode = false;
   if (marks[spot] === DUG) {
-    session.hint = { kind: 'map', text: "You've already found this colour's treasure. Pick another colour.", focus: [], clear: [], place: [] };
-    session.mapMode = true;
-    showHint();
-    paintBoard();
+    // This colour's treasure is already out: wiggle the box, keep the map open.
+    const el = document.querySelector(`#board [data-cell="${i}"]`);
+    el?.classList.add('map-nope');
+    setTimeout(() => el?.classList.remove('map-nope'), 450);
+    play('untick');
     return;
   }
   if (!usePowerUp(player, 'map')) return outOf('map');
   save();
   refreshWallet();
   session.usedPowerUps++;
-  session.revealed.add(spot);
-  session.hint = null;
-  setMarks([[spot, DUG], ...(getSetting('autoCross') ? crossAround(spot) : [])]);
-  celebrate(spot);
-  showHint();
-  paintBoard();
+  session.mapBusy = true;
+  // Light up the whole colour, draw a dotted trail to the spot and stamp a red X.
+  const area = document.querySelector('.board-area');
+  const board = document.getElementById('board');
+  board.querySelectorAll('.cell').forEach((c) => {
+    const j = Number(c.dataset.cell);
+    c.classList.toggle('map-vein', game.regions[j] === vein);
+  });
+  const A = area.getBoundingClientRect();
+  const centre = (j) => {
+    const r = board.querySelector(`[data-cell="${j}"]`).getBoundingClientRect();
+    return [r.left + r.width / 2 - A.left, r.top + r.height / 2 - A.top, r.width];
+  };
+  const [x1, y1] = centre(i);
+  const [x2, y2, w] = centre(spot);
+  const mx = (x1 + x2) / 2 + (y2 - y1) * 0.25;
+  const my = (y1 + y2) / 2 - (x2 - x1) * 0.25 - 20;
+  const trail = document.createElement('div');
+  trail.className = 'map-trail';
+  trail.innerHTML = `
+    <svg width="${A.width}" height="${A.height}" viewBox="0 0 ${A.width} ${A.height}">
+      ${i === spot ? '' : `<path d="M${x1} ${y1} Q${mx} ${my} ${x2} ${y2}" pathLength="100" />`}
+    </svg>
+    <span class="map-stamp" style="left:${x2}px;top:${y2}px;--w:${w}px;animation-delay:${i === spot ? 0.1 : 0.6}s">✕</span>`;
+  area.appendChild(trail);
+  play('paper');
+  setTimeout(() => play('stamp'), i === spot ? 150 : 650);
+  setTimeout(() => {
+    trail.classList.add('done');
+    setTimeout(() => trail.remove(), 400);
+    board.querySelectorAll('.map-vein').forEach((c) => c.classList.remove('map-vein'));
+    session.mapBusy = false;
+    session.mapMode = false;
+    session.revealed.add(spot);
+    session.hint = null;
+    setMarks([[spot, DUG], ...(getSetting('autoCross') ? crossAround(spot) : [])]);
+    celebrate(spot);
+    showHint();
+    paintBoard();
+  }, i === spot ? 700 : 1250);
 }
 
 function showHint() {
@@ -1123,6 +1234,7 @@ async function checkWin() {
   const newLayer = nextInfo.difficulty !== info.difficulty && UNLOCK_AT.includes(nextNumber) ? nextInfo.difficulty : null;
   const left = adsLeft(player, today());
 
+  session.earned = wasReplay ? null : { gold: reward.gold + lootTotal.gold, diamonds: (reward.diamonds || 0) + lootTotal.diamonds };
   await blastDone;
   play('win');
   commentate('last');
@@ -1154,11 +1266,7 @@ async function openReward({ title, meta, finds, gold, gems, notes, actions }) {
   el.id = 'reward';
   el.innerHTML = `
     <canvas class="reward-canvas"></canvas>
-    ${gold || gems ? `<div class="tally" id="tally">
-      ${gold ? `<div class="tally-row"><span class="tally-icon">${ITEM_BY_ID.gold.icon}</span><b data-to="${gold}">0</b></div>` : ''}
-      ${gems ? `<div class="tally-row gems"><span class="tally-icon">${ITEM_BY_ID.diamond.icon}</span><b data-to="${gems}">0</b></div>` : ''}
-    </div>` : ''}
-    <div class="reward-panel${gold || gems ? ' wait' : ''}">
+    <div class="reward-panel">
       <h2>${title}</h2>
       <p class="muted">${meta}</p>
       ${notes.map((n) => `<p class="reward-note">${n}</p>`).join('')}
@@ -1166,7 +1274,6 @@ async function openReward({ title, meta, finds, gold, gems, notes, actions }) {
     </div>`;
   document.body.appendChild(el);
   el.querySelector('.blast-button')?.focus();
-  if (gold || gems) runTally(el);
   try {
     if (!threeOk) throw new Error('no WebGL');
     const { createHaul } = await import('../three/haul.js');
@@ -1185,43 +1292,38 @@ async function openReward({ title, meta, finds, gold, gems, notes, actions }) {
   }
 }
 
-// The earned gold and diamonds count up in big game numbers, hold for a few
-// seconds, then tuck up to the top so the buttons can come in.
-function runTally(root) {
+// What the player collects from the blast: big game numbers that pop in and
+// count up with coin ticks.
+function tallyHtml({ gold = 0, diamonds = 0 }) {
+  return `<div class="tally">
+      ${gold ? `<div class="tally-row"><span class="tally-icon">${ITEM_BY_ID.gold.icon}</span><b data-to="${gold}">0</b></div>` : ''}
+      ${diamonds ? `<div class="tally-row gems"><span class="tally-icon">${ITEM_BY_ID.diamond.icon}</span><b data-to="${diamonds}">0</b></div>` : ''}
+    </div>`;
+}
+
+function countUp(tally) {
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const tally = root.querySelector('#tally');
-  const panel = root.querySelector('.reward-panel');
   const nums = [...tally.querySelectorAll('b[data-to]')];
-  const start = reduce ? 0 : 1100;
-  const dur = reduce ? 0 : 1600;
-  setTimeout(() => {
-    if (!root.isConnected) return;
-    tally.classList.add('show');
-    const t0 = performance.now();
-    let lastTick = 0;
-    const step = (now) => {
-      if (!root.isConnected) return;
-      const k = dur ? Math.min(1, (now - t0) / dur) : 1;
-      const e = 1 - Math.pow(1 - k, 3);
-      nums.forEach((b) => (b.textContent = `+${Math.round(Number(b.dataset.to) * e)}`));
-      if (now - lastTick > 90 && k < 1) {
-        lastTick = now;
-        play('coin');
-      }
-      if (k < 1) requestAnimationFrame(step);
-      else {
-        tally.classList.add('done');
-        play('reward');
-      }
-    };
-    requestAnimationFrame(step);
-  }, start);
-  setTimeout(() => {
-    if (!root.isConnected) return;
-    tally.classList.add('tucked');
-    panel.classList.remove('wait');
-    root.querySelector('.blast-button')?.focus();
-  }, reduce ? 300 : start + dur + 2600);
+  const dur = reduce ? 0 : 1400;
+  tally.classList.add('show');
+  const t0 = performance.now();
+  let lastTick = 0;
+  const step = (now) => {
+    if (!tally.isConnected) return;
+    const k = dur ? Math.min(1, (now - t0) / dur) : 1;
+    const e = 1 - Math.pow(1 - k, 3);
+    nums.forEach((b) => (b.textContent = `+${Math.round(Number(b.dataset.to) * e)}`));
+    if (now - lastTick > 90 && k < 1) {
+      lastTick = now;
+      play('coin');
+    }
+    if (k < 1) requestAnimationFrame(step);
+    else {
+      tally.classList.add('done');
+      play('reward');
+    }
+  };
+  requestAnimationFrame(step);
 }
 
 function closeReward() {
@@ -1294,13 +1396,9 @@ async function rideToNext(from, to, bonus) {
   const overlay = document.createElement('div');
   overlay.className = 'ride';
   const info = levelInfo(to);
-  const haul = bonus && (bonus.gold || bonus.diamonds)
-    ? `<span class="haul">${bonus.gold ? `<span class="pill big"><span class="item-icon">${GOLD_ICON}</span>+${bonus.gold}</span>` : ''}${
-        bonus.diamonds ? `<span class="pill big"><span class="item-icon">${DIAMOND_ICON}</span>+${bonus.diamonds}</span>` : ''
-      }</span>`
-    : '';
+  const haul = bonus && (bonus.gold || bonus.diamonds) ? tallyHtml(bonus) : '';
   overlay.innerHTML = `<canvas></canvas>
-    <div class="blast-title"><span class="muted-light">${esc(info.difficulty.name)}</span><strong>Level ${to}</strong>${haul}</div>`;
+    <div class="blast-title"><span class="muted-light">${esc(info.difficulty.name)}</span><strong>Level ${to}</strong></div>${haul}`;
   document.body.appendChild(overlay);
   let ride = null;
   try {
@@ -1315,10 +1413,10 @@ async function rideToNext(from, to, bonus) {
       cartStyle: player.equipped?.cart,
     });
     setTimeout(() => play('blast'), 1700);
-    if (haul) setTimeout(() => (play('coin'), play('reward')), 2100);
+    if (haul) setTimeout(() => countUp(overlay.querySelector('.tally')), 2100);
     await ride.rideTo(to, bonus);
     overlay.classList.add('arrived');
-    await new Promise((r) => setTimeout(r, 700));
+    await new Promise((r) => setTimeout(r, haul ? 2200 : 700));
   } catch (err) {
     console.warn('3D ride unavailable', err);
     overlay.remove();
@@ -1340,9 +1438,12 @@ async function goNext() {
   fetchLevel(next).catch(() => {});
   if (from === next - 1) {
     // Gold and gems fly out of the rock as the cart blasts through.
+    // Everything earned in the mine is collected in the blast, plus the breakthrough bonus.
     const bonus = claimBreakthrough(player, next);
     if (bonus) await save();
-    await rideToNext(from, next, bonus);
+    const earned = session?.earned || { gold: 0, diamonds: 0 };
+    const haul = { gold: earned.gold + (bonus?.gold || 0), diamonds: earned.diamonds + (bonus?.diamonds || 0) };
+    await rideToNext(from, next, haul.gold || haul.diamonds ? haul : null);
     refreshWallet();
   }
   if (shouldShowInterstitial(player, next)) {
@@ -1462,6 +1563,8 @@ async function onAction(action, target) {
       return startMap();
     case 'apply-hint':
       return applyHint();
+    case 'map-cancel':
+      return closeMap();
     case 'dismiss-hint':
       session.hint = null;
       session.mapMode = false;
@@ -1514,16 +1617,58 @@ howto.addEventListener('close', () => {
   }
 });
 
+// The loading screen: a 3D miner at work while the game gets ready.
+const boot = document.getElementById('boot');
+let bootScene = null;
+const bootStart = performance.now();
+function bootProgress(k) {
+  boot?.style.setProperty('--p', `${Math.round(k * 100)}%`);
+}
+async function mountBootScene() {
+  if (!boot) return;
+  try {
+    const { createLoaderScene } = await import('../three/loader-scene.js');
+    if (!boot.isConnected || boot.classList.contains('out')) return;
+    bootScene = createLoaderScene(boot.querySelector('canvas'), { reduceMotion: matchMedia('(prefers-reduced-motion: reduce)').matches });
+    boot.classList.add('has-scene');
+  } catch {}
+}
+// Show the miner long enough to be seen, without holding anyone up for long.
+const BOOT_MIN = localStorage.getItem('minedoku.art.v4') ? 900 : 1600;
+function bootLeft() {
+  if (!boot?.isConnected || boot.classList.contains('out')) return 0;
+  return Math.max(0, BOOT_MIN - (performance.now() - bootStart)) + 300;
+}
+async function hideBoot() {
+  if (!boot) return;
+  bootProgress(1);
+  const left = BOOT_MIN - (performance.now() - bootStart);
+  if (left > 0) await new Promise((r) => setTimeout(r, left));
+  boot.classList.add('out');
+  setTimeout(() => {
+    bootScene?.dispose();
+    bootScene = null;
+    boot.remove();
+  }, 500);
+}
+
 async function init() {
   initSound();
+  bootProgress(0.1);
+  const scene = mountBootScene();
+  await scene;
+  bootProgress(0.35);
+  await new Promise((r) => requestAnimationFrame(() => r()));
   await loadArt();
+  bootProgress(0.8);
   document.getElementById('player-name').textContent = getCurrentUser().username;
   player = await loadPlayer();
   await save(); // also stores the mine key for players from before it existed
   pruneLevelCache();
-  renderHome();
   // Start building the next mine straight away.
   fetchLevel(player.level).catch(() => {});
+  renderHome();
+  await hideBoot();
   if (!localStorage.getItem(SEEN_HOWTO)) openHowTo();
   else if (player.isNew) {
     player.isNew = false;
