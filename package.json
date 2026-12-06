@@ -1,0 +1,12 @@
+{
+  "name": "minedoku",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A mining-themed logic puzzle: deduce where the treasures are buried.",
+  "type": "module",
+  "scripts": {
+    "start": "node scripts/serve.js",
+    "test": "node --test \"tests/*.test.js\"",
+    "levels": "node scripts/generate-levels.js"
+  }
+}
