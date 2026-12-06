@@ -218,7 +218,7 @@ export function mountWalkthrough(root, art) {
       const step = steps[k];
       caption.textContent = step.say;
       progress.style.width = `${((k + 1) / steps.length) * 100}%`;
-      await Promise.all([narrate(step.say, { enabled: voiceBox.checked }), step.run()]);
+      await Promise.all([narrate(step.say, { enabled: voiceBox.checked, clip: `tut-${String(k + 1).padStart(2, '0')}.mp3` }), step.run()]);
       if (my !== token) return;
       await wait(250);
     }

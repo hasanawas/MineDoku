@@ -1,6 +1,6 @@
 // The commentator. When a treasure is found, a crowd roars and a voice calls
-// it like a last-minute winner. Uses the browser's built-in speech, so there
-// are no files and nothing to pay for.
+// it like a last-minute winner. Uses recorded clips in src/assets/voice/,
+// falling back to the browser's built-in speech.
 //
 // For a real commentator's voice, drop recordings into src/assets/voice/ and
 // list them in CLIPS below (for example 'what-a-find.mp3'). Recorded clips are
@@ -8,12 +8,31 @@
 import { getSetting } from './settings.js';
 import { play, duck } from './sound.js';
 
+// Recorded with Kokoro (Apache-2.0), voice am_michael, sped up and pushed
+// for a match-winning-moment energy. Lines are in docs/commentary-script.md.
+const range = (kind, n) => Array.from({ length: n }, (_, i) => `${kind}-${String(i + 1).padStart(2, '0')}.mp3`);
 const CLIPS = {
-  find: [], // e.g. ['what-a-find.mp3', 'magnificent.mp3']
-  rare: [],
-  last: [],
-  miss: [],
+  find: range('find', 10),
+  rare: range('rare', 3),
+  last: range('last', 3),
+  miss: range('miss', 4),
 };
+
+// Clips are fetched once and reused, so a shout lands with no delay.
+const cache = new Map();
+function clipAudio(file) {
+  let a = cache.get(file);
+  if (!a) {
+    a = new Audio(new URL(`../assets/voice/${file}`, import.meta.url));
+    a.preload = 'auto';
+    cache.set(file, a);
+  }
+  return a;
+}
+export function preloadVoice() {
+  if (typeof Audio === 'undefined') return;
+  for (const list of Object.values(CLIPS)) list.forEach(clipAudio);
+}
 
 const LINES = {
   find: [
@@ -82,7 +101,8 @@ function playClip(kind) {
   const list = CLIPS[kind];
   if (!list?.length) return false;
   const file = nextOf(list, `clip-${kind}`);
-  const audio = new Audio(new URL(`../assets/voice/${file}`, import.meta.url));
+  const audio = clipAudio(file);
+  audio.currentTime = 0;
   audio.volume = 1;
   audio.play().catch(() => {});
   return true;
@@ -103,7 +123,7 @@ export function commentate(kind, { item = '' } = {}) {
 
 // A calm narrator for the walkthrough. Resolves when the line has been read,
 // or after a reading-time estimate when speech is off or unavailable.
-export function narrate(text, { enabled = true } = {}) {
+export function narrate(text, { enabled = true, clip = null } = {}) {
   const estimate = 900 + text.split(/\s+/).length * 330;
   return new Promise((resolve) => {
     let done = false;
@@ -113,26 +133,46 @@ export function narrate(text, { enabled = true } = {}) {
       clearTimeout(timer);
       resolve();
     };
-    const timer = setTimeout(finish, estimate + (enabled && synth ? 2500 : 0));
-    if (!enabled || !synth) return;
-    try {
-      synth.cancel();
-      const u = new SpeechSynthesisUtterance(text);
-      if (voice) u.voice = voice;
-      u.lang = voice?.lang || 'en-GB';
-      u.pitch = 1;
-      u.rate = 0.98;
-      u.onend = () => setTimeout(finish, 350);
-      u.onerror = () => setTimeout(finish, estimate);
-      synth.speak(u);
-    } catch {
-      setTimeout(finish, estimate);
+    const timer = setTimeout(finish, estimate + (enabled ? 4000 : 0));
+    if (!enabled) return;
+    // A recorded line, when there is one: calm voice, same speaker as the cheers.
+    if (clip && typeof Audio !== 'undefined') {
+      stopNarration();
+      const a = clipAudio(clip);
+      narrating = a;
+      a.currentTime = 0;
+      a.onended = () => setTimeout(finish, 350);
+      a.onerror = () => speakLine();
+      a.play().catch(() => speakLine());
+      return;
+    }
+    speakLine();
+    function speakLine() {
+      if (!synth) return;
+      try {
+        synth.cancel();
+        const u = new SpeechSynthesisUtterance(text);
+        if (voice) u.voice = voice;
+        u.lang = voice?.lang || 'en-GB';
+        u.pitch = 1;
+        u.rate = 0.98;
+        u.onend = () => setTimeout(finish, 350);
+        u.onerror = () => setTimeout(finish, estimate);
+        synth.speak(u);
+      } catch {}
     }
   });
 }
+
+let narrating = null;
 
 export function stopNarration() {
   try {
     synth?.cancel();
   } catch {}
+  if (narrating) {
+    narrating.onended = null;
+    narrating.pause();
+    narrating = null;
+  }
 }

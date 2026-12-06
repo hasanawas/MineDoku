@@ -33,7 +33,7 @@ import { getCurrentUser } from '../services/auth.js';
 import { adsEnabled, showRewarded, showInterstitial, mountBanner } from '../services/ads.js';
 import { play, initSound } from '../services/sound.js';
 import { getSetting, setSetting } from '../services/settings.js';
-import { commentate, stopNarration } from '../services/voice.js';
+import { commentate, stopNarration, preloadVoice } from '../services/voice.js';
 import { howToHtml, mountWalkthrough } from './tutorial.js';
 
 const app = document.getElementById('app');
@@ -1424,3 +1424,6 @@ async function init() {
 }
 
 init();
+
+// Fetch the commentator's clips after the first touch, so the first shout is instant.
+if (typeof window !== 'undefined') window.addEventListener('pointerdown', () => preloadVoice(), { once: true });
