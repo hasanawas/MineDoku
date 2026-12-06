@@ -77,7 +77,7 @@ async function loadArt() {
       for (const [k, id] of missing.entries()) {
         const url = r.render(id);
         if (url) ART[id] = url;
-        bootProgress(0.35 + (0.45 * (k + 1)) / missing.length);
+        bootProgress(0.25 + (0.6 * (k + 1)) / missing.length);
         await new Promise((res) => setTimeout(res, 16));
       }
       r.dispose();
@@ -203,6 +203,7 @@ const GEAR_ICON = `<svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor"
 const TAP_ICON = `<svg viewBox="0 0 24 24"><path d="M9 11.5V5a1.6 1.6 0 0 1 3.2 0v5.2l.4-.1a1.6 1.6 0 0 1 3 .4l.2-.1a1.6 1.6 0 0 1 2.9.6l.2-.1a1.5 1.5 0 0 1 2.1 1.4V16a6 6 0 0 1-6 6h-1.4a6 6 0 0 1-4.5-2l-3.6-4.2a1.6 1.6 0 0 1 2.3-2.2z" fill="#fff6e0" stroke="#3a2412" stroke-width="1.4" stroke-linejoin="round"/><path d="M6.5 4.5 5 3M4 8H2M12 1V0" stroke="#fff6e0" stroke-width="1.4" stroke-linecap="round"/></svg>`;
 // A compass rose drawn in old ink for the corner of the map.
 const MAP_ROSE = `<svg class="map-rose" viewBox="0 0 60 60"><g fill="none" stroke="#6b3d14" stroke-width="1.4"><circle cx="30" cy="30" r="22"/><circle cx="30" cy="30" r="17" stroke-dasharray="2 2"/></g><path d="M30 4 34 30 30 56 26 30Z" fill="#6b3d14"/><path d="M4 30 30 26 56 30 30 34Z" fill="#9a6a38"/><path d="M30 4 34 30H26Z" fill="#c8402e"/><text x="30" y="3.5" text-anchor="middle" font-size="7" fill="#6b3d14" font-family="serif" font-weight="700">N</text></svg>`;
+const HOME_ICON = `<svg viewBox="0 0 24 24"><path d="M3.5 11 12 4l8.5 7M6 9.5V20h4.5v-5.5h3V20H18V9.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const UNDO_ICON = `<svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>`;
 
 function walletHtml() {
@@ -241,10 +242,25 @@ function openModal(html) {
   if (!modal.open) modal.showModal();
 }
 
+// ---------- Screen changes ----------
+
+// Swaps what's on screen with a soft cross-fade where the browser supports it.
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+function screen(update) {
+  if (!document.startViewTransition || calm() || document.getElementById('boot')?.isConnected) {
+    update();
+    return Promise.resolve();
+  }
+  return document.startViewTransition(update).updateCallbackDone.catch(() => {});
+}
+
 // ---------- Home ----------
 
 // The landing page: the 3D mine with a station for every level.
 function renderHome() {
+  return screen(renderHomeNow);
+}
+function renderHomeNow() {
   saveSession();
   session?.stopTimer?.();
   session = null;
@@ -497,21 +513,25 @@ document.addEventListener('visibilitychange', () => document.hidden && saveSessi
 async function startLevel(levelNumber) {
   if (levelNumber > player.level) levelNumber = player.level;
   saveSession();
-  disposeMine();
-  document.body.classList.remove('on-landing');
-  document.body.classList.add('in-game');
-  openDailyChest();
   session?.stopTimer?.();
   session = null;
   const info = levelInfo(levelNumber);
-  app.innerHTML = `<section class="loading"><p>Preparing level ${levelNumber}</p><span class="loading-bar"><span></span></span></section>`;
+  // The mine is usually built already; only show "Preparing" if it takes a moment.
+  const slow = setTimeout(() => {
+    disposeMine();
+    document.body.classList.remove('on-landing');
+    document.body.classList.add('in-game');
+    app.innerHTML = `<section class="loading"><p>Preparing level ${levelNumber}</p><span class="loading-bar"><span></span></span></section>`;
+  }, 350);
   let data;
   try {
     data = await fetchLevel(levelNumber);
   } catch (err) {
+    clearTimeout(slow);
     app.innerHTML = `<section class="loading"><p>Couldn't build this mine. ${esc(err.message)}</p><button data-action="home">Back</button></section>`;
     return;
   }
+  clearTimeout(slow);
   const game = loadLevel(data);
   const n = game.size * game.size;
   session = {
@@ -544,7 +564,13 @@ async function startLevel(levelNumber) {
     if (el) el.textContent = formatTime(session.elapsed);
   }, 1000);
   session.stopTimer = () => clearInterval(timer);
-  renderGame();
+  await screen(() => {
+    disposeMine();
+    document.body.classList.remove('on-landing');
+    document.body.classList.add('in-game');
+    renderGame();
+  });
+  openDailyChest();
   levelIntro(session.info.difficulty.name, DIFFICULTIES.indexOf(session.info.difficulty));
   // Get the next mine ready in the background.
   fetchLevel(levelNumber + 1).catch(() => {});
@@ -1239,21 +1265,23 @@ async function checkWin() {
   play('win');
   commentate('last');
   openReward({
-    title: wasReplay ? 'Replay complete' : 'Mine cleared',
-    meta: `Level ${levelNumber} · ${esc(info.difficulty.name)} · ${formatTime(elapsed)}`,
+    title: wasReplay ? 'Replay done!' : 'Mine cleared!',
+    meta: `<span class="rw-chip rw-level">Level ${levelNumber}</span><span class="rw-chip rw-layer li-tier-${DIFFICULTIES.indexOf(info.difficulty)}">${esc(info.difficulty.name)}</span><span class="rw-chip rw-time"><span class="ui-icon">${CLOCK_ICON}</span>${formatTime(elapsed)}</span>`,
     finds: finds.map((f) => f.id),
     gold: wasReplay ? 0 : reward.gold + lootTotal.gold,
     gems: wasReplay ? 0 : (reward.diamonds || 0) + lootTotal.diamonds,
     notes: [
-      wasReplay ? 'Replays are practice, so there are no rewards this time.' : '',
-      reward.perfect ? 'Cleared without power-ups: bonus gold in the chest.' : '',
-      gift ? 'A level gift has been added to your kit.' : '',
-      newLayer ? `You have reached a new layer: <strong>${esc(newLayer.name)}</strong>` : '',
+      wasReplay ? '<span class="rw-badge plain">Practice run, no rewards</span>' : '',
+      reward.perfect ? '<span class="rw-badge gold">★ No power-ups bonus</span>' : '',
+      gift ? '<span class="rw-badge gift">Level gift added</span>' : '',
+      newLayer ? `<span class="rw-badge layer">New layer: ${esc(newLayer.name)}</span>` : '',
     ].filter(Boolean),
     actions: `
-      <button class="primary blast-button" data-action="next"><span class="item-icon">${ITEM_BY_ID.dynamite.icon}</span>${wasReplay ? `Back to level ${player.level}` : `Blast through to level ${nextNumber}`}</button>
-      ${!wasReplay && adsEnabled() && left.doubleGold > 0 ? `<button data-action="ad-double" id="ad-double">Watch an ad to double your gold</button>` : ''}
-      <button class="ghost" data-action="home">Home</button>`,
+      <div class="rw-row">
+        <button class="rw-home" data-action="home" aria-label="Home"><span class="ui-icon">${HOME_ICON}</span></button>
+        <button class="primary blast-button" data-action="next"><span class="item-icon">${ITEM_BY_ID.dynamite.icon}</span><span>${wasReplay ? `Back to level ${player.level}` : `Blast to level ${nextNumber}`}</span></button>
+      </div>
+      ${!wasReplay && adsEnabled() && left.doubleGold > 0 ? `<button class="rw-ad" data-action="ad-double" id="ad-double"><span class="rw-ad-tag">AD</span><span>Double your gold</span><b>×2</b></button>` : ''}`,
   });
 }
 
@@ -1267,10 +1295,10 @@ async function openReward({ title, meta, finds, gold, gems, notes, actions }) {
   el.innerHTML = `
     <canvas class="reward-canvas"></canvas>
     <div class="reward-panel">
-      <h2>${title}</h2>
-      <p class="muted">${meta}</p>
-      ${notes.map((n) => `<p class="reward-note">${n}</p>`).join('')}
-      <div class="win-actions column">${actions}</div>
+      <h2 class="rw-title"><span>${title}</span></h2>
+      <p class="rw-meta">${meta}</p>
+      ${notes.length ? `<p class="rw-badges">${notes.join('')}</p>` : ''}
+      <div class="rw-actions">${actions}</div>
     </div>`;
   document.body.appendChild(el);
   el.querySelector('.blast-button')?.focus();
@@ -1617,56 +1645,65 @@ howto.addEventListener('close', () => {
   }
 });
 
-// The loading screen: a 3D miner at work while the game gets ready.
+// The loading screen: a cute miner slides down a rope into the mine while the
+// game gets ready. How far down he is shows how much has loaded; when it's all
+// ready he lets go, lands and cheers, and the mine fades in behind him.
 const boot = document.getElementById('boot');
 let bootScene = null;
-const bootStart = performance.now();
 function bootProgress(k) {
   boot?.style.setProperty('--p', `${Math.round(k * 100)}%`);
+  bootScene?.setProgress(k);
 }
 async function mountBootScene() {
   if (!boot) return;
   try {
-    const { createLoaderScene } = await import('../three/loader-scene.js');
+    const { createRopeScene } = await import('../three/rope-scene.js');
     if (!boot.isConnected || boot.classList.contains('out')) return;
-    bootScene = createLoaderScene(boot.querySelector('canvas'), { reduceMotion: matchMedia('(prefers-reduced-motion: reduce)').matches });
-    boot.classList.add('has-scene');
+    bootScene = createRopeScene(boot.querySelector('canvas'), { reduceMotion: matchMedia('(prefers-reduced-motion: reduce)').matches });
+    // Let the first frame draw before the canvas fades in.
+    requestAnimationFrame(() => requestAnimationFrame(() => boot.classList.add('has-scene')));
   } catch {}
 }
-// Show the miner long enough to be seen, without holding anyone up for long.
-const BOOT_MIN = localStorage.getItem('minedoku.art.v4') ? 900 : 1600;
+// Roughly how long until the loader is gone, so the mine's own intro waits for it.
 function bootLeft() {
   if (!boot?.isConnected || boot.classList.contains('out')) return 0;
-  return Math.max(0, BOOT_MIN - (performance.now() - bootStart)) + 300;
+  return 1700;
 }
 async function hideBoot() {
   if (!boot) return;
   bootProgress(1);
-  const left = BOOT_MIN - (performance.now() - bootStart);
-  if (left > 0) await new Promise((r) => setTimeout(r, left));
+  // Wait for him to land, but never hold anyone up for more than 1.6 seconds.
+  if (bootScene) await Promise.race([bootScene.finish(), new Promise((r) => setTimeout(r, 1600))]);
   boot.classList.add('out');
   setTimeout(() => {
     bootScene?.dispose();
     bootScene = null;
     boot.remove();
-  }, 500);
+  }, 700);
 }
 
 async function init() {
   initSound();
-  bootProgress(0.1);
+  // Everything that can load side by side does: the loader, the player, the
+  // first mine, the 3D landing code and the item pictures.
   const scene = mountBootScene();
+  bootProgress(0.05);
+  const playerReady = loadPlayer().then(async (p) => {
+    player = p;
+    await save(); // also stores the mine key for players from before it existed
+    pruneLevelCache();
+    bootProgress(0.2);
+    // Start building the mine straight away.
+    return fetchLevel(player.level).catch(() => {});
+  });
+  const landingCode = import('../three/mine.js').catch(() => {});
   await scene;
-  bootProgress(0.35);
   await new Promise((r) => requestAnimationFrame(() => r()));
   await loadArt();
-  bootProgress(0.8);
+  await playerReady;
+  await landingCode;
+  bootProgress(0.9);
   document.getElementById('player-name').textContent = getCurrentUser().username;
-  player = await loadPlayer();
-  await save(); // also stores the mine key for players from before it existed
-  pruneLevelCache();
-  // Start building the next mine straight away.
-  fetchLevel(player.level).catch(() => {});
   renderHome();
   await hideBoot();
   if (!localStorage.getItem(SEEN_HOWTO)) openHowTo();

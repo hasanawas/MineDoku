@@ -3,10 +3,12 @@
 // Amounts are shown as treasure, not numbers.
 import * as THREE from 'three';
 import { RoomEnvironment } from '../vendor/three/RoomEnvironment.js';
+import { rockTexture, gravelTexture, timberTexture } from './textures.js';
 import { chest as buildChest, nugget, coin, gem, mat, BUILDERS } from './models.js';
 
 export function createHaul(canvas, { gold = 0, gems = 0, finds = [], reduceMotion = false } = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  renderer.toneMappingExposure = 1.1;
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -33,10 +35,47 @@ export function createHaul(canvas, { gold = 0, gems = 0, finds = [], reduceMotio
   scene.add(glow);
 
   // A stone floor that fades into the dark.
-  const floor = new THREE.Mesh(new THREE.CircleGeometry(6, 48), new THREE.MeshStandardMaterial({ color: 0x2a221c, roughness: 0.95 }));
+  const gravel = gravelTexture([3, 3]);
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(7, 64), new THREE.MeshStandardMaterial({ map: gravel, bumpMap: gravel, bumpScale: 2, color: 0x5e4e42, roughness: 1 }));
   floor.rotation.x = -Math.PI / 2;
   floor.receiveShadow = true;
   scene.add(floor);
+  // The mine around the chest: a curved rock wall behind, timber props and lanterns.
+  const rockMap = rockTexture({ repeat: [5, 1.4] });
+  const wallGeo = new THREE.CylinderGeometry(6, 6, 7, 72, 24, true, Math.PI * 0.62, Math.PI * 0.76);
+  {
+    const p = wallGeo.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i);
+      const y = p.getY(i);
+      const z = p.getZ(i);
+      const n = 1 - (Math.sin(x * 1.7 + y * 1.3) * 0.05 + Math.sin(x * 4.1 - y * 3.3) * 0.025);
+      p.setXYZ(i, x * n, y, z * n);
+    }
+    wallGeo.computeVertexNormals();
+  }
+  const wall = new THREE.Mesh(wallGeo, new THREE.MeshStandardMaterial({ map: rockMap, bumpMap: rockMap, bumpScale: 3, color: 0x9a8270, roughness: 0.95, side: THREE.BackSide }));
+  wall.position.set(0, 3.2, 1.2);
+  wall.receiveShadow = true;
+  scene.add(wall);
+  const wood = new THREE.MeshStandardMaterial({ map: timberTexture([1, 2]), color: 0xb09080, roughness: 0.85 });
+  for (const x of [-3.1, 3.1]) {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.32, 4.4, 0.32), wood);
+    post.position.set(x, 2.2, -2.6);
+    post.castShadow = true;
+    scene.add(post);
+    const lamp = new THREE.PointLight(0xffa850, 6, 6, 1.6);
+    lamp.position.set(x * 0.86, 2.6, -2.1);
+    scene.add(lamp);
+    const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.24, 16), new THREE.MeshBasicMaterial({ color: 0xffd58a }));
+    glass.position.copy(lamp.position);
+    scene.add(glass);
+  }
+  const beamWood = wood.clone();
+  const beam = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.34, 0.34), beamWood);
+  beam.position.set(0, 4.4, -2.6);
+  scene.add(beam);
+  scene.fog = new THREE.Fog(0x0c0907, 9, 18);
 
   const chestObj = buildChest();
   chestObj.position.set(0, 0, -0.4);
