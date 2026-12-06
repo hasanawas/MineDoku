@@ -194,6 +194,12 @@ const SFX = {
     note(65, { at: 0.18, dur: 0.4, gain: 0.35 });
   },
   sad: () => sadTrombone(0.15),
+  // A cart rumbling along the rails, then braking.
+  roll: () => {
+    noise({ at: 0.3, dur: 3.2, gain: 0.18, from: 380, to: 140 });
+    [0.6, 1.1, 1.55, 1.95, 2.3, 2.6].forEach((at) => note(70, { at, dur: 0.09, gain: 0.12, type: 'triangle' })); // rail joints
+    note(1900, { at: 2.9, dur: 0.5, gain: 0.025, type: 'sawtooth' }); // brake squeal
+  },
   heartbreak: () => {
     noise({ dur: 0.12, gain: 0.25, from: 4000, to: 800 }); // the crack
     note(220, { at: 0.02, dur: 0.25, gain: 0.12, type: 'triangle' });

@@ -207,21 +207,16 @@ function renderHome() {
 
   app.innerHTML = `
     <section class="landing">
-      <canvas class="mine-canvas" id="mine" aria-label="Your mine. Drag or scroll to look along the track."></canvas>
-      <div class="landing-copy">
-        <h1>Something is buried down here</h1>
-        <p>One treasure in every row, column and colour. Work out where, then dig.</p>
-        <p class="station-info" id="station-info"></p>
-        <div class="landing-actions">
-          <button class="primary big" id="play-button" data-play="${level}"></button>
-          <button class="ghost big landing-howto" data-action="howto">How to play</button>
+      <canvas class="mine-canvas" id="mine" aria-label="Your mine. Drag to look along the track, double tap to play."></canvas>
+      <p class="tap-hint" id="tap-hint">Double tap to dig in</p>
+      <div class="landing-bar">
+        ${walletHtml()}
+        <div class="station-picker">
+          <button class="ghost" data-action="track-back" aria-label="Earlier levels"><span class="ui-icon">${UI.back}</span></button>
+          <button class="ghost station-label" data-action="track-home" id="station-label"></button>
+          <button class="ghost" data-action="track-forward" aria-label="Later levels"><span class="ui-icon flip">${UI.back}</span></button>
         </div>
-        <div class="landing-wallet">${walletHtml()}</div>
-      </div>
-      <div class="track-nav">
-        <button data-action="track-back" aria-label="Earlier levels"><span class="ui-icon">${UI.back}</span></button>
-        <button data-action="track-home" class="ghost small">Your level</button>
-        <button data-action="track-forward" aria-label="Later levels"><span class="ui-icon flip">${UI.back}</span></button>
+        <button class="primary play-button" id="play-button" data-play="${level}"><span class="ui-icon">${UI.play}</span><span id="play-text">Play</span></button>
       </div>
     </section>
   `;
@@ -230,24 +225,26 @@ function renderHome() {
 }
 
 let selectedStation = 1;
+let introPlayed = false;
 
-// Shows what a station holds and points the play button at it.
+// Points the play button at a station: your level, or an earlier one to replay.
 function selectStation(lv) {
   lv = Math.max(1, Math.min(player.level, lv));
   selectedStation = lv;
-  const info = document.getElementById('station-info');
+  const label = document.getElementById('station-label');
   const button = document.getElementById('play-button');
-  if (!info || !button) return;
+  if (!label || !button) return;
   const saved = loadSession(lv);
-  if (lv < player.level) {
-    const t = player.levelTimes?.[lv];
-    info.textContent = `Level ${lv} cleared${t ? ` in ${formatTime(t)}` : ''}. Replays are practice, with no rewards.`;
-    button.innerHTML = `<span class="ui-icon">${UI.play}</span>${saved ? `Resume replay of level ${lv}` : `Replay level ${lv}`}`;
-  } else {
-    info.textContent = saved ? `You left level ${lv} part way through. Everything is as you left it.` : player.cleared ? `${player.cleared} level${player.cleared > 1 ? 's' : ''} cleared so far.` : '';
-    button.innerHTML = `<span class="ui-icon">${UI.play}</span>${saved ? `Resume level ${lv}` : player.cleared ? `Continue level ${lv}` : 'Start digging'}`;
-  }
+  const replay = lv < player.level;
+  label.innerHTML = `<span class="muted">${replay ? 'Replay' : 'Level'}</span><b>${lv}</b>`;
+  document.getElementById('play-text').textContent = saved ? 'Resume' : replay ? 'Replay' : 'Play';
   button.dataset.play = lv;
+}
+
+function startSelected() {
+  if (modal.open || howto.open) return;
+  play('tap');
+  startLevel(selectedStation);
 }
 
 async function mountMine() {
@@ -272,11 +269,15 @@ async function mountMine() {
       reduceMotion,
       helmet: player.equipped?.helmet,
       cartStyle: player.equipped?.cart,
+      intro: !introPlayed,
+      onDoubleTap: startSelected,
     });
+    if (!introPlayed) play('roll');
+    introPlayed = true;
   } catch (err) {
     console.warn('3D mine unavailable, showing the drawing', err);
     canvas.outerHTML = `<div class="scene">${MINER_SCENE}</div>`;
-    document.querySelector('.track-nav')?.remove();
+    document.querySelector('.landing .scene')?.addEventListener('dblclick', startSelected);
   }
 }
 

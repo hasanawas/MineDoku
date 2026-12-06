@@ -85,7 +85,7 @@ function signTexture(level, state, label) {
   return t;
 }
 
-export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = false, interactive = true, helmet = 'classic', cartStyle = 'timber' } = {}) {
+export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = false, interactive = true, helmet = 'classic', cartStyle = 'timber', intro = false, onDoubleTap } = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -405,16 +405,18 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
     let spin = 0;
     if (ride) {
       const k = Math.min(1, (time - ride.start) / ride.duration);
-      const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+      const e = ride.easeOut ? 1 - Math.pow(1 - k, 3) : k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
       const prev = cartT;
       cartT = ride.from + (ride.to - ride.from) * e;
       spin = (cartT - prev) * 30;
       focusT = cartT + 0.35;
-      if (k >= 0.62 && blastAt < 0) startBlast(ride.target);
+      if (ride.target != null && k >= 0.62 && blastAt < 0) startBlast(ride.target);
       if (k >= 1) {
         const done = ride.resolve;
+        const wasIntro = ride.target == null;
         ride = null;
-        setTimeout(done, 650);
+        if (wasIntro) done?.();
+        else setTimeout(done, 650);
       }
     }
     placeCart(cartT, spin);
@@ -540,8 +542,17 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
     if (Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y) > 6) drag.moved = true;
     if (drag.moved) focusT = Math.max(minT, Math.min(maxT, drag.t + d));
   }
+  let lastTap = 0;
   function onUp(e) {
     if (drag && !drag.moved) {
+      const now = performance.now();
+      if (now - lastTap < 320) {
+        lastTap = 0;
+        drag = null;
+        onDoubleTap?.();
+        return;
+      }
+      lastTap = now;
       const r = canvas.getBoundingClientRect();
       ptr.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
       ray.setFromCamera(ptr, camera);
@@ -573,6 +584,14 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
     canvas.addEventListener('wheel', onWheel, { passive: false });
+  }
+
+  // The miner's entrance: the cart rolls in out of the dark and brakes at his station.
+  if (intro && !reduceMotion) {
+    cartT = level - 1.7;
+    focusT = cartT + 0.35;
+    camT = focusT;
+    ride = { from: cartT, to: level - 0.35, start: 0.35, duration: 3.2, target: null, easeOut: true, resolve: null };
   }
 
   raf = requestAnimationFrame(frame);
