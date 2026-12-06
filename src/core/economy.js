@@ -270,3 +270,31 @@ export function lootValue(loot) {
     diamonds: loot.filter((l) => l.kind === 'gem').length,
   };
 }
+
+// ---------- Breakthrough bonus ----------
+// When the cart blasts through to the next level, gold and gems fly out of the
+// rock. Generous in the first levels to hook new players, then rarer.
+export const BREAKTHROUGH = {
+  early: { until: EARLY_BOOST_UNTIL, gold: [10, 20], gemChance: 1 },
+  warm: { until: WARM_UP_UNTIL, gold: [6, 12], gemChance: 0.4 },
+  later: { gold: [0, 6], gemChance: 0.06 },
+};
+
+// The bonus for blasting through into `level`, the same every time.
+export function breakthroughBonus(level, mineKey = 0) {
+  const rng = createRng((level * 131 + 71 + mineKey) >>> 0);
+  const band = level <= BREAKTHROUGH.early.until ? BREAKTHROUGH.early : level <= BREAKTHROUGH.warm.until ? BREAKTHROUGH.warm : BREAKTHROUGH.later;
+  const [lo, hi] = band.gold;
+  const gold = lo + Math.floor(rng.next() * (hi - lo + 1));
+  const diamonds = rng.next() < band.gemChance ? 1 : 0;
+  return { gold, diamonds };
+}
+
+// Pays the bonus once per level reached. Returns it, or null if already paid.
+export function claimBreakthrough(state, level) {
+  if ((state.lastBreakthrough || 0) >= level) return null;
+  state.lastBreakthrough = level;
+  const bonus = breakthroughBonus(level, state.mineKey);
+  addReward(state, bonus);
+  return bonus;
+}

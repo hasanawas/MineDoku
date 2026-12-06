@@ -2157,3 +2157,137 @@ dialog::backdrop {
 .ride .blast-title {
   animation: none;
 }
+
+/* ---------- Losing a life ---------- */
+.heart {
+  position: relative;
+  width: 24px;
+  height: 24px;
+}
+.heart.breaking {
+  color: #ef6b5a;
+  animation: heart-pulse 0.3s var(--ease);
+}
+.heart .half {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+.heart .half svg {
+  width: 100%;
+  height: 100%;
+}
+.heart .half.left {
+  clip-path: polygon(0 0, 52% 0, 40% 30%, 56% 52%, 42% 75%, 50% 100%, 0 100%);
+  animation: half-left 0.9s 0.25s cubic-bezier(0.5, 0, 0.9, 0.6) forwards;
+}
+.heart .half.right {
+  clip-path: polygon(52% 0, 100% 0, 100% 100%, 50% 100%, 42% 75%, 56% 52%, 40% 30%);
+  animation: half-right 0.9s 0.25s cubic-bezier(0.5, 0, 0.9, 0.6) forwards;
+}
+.heart .minus {
+  position: absolute;
+  left: 50%;
+  top: -4px;
+  transform: translateX(-50%);
+  font: 700 0.85rem var(--mono);
+  color: #ef6b5a;
+  animation: minus-up 1s var(--ease) forwards;
+  pointer-events: none;
+}
+@keyframes heart-pulse {
+  50% {
+    transform: scale(1.35);
+  }
+}
+@keyframes half-left {
+  20% {
+    transform: translate(-2px, 0) rotate(-8deg);
+    filter: grayscale(0.4);
+  }
+  to {
+    transform: translate(-10px, 26px) rotate(-40deg);
+    opacity: 0;
+    filter: grayscale(1);
+  }
+}
+@keyframes half-right {
+  20% {
+    transform: translate(2px, 0) rotate(8deg);
+    filter: grayscale(0.4);
+  }
+  to {
+    transform: translate(10px, 26px) rotate(40deg);
+    opacity: 0;
+    filter: grayscale(1);
+  }
+}
+@keyframes minus-up {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 6px);
+  }
+  25% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: translate(-50%, -22px);
+  }
+}
+.heart.lost {
+  animation: fadein 0.4s var(--ease);
+}
+.hurt {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 40;
+  box-shadow: inset 0 0 120px 30px rgba(220, 50, 40, 0.45);
+  animation: hurt 0.9s var(--ease) forwards;
+}
+@keyframes hurt {
+  from {
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+.board-wrap.jolt {
+  animation: jolt 0.4s var(--ease);
+}
+@keyframes jolt {
+  20% {
+    transform: translateX(-7px);
+  }
+  40% {
+    transform: translateX(6px);
+  }
+  60% {
+    transform: translateX(-4px);
+  }
+  80% {
+    transform: translateX(2px);
+  }
+}
+.ride .blast-title .haul {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+.ride .blast-title .pill.big {
+  background: rgba(234, 165, 60, 0.16);
+  border-color: rgba(234, 165, 60, 0.4);
+  color: #ffe2a8;
+  font-weight: 700;
+}
+.ride.arrived .haul .pill {
+  animation: word-in 0.45s cubic-bezier(0.2, 1.5, 0.35, 1) both;
+}
+.ride.arrived .haul .pill + .pill {
+  animation-delay: 0.1s;
+}

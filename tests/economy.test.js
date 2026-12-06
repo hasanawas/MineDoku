@@ -82,3 +82,19 @@ test('dynamite blast only collects loot from the 8 boxes around it', () => {
 test('corner dynamite only has 3 neighbours', () => {
   for (let level = 1; level <= 30; level++) assert.ok(blastLoot(level, 5, 0).length <= 3);
 });
+
+test('blasting through pays gold and gems, generous early and once per level', async () => {
+  const { breakthroughBonus, claimBreakthrough } = await import('../src/core/economy.js');
+  for (let l = 2; l <= 10; l++) {
+    const b = breakthroughBonus(l, 42);
+    assert.ok(b.gold >= 10 && b.diamonds === 1, `level ${l} is generous`);
+    assert.deepEqual(breakthroughBonus(l, 42), b, 'same every time');
+  }
+  let laterGems = 0;
+  for (let l = 21; l <= 220; l++) laterGems += breakthroughBonus(l, 42).diamonds;
+  assert.ok(laterGems < 30, 'gems are rare later');
+  const p = newPlayer();
+  const first = claimBreakthrough(p, 2);
+  assert.ok(first && p.gold === first.gold);
+  assert.equal(claimBreakthrough(p, 2), null, 'only once');
+});

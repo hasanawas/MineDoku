@@ -12,6 +12,7 @@ import {
   adsLeft,
   rewardAdWatched,
   shouldShowInterstitial,
+  claimBreakthrough,
   describeReward,
   blastLoot,
   lootValue,
@@ -27,7 +28,7 @@ import { getCurrentUser } from '../services/auth.js';
 import { adsEnabled, showRewarded, showInterstitial, mountBanner } from '../services/ads.js';
 import { play, initSound } from '../services/sound.js';
 import { getSetting, setSetting } from '../services/settings.js';
-import { speak } from '../services/voice.js';
+import { commentate } from '../services/voice.js';
 
 const app = document.getElementById('app');
 const howto = document.getElementById('howto');
@@ -292,7 +293,7 @@ document.addEventListener('change', (e) => {
   if (!key) return;
   setSetting(key, e.target.checked);
   if (key === 'sound' && e.target.checked) play('tap');
-  if (key === 'voice' && e.target.checked) speak('Fantastic!');
+  if (key === 'voice' && e.target.checked) commentate('find');
 });
 
 function welcome() {
@@ -569,7 +570,7 @@ function dig(i, next) {
 
 // Encouraging words when a treasure is found: the treasure rises out of the
 // ground in 3D, the word appears, and a voice says it.
-const CHEERS = ['Impressive', 'Fantastic', 'Brilliant', 'Great find', 'Amazing', 'Superb', 'Excellent', 'Outstanding', 'Spot on', 'Wonderful'];
+const CHEERS = ['What a find', 'Impressive', 'Fantastic', 'Magnificent', 'Unbelievable', 'Brilliant', 'Superb', 'Outstanding', 'What a moment', 'Spot on'];
 let cheerIndex = Math.floor(Math.random() * CHEERS.length);
 
 function celebrate(i) {
@@ -582,7 +583,7 @@ function celebrate(i) {
   const found = game.solution.filter((j) => session.marks[j] === DUG).length;
   const last = found === game.size;
   const word = rare ? 'Incredible' : found === game.size - 1 ? 'One more to go' : last ? 'Mine cleared' : CHEERS[cheerIndex++ % CHEERS.length];
-  speak(rare ? `Incredible! A ${item.name.toLowerCase()}!` : `${word}!`);
+  commentate(last ? 'last' : rare ? 'rare' : 'find', { item: item.name });
   if (last) return; // the win sequence takes over
 
   document.querySelector('.find-burst')?.remove();
@@ -606,7 +607,9 @@ function celebrate(i) {
 }
 
 function wrongDig(i) {
-  play('wrong');
+  play('heartbreak');
+  play('sad');
+  commentate('miss');
   session.lives--;
   session.history = session.history.filter((step) => !step.some(([j]) => j === i));
   session.marks[i] = RUBBLE;
@@ -616,10 +619,27 @@ function wrongDig(i) {
   const el = document.querySelector(`#board [data-cell="${i}"]`);
   el?.classList.add('miss');
   setTimeout(() => el?.classList.remove('miss'), 500);
-  const lives = document.getElementById('lives');
-  if (lives) lives.innerHTML = livesHtml();
-  if (session.lives <= 0) setTimeout(outOfLives, 450);
+  breakHeart();
+  if (session.lives <= 0) setTimeout(outOfLives, 1100);
   else toast(`Nothing buried there. ${session.lives} ${session.lives === 1 ? 'life' : 'lives'} left`);
+}
+
+// The lost heart cracks, splits in two and falls away; the screen flushes red.
+function breakHeart() {
+  const lives = document.getElementById('lives');
+  const heart = lives?.querySelectorAll('.heart')[session.lives];
+  const hurt = document.createElement('div');
+  hurt.className = 'hurt';
+  document.body.appendChild(hurt);
+  setTimeout(() => hurt.remove(), 900);
+  document.querySelector('.board-wrap')?.classList.add('jolt');
+  setTimeout(() => document.querySelector('.board-wrap')?.classList.remove('jolt'), 450);
+  if (!heart) return;
+  heart.classList.add('breaking');
+  heart.innerHTML = `<span class="half left">${UI.heart}</span><span class="half right">${UI.heart}</span><span class="minus">-1</span>`;
+  setTimeout(() => {
+    if (lives.isConnected) lives.innerHTML = livesHtml();
+  }, 1000);
 }
 
 function outOfLives() {
@@ -1007,12 +1027,17 @@ function blast(levelNumber) {
 
 // The miner rides his cart down the track, the Dynamite blows the boards off
 // the next station, and the next mine begins.
-async function rideToNext(from, to) {
+async function rideToNext(from, to, bonus) {
   const overlay = document.createElement('div');
   overlay.className = 'ride';
   const info = levelInfo(to);
+  const haul = bonus && (bonus.gold || bonus.diamonds)
+    ? `<span class="haul">${bonus.gold ? `<span class="pill big"><span class="item-icon">${GOLD_ICON}</span>+${bonus.gold}</span>` : ''}${
+        bonus.diamonds ? `<span class="pill big"><span class="item-icon">${DIAMOND_ICON}</span>+${bonus.diamonds}</span>` : ''
+      }</span>`
+    : '';
   overlay.innerHTML = `<canvas></canvas>
-    <div class="blast-title"><span class="muted-light">${esc(info.difficulty.name)}</span><strong>Level ${to}</strong></div>`;
+    <div class="blast-title"><span class="muted-light">${esc(info.difficulty.name)}</span><strong>Level ${to}</strong>${haul}</div>`;
   document.body.appendChild(overlay);
   let ride = null;
   try {
@@ -1025,13 +1050,15 @@ async function rideToNext(from, to) {
       reduceMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
     });
     setTimeout(() => play('blast'), 1700);
-    await ride.rideTo(to);
+    if (haul) setTimeout(() => (play('coin'), play('reward')), 2100);
+    await ride.rideTo(to, bonus);
     overlay.classList.add('arrived');
     await new Promise((r) => setTimeout(r, 700));
   } catch (err) {
     console.warn('3D ride unavailable', err);
     overlay.remove();
     play('blast');
+    if (haul) toast(`Blast haul: ${describeReward(bonus).replace('diamond', 'gem')}`);
     return blast(to);
   }
   overlay.classList.add('out');
@@ -1045,7 +1072,13 @@ async function goNext() {
   const next = player.level;
   const from = session?.levelNumber ?? next - 1;
   fetchLevel(next).catch(() => {});
-  if (from === next - 1) await rideToNext(from, next);
+  if (from === next - 1) {
+    // Gold and gems fly out of the rock as the cart blasts through.
+    const bonus = claimBreakthrough(player, next);
+    if (bonus) await save();
+    await rideToNext(from, next, bonus);
+    refreshWallet();
+  }
   if (shouldShowInterstitial(player, next)) {
     player.lastInterstitialLevel = next;
     save();
