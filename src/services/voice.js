@@ -1,4 +1,4 @@
-// The commentator. When a treasure is found, a crowd roars and a voice calls
+// The commentator. When a treasure is found, a sparkle plays and a voice calls
 // it like a last-minute winner. Uses recorded clips in src/assets/voice/,
 // falling back to the browser's built-in speech.
 //
@@ -8,8 +8,8 @@
 import { getSetting } from './settings.js';
 import { play, duck } from './sound.js';
 
-// Recorded with Kokoro (Apache-2.0), voice am_michael, sped up and pushed
-// for a match-winning-moment energy. Lines are in docs/commentary-script.md.
+// Recorded with Kokoro (Apache-2.0), voice am_michael, the same natural voice
+// as How to play. Each cheer is one drawn-out word ("Immmpressive!"). Lines are in docs/commentary-script.md.
 const range = (kind, n) => Array.from({ length: n }, (_, i) => `${kind}-${String(i + 1).padStart(2, '0')}.mp3`);
 const CLIPS = {
   find: range('find', 10),
@@ -35,20 +35,9 @@ export function preloadVoice() {
 }
 
 const LINES = {
-  find: [
-    'Oh, what a find!',
-    'Impressive! Absolutely impressive!',
-    'Fantastic! Just fantastic!',
-    'Get in there!',
-    'Oh, that is magnificent!',
-    'Unbelievable!',
-    'What a moment!',
-    'Brilliant! Simply brilliant!',
-    'Right on the money!',
-    'Oh, you beauty!',
-  ],
-  rare: ['Oh, my word! A {item}! What a moment!', 'Unbelievable! A {item}! Unbelievable!', 'Oh, would you look at that! A {item}!'],
-  last: ['And that is the winner! The mine is cleared!', 'Oh, what a finish! That is the last one!', 'Game, set and match! Mine cleared!'],
+  find: ['Impressive!', 'Fantastic!', 'Brilliant!', 'Magnificent!', 'Superb!', 'Outstanding!', 'Wonderful!', 'Amazing!', 'Spectacular!', 'Beautiful!'],
+  rare: ['Unbelievable!', 'Incredible!', 'Sensational!'],
+  last: ['Champion!', 'Phenomenal!', 'Legendary!'],
   miss: ['Oh no! So close!', 'Ooh, that is unlucky!', 'Oh, that hurts!', 'Not this time!'],
 };
 
@@ -112,8 +101,8 @@ function playClip(kind) {
 export function commentate(kind, { item = '' } = {}) {
   const loud = kind !== 'miss';
   if (loud) {
-    play(kind === 'find' ? 'crowd' : 'bigCrowd');
-    duck(kind === 'find' ? 2.4 : 3.4);
+    play(kind === 'find' ? 'sting' : 'bigSting');
+    duck(kind === 'find' ? 2.6 : 3.4);
   }
   if (!getSetting('voice')) return;
   if (playClip(kind)) return;

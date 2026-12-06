@@ -671,8 +671,10 @@ function dig(i, next) {
   if (next === DUG && !session.game.solution.includes(i)) return wrongDig(i);
   setMarks(changesFor(i, next));
   if (next === DUG) celebrate(i);
-  else if (next === RUBBLE) play('cross');
-  else play('tap');
+  else if (next === RUBBLE) {
+    play('cross');
+    navigator.vibrate?.(8);
+  } else play('untick');
 }
 
 // Encouraging words when a treasure is found: the treasure rises out of the

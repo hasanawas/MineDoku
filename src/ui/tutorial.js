@@ -153,10 +153,10 @@ export function mountWalkthrough(root, art) {
       },
     },
     {
-      say: 'Double tap to dig. Find a treasure, and the crowd goes wild!',
+      say: 'Double tap to dig. Find a treasure, and get ready to celebrate!',
       run: async () => {
         await tap(first, DUG);
-        play('crowd');
+        play('sting');
         board.children[first]?.classList.add('wt-found');
       },
     },

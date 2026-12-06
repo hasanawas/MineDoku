@@ -62,42 +62,34 @@ function noise({ at = 0, dur = 0.6, gain = 0.5, from = 1800, to = 120 } = {}) {
   src.start(t);
 }
 
-// A stadium crowd: wide-band noise that swells and settles. It used to be a
-// narrow band with buzzy "shouts" on top, which sounded like a radio; now it
-// is a full, soft roar that sits under the commentator.
-function crowd({ at = 0, dur = 2.4, gain = 0.26 } = {}) {
+// A short pitched knock, like tapping a stone tile.
+function knock(from, to, dur, gain) {
   const ac = audio();
   if (!ac) return;
-  const t = ac.currentTime + at;
-  const len = Math.floor(ac.sampleRate * dur);
-  const buffer = ac.createBuffer(2, len, ac.sampleRate);
-  for (let ch = 0; ch < 2; ch++) {
-    const d = buffer.getChannelData(ch);
-    let last = 0;
-    for (let i = 0; i < len; i++) {
-      last = last * 0.7 + (Math.random() * 2 - 1) * 0.3;
-      d[i] = last;
-    }
-  }
-  const src = ac.createBufferSource();
-  src.buffer = buffer;
-  const high = ac.createBiquadFilter();
-  high.type = 'highpass';
-  high.frequency.value = 120;
-  const low = ac.createBiquadFilter();
-  low.type = 'lowpass';
-  low.frequency.setValueAtTime(1800, t);
-  low.frequency.linearRampToValueAtTime(3200, t + 0.4);
-  low.frequency.linearRampToValueAtTime(2000, t + dur);
-  low.Q.value = 0.3;
+  const t = ac.currentTime;
+  const o = ac.createOscillator();
   const g = ac.createGain();
+  o.type = 'sine';
+  o.frequency.setValueAtTime(from, t);
+  o.frequency.exponentialRampToValueAtTime(to, t + dur);
   g.gain.setValueAtTime(0.0001, t);
-  g.gain.exponentialRampToValueAtTime(gain, t + 0.3);
-  g.gain.setValueAtTime(gain, t + 0.6);
-  g.gain.exponentialRampToValueAtTime(gain * 0.5, t + dur * 0.65);
+  g.gain.exponentialRampToValueAtTime(gain, t + 0.004);
   g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  src.connect(high).connect(low).connect(g).connect(master);
-  src.start(t);
+  o.connect(g).connect(master);
+  o.start(t);
+  o.stop(t + dur + 0.02);
+}
+
+// A magical sparkle: fast rising bell notes over a soft major chord.
+function sparkle({ big = false } = {}) {
+  const run = big ? [N.C5, N.E5, N.G5, N.C6, N.E6, 1567.98, 2093] : [N.G5, N.C6, N.E6, 2093];
+  run.forEach((f, k) => {
+    note(f, { at: k * 0.045, dur: 0.5, gain: 0.07 });
+    note(f * 2, { at: k * 0.045, dur: 0.25, gain: 0.015 });
+  });
+  const chord = big ? [N.C4, N.E4, N.G4, N.C5] : [N.C4, N.G4, N.E5];
+  chord.forEach((f) => note(f, { at: 0.02, dur: big ? 1.6 : 1.1, gain: 0.045, type: 'triangle' }));
+  noise({ at: 0.05, dur: big ? 0.9 : 0.6, gain: 0.05, from: 9000, to: 5000 });
 }
 
 // A sad trombone: four falling notes with a wobble on the last.
@@ -140,7 +132,16 @@ const N = { C4: 261.63, E4: 329.63, G4: 392, A4: 440, C5: 523.25, D5: 587.33, E5
 
 const SFX = {
   tap: () => note(N.A5, { dur: 0.06, gain: 0.05, type: 'triangle' }),
-  cross: () => note(N.E5, { dur: 0.05, gain: 0.04, type: 'triangle' }),
+  // Ticking a cross: a crisp chalk click with a little wooden knock.
+  cross: () => {
+    noise({ dur: 0.035, gain: 0.28, from: 7000, to: 2500 });
+    knock(880, 520, 0.09, 0.16);
+  },
+  // Unticking: the same knock, lower and softer.
+  untick: () => {
+    noise({ dur: 0.025, gain: 0.12, from: 4000, to: 1500 });
+    knock(560, 380, 0.07, 0.1);
+  },
   find: () => {
     note(N.E5, { dur: 0.35, gain: 0.14 });
     note(N.A5, { at: 0.07, dur: 0.45, gain: 0.12 });
@@ -158,15 +159,9 @@ const SFX = {
     noise({ dur: 0.9, gain: 0.6, from: 2400, to: 80 });
   },
   win: () => [N.C5, N.E5, N.G5, N.C6].forEach((f, k) => note(f, { at: k * 0.11, dur: 0.6, gain: 0.11 })),
-  crowd: () => {
-    crowd();
-    note(65, { dur: 0.35, gain: 0.4 }); // a drum hit under the roar
-  },
-  bigCrowd: () => {
-    crowd({ dur: 3.2, gain: 0.42 });
-    note(55, { dur: 0.5, gain: 0.45 });
-    note(65, { at: 0.18, dur: 0.4, gain: 0.35 });
-  },
+  // Behind the commentator: a bright rising sparkle with a warm chord.
+  sting: () => sparkle(),
+  bigSting: () => sparkle({ big: true }),
   sad: () => sadTrombone(0.15),
   // A cart rumbling along the rails, then braking.
   roll: () => {
