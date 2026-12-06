@@ -91,6 +91,7 @@ export function newPlayer() {
     daily: { last: null, streak: 0 },
     ads: { day: null, compass: 0, doubleGold: 0, life: 0 },
     lastInterstitialLevel: 0,
+    levelTimes: {}, // level -> best time in seconds
   };
 }
 
@@ -127,11 +128,18 @@ export function clearReward(level, { usedPowerUps }) {
 }
 
 // Records a cleared level and pays out. Returns what was earned.
+// Replaying a level that is already cleared is practice: no gold, gems or gifts,
+// so old levels can't be farmed.
 export function completeLevel(state, { level, time, usedPowerUps, items }) {
-  const reward = clearReward(level, { usedPowerUps });
+  const replay = level < state.level;
+  const reward = replay ? { gold: 0, diamonds: 0, replay: true } : clearReward(level, { usedPowerUps });
   addReward(state, reward);
-  const gift = milestoneGift(level);
+  const gift = replay ? null : milestoneGift(level);
   if (gift) addReward(state, gift);
+  state.levelTimes = state.levelTimes || {};
+  const prevTime = state.levelTimes[level];
+  state.levelTimes[level] = prevTime ? Math.min(prevTime, time) : time;
+  if (replay) return { reward, gift };
   if (level >= state.level) {
     state.level = level + 1;
     state.cleared++;

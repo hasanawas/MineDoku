@@ -1,0 +1,582 @@
+// The 3D mine: a rail line that winds down through the underground, with one
+// station for every level. The miner sits in his cart at the player's current
+// level. Earlier stations are cleared, later ones are boarded up.
+//
+// createMine(canvas, options) returns a small controller:
+//   focus(level)      glide the camera to a station
+//   rideTo(level)     roll the cart to the next station and blast it open
+//   dispose()
+import * as THREE from 'three';
+import { RoomEnvironment } from '../vendor/three/RoomEnvironment.js';
+import { miner as buildMiner, cart as buildCart, timberFrame, lantern, lumpy, dynamite as buildDynamite } from './models.js';
+
+const STEP = 1; // track parameter per level
+const WINDOW_BACK = 40;
+const WINDOW_AHEAD = 6;
+
+// Layer colours, shallow to deep: soft soil, hard soil, hard rock, solid rock.
+const LAYER_ROCK = [0x6e5440, 0x57412f, 0x4d4a48, 0x3c4350];
+const LAYER_GEMS = [0xf2c14e, 0x9fe0c8, 0xb79cff, 0x7fc8ff];
+
+// The track's centre line. t is measured in levels; the line drifts side to
+// side and keeps going deeper.
+function trackPoint(t, out = new THREE.Vector3()) {
+  return out.set(Math.sin(t * 0.55) * 2.6 + Math.sin(t * 0.21) * 1.6, -t * 0.55, -t * 6);
+}
+function trackFrame(t) {
+  const p = trackPoint(t);
+  const ahead = trackPoint(t + 0.01).sub(p).normalize();
+  const side = new THREE.Vector3().crossVectors(ahead, new THREE.Vector3(0, 1, 0)).normalize();
+  return { p, ahead, side };
+}
+
+function signTexture(level, state, label) {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 256;
+  const x = c.getContext('2d');
+  // A wooden plank.
+  x.fillStyle = state === 'locked' ? '#3a2c22' : '#6b4a30';
+  x.fillRect(0, 0, 512, 256);
+  for (let i = 0; i < 26; i++) {
+    x.strokeStyle = `rgba(0,0,0,${0.06 + Math.random() * 0.08})`;
+    x.lineWidth = 2 + Math.random() * 3;
+    x.beginPath();
+    const y = Math.random() * 256;
+    x.moveTo(0, y);
+    x.bezierCurveTo(170, y + 8, 340, y - 8, 512, y + 4);
+    x.stroke();
+  }
+  x.strokeStyle = 'rgba(0,0,0,.45)';
+  x.lineWidth = 10;
+  x.strokeRect(5, 5, 502, 246);
+  const ink = state === 'locked' ? '#8d7a68' : state === 'current' ? '#ffd27a' : '#f3e6cf';
+  x.fillStyle = ink;
+  x.textAlign = 'center';
+  x.font = '600 44px system-ui, -apple-system, Segoe UI, sans-serif';
+  x.fillText(label.toUpperCase(), 256, 72);
+  x.font = '700 128px system-ui, -apple-system, Segoe UI, sans-serif';
+  x.fillText(state === 'locked' ? '?' : String(level), 256, 205);
+  // Nail heads.
+  x.fillStyle = '#2a2420';
+  for (const [nx, ny] of [
+    [26, 26],
+    [486, 26],
+    [26, 230],
+    [486, 230],
+  ]) {
+    x.beginPath();
+    x.arc(nx, ny, 8, 0, Math.PI * 2);
+    x.fill();
+  }
+  if (state === 'cleared') {
+    x.strokeStyle = '#7fd19a';
+    x.lineWidth = 16;
+    x.lineCap = 'round';
+    x.beginPath();
+    x.moveTo(400, 150);
+    x.lineTo(430, 180);
+    x.lineTo(478, 120);
+    x.stroke();
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+
+export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = false, interactive = true } = {}) {
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.15;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+  const scene = new THREE.Scene();
+  const fogColour = new THREE.Color(0x0f0c0a);
+  scene.background = fogColour;
+  scene.fog = new THREE.FogExp2(fogColour, 0.045);
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const env = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environment = env;
+  scene.environmentIntensity = 0.18;
+  scene.add(new THREE.HemisphereLight(0x8a7a6a, 0x120d0a, 0.35));
+
+  const camera = new THREE.PerspectiveCamera(52, 1, 0.1, 120);
+
+  const disposables = [];
+  const keep = (x) => (disposables.push(x), x);
+
+  // ---- Track, ground and walls -------------------------------------------
+  const first = Math.max(0, level - WINDOW_BACK);
+  const last = level + WINDOW_AHEAD;
+  const tStart = first - 0.6;
+  const tEnd = last + 0.9;
+
+  const railMat = keep(new THREE.MeshStandardMaterial({ color: 0x9aa1a8, metalness: 0.9, roughness: 0.35 }));
+  for (const offset of [-0.42, 0.42]) {
+    const pts = [];
+    for (let t = tStart; t <= tEnd; t += 0.1) {
+      const { p, side } = trackFrame(t);
+      pts.push(p.clone().addScaledVector(side, offset).add(new THREE.Vector3(0, 0.12, 0)));
+    }
+    const geo = keep(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), pts.length * 3, 0.045, 6, false));
+    const rail = new THREE.Mesh(geo, railMat);
+    rail.receiveShadow = true;
+    scene.add(rail);
+  }
+  // Sleepers.
+  const sleeperCount = Math.ceil((tEnd - tStart) / 0.1);
+  const sleepers = new THREE.InstancedMesh(keep(new THREE.BoxGeometry(1.25, 0.09, 0.26)), keep(new THREE.MeshStandardMaterial({ color: 0x4a3322, roughness: 0.95 })), sleeperCount);
+  const m4 = new THREE.Matrix4();
+  const q = new THREE.Quaternion();
+  const s1 = new THREE.Vector3(1, 1, 1);
+  for (let k = 0; k < sleeperCount; k++) {
+    const t = tStart + k * 0.1;
+    const { p, ahead } = trackFrame(t);
+    q.setFromUnitVectors(new THREE.Vector3(0, 0, -1), new THREE.Vector3(ahead.x, 0, ahead.z).normalize());
+    m4.compose(p.clone().add(new THREE.Vector3(0, 0.05, 0)), q, s1);
+    sleepers.setMatrixAt(k, m4);
+  }
+  sleepers.receiveShadow = true;
+  scene.add(sleepers);
+
+  // Ground: a strip of gravel under the track.
+  {
+    const rows = Math.ceil((tEnd - tStart) / 0.1) + 1;
+    const cols = 8;
+    const pos = [];
+    const idx = [];
+    for (let r = 0; r < rows; r++) {
+      const { p, side } = trackFrame(tStart + r * 0.1);
+      for (let c = 0; c <= cols; c++) {
+        const u = (c / cols - 0.5) * 6.4;
+        const lift = Math.pow(Math.abs(u) / 3.2, 3) * 1.2;
+        pos.push(p.x + side.x * u, p.y + lift - 0.02, p.z + side.z * u);
+      }
+    }
+    for (let r = 0; r < rows - 1; r++)
+      for (let c = 0; c < cols; c++) {
+        const a = r * (cols + 1) + c;
+        idx.push(a, a + cols + 1, a + 1, a + 1, a + cols + 1, a + cols + 2);
+      }
+    const geo = keep(new THREE.BufferGeometry());
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    const ground = new THREE.Mesh(geo, keep(new THREE.MeshStandardMaterial({ color: 0x2c231c, roughness: 1 })));
+    ground.receiveShadow = true;
+    scene.add(ground);
+  }
+
+  // Rock walls and ceiling: lumpy boulders, tinted by the layer they're in.
+  {
+    const perLevel = 46;
+    const count = (last - first + 2) * perLevel;
+    const geo = keep(lumpy(new THREE.IcosahedronGeometry(1, 1), 0.45, 4));
+    const rocks = new THREE.InstancedMesh(geo, keep(new THREE.MeshStandardMaterial({ roughness: 0.95, flatShading: true })), count);
+    const gemGeo = keep(new THREE.OctahedronGeometry(0.12, 0));
+    const gemCount = (last - first + 2) * 5;
+    const gems = new THREE.InstancedMesh(gemGeo, keep(new THREE.MeshStandardMaterial({ roughness: 0.15, metalness: 0.3, emissiveIntensity: 0.9 })), gemCount);
+    let seed = 1;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const colour = new THREE.Color();
+    let n = 0;
+    let g = 0;
+    for (let lv = first; lv <= last + 1; lv++) {
+      const layer = layerOf(Math.max(1, lv));
+      for (let k = 0; k < perLevel; k++) {
+        const t = lv - 0.5 + rnd();
+        const { p, side } = trackFrame(t);
+        const angle = Math.PI * (rnd() * 1.15 - 0.075); // from one wall, over the roof, to the other
+        const r = 3.9 + rnd() * 0.9;
+        const pos = p.clone().addScaledVector(side, Math.cos(angle) * r * 1.05).add(new THREE.Vector3(0, Math.sin(angle) * r * 0.95 + 0.4, 0));
+        const s = 0.6 + rnd() * 0.8;
+        q.setFromEuler(new THREE.Euler(rnd() * 6, rnd() * 6, rnd() * 6));
+        m4.compose(pos, q, new THREE.Vector3(s, s * (0.7 + rnd() * 0.5), s));
+        rocks.setMatrixAt(n, m4);
+        colour.setHex(LAYER_ROCK[layer]).offsetHSL(0, 0, (rnd() - 0.5) * 0.08);
+        rocks.setColorAt(n++, colour);
+      }
+      for (let k = 0; k < 5 && g < gemCount; k++) {
+        const t = lv - 0.5 + rnd();
+        const { p, side } = trackFrame(t);
+        const dir = rnd() > 0.5 ? 1 : -1;
+        const pos = p.clone().addScaledVector(side, dir * (3.25 + rnd() * 0.25)).add(new THREE.Vector3(0, 0.6 + rnd() * 1.8, 0));
+        q.setFromEuler(new THREE.Euler(rnd() * 6, rnd() * 6, rnd() * 6));
+        const s = 0.5 + rnd() * 0.5;
+        m4.compose(pos, q, new THREE.Vector3(s, s * 1.4, s));
+        gems.setMatrixAt(g, m4);
+        gems.setColorAt(g++, colour.setHex(LAYER_GEMS[layer]));
+      }
+    }
+    rocks.count = n;
+    gems.count = g;
+    rocks.receiveShadow = true;
+    scene.add(rocks, gems);
+    // Gems glow faintly in their own colour.
+    gems.material.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * 0.55;');
+    };
+  }
+
+  // ---- Stations ------------------------------------------------------------
+  const stations = new Map(); // level -> { group, sign, lamp }
+  const signs = [];
+  for (let lv = Math.max(1, first); lv <= last; lv++) {
+    const { p, ahead } = trackFrame(lv * STEP);
+    const g = new THREE.Group();
+    g.position.copy(p);
+    g.rotation.y = Math.atan2(-ahead.x, -ahead.z);
+    const frame = timberFrame(4.4, 3.2);
+    g.add(frame);
+    const state = lv < level ? 'cleared' : lv === level ? 'current' : 'locked';
+    const tex = keep(signTexture(lv, state, lv === level ? 'Your level' : state === 'cleared' ? `Level ${lv}` : 'Unexplored'));
+    const sign = new THREE.Mesh(keep(new THREE.BoxGeometry(1.5, 0.75, 0.06)), [
+      railMat,
+      railMat,
+      railMat,
+      railMat,
+      keep(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.85 })),
+      keep(new THREE.MeshStandardMaterial({ color: 0x3a2a1e })),
+    ]);
+    // Box faces: +z is index 4; the sign faces back down the track, towards the camera.
+    sign.position.set(0, 2.62, 0.2);
+    sign.userData.level = lv;
+    sign.castShadow = true;
+    g.add(sign);
+    signs.push(sign);
+    const lamp = lantern();
+    lamp.position.set(-1.75, 2.75, 0.3);
+    g.add(lamp);
+    if (state === 'locked') {
+      // Boarded up: two planks across the portal.
+      const plank = new THREE.MeshStandardMaterial({ color: 0x5a3c26, roughness: 0.9 });
+      keep(plank);
+      for (const [y, rz] of [
+        [1.3, 0.32],
+        [1.5, -0.3],
+      ]) {
+        const b = new THREE.Mesh(keep(new THREE.BoxGeometry(4.7, 0.28, 0.1)), plank);
+        b.position.set(0, y, 0.1);
+        b.rotation.z = rz;
+        b.castShadow = true;
+        g.add(b);
+      }
+      if (lv === level + 1) {
+        const dyn = buildDynamite();
+        dyn.scale.setScalar(0.32);
+        dyn.position.set(-1.2, 0.35, 0.5);
+        g.add(dyn);
+        g.userData.dynamite = dyn;
+      }
+    }
+    g.userData.planks = g.children.filter((c) => c.geometry?.parameters?.width === 4.7);
+    scene.add(g);
+    stations.set(lv, { group: g, sign, lamp, state });
+  }
+
+  // A pool of warm lights that follows the stations nearest the camera.
+  const lights = Array.from({ length: 4 }, () => {
+    const l = new THREE.PointLight(0xffb469, 9, 11, 1.6);
+    scene.add(l);
+    return l;
+  });
+
+  // ---- Cart and miner -------------------------------------------------------------
+  const cartGroup = new THREE.Group();
+  const cartMesh = buildCart();
+  cartMesh.rotation.y = Math.PI / 2; // cart's long side runs across the track
+  cartMesh.scale.setScalar(0.92);
+  cartGroup.add(cartMesh);
+  const m = buildMiner();
+  // He sits in the cart: hide the legs and drop him in.
+  m.legL.visible = false;
+  m.legR.visible = false;
+  m.root.scale.setScalar(0.62);
+  m.root.position.set(0, 0.32, 0.18);
+  m.root.rotation.y = Math.PI; // facing down the track (towards -z in cart space)
+  m.armL.rotation.set(-0.9, 0, 0.5);
+  m.armL.userData.elbow.rotation.x = -0.6;
+  m.armR.rotation.set(-1.2, 0, -0.6);
+  m.armR.userData.elbow.rotation.x = -0.4;
+  cartGroup.add(m.root);
+  scene.add(cartGroup);
+  const lampTarget = new THREE.Object3D();
+  scene.add(lampTarget);
+
+  // Dust in the lamp light.
+  const dustCount = 260;
+  const dustGeo = keep(new THREE.BufferGeometry());
+  const dustPos = new Float32Array(dustCount * 3);
+  dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
+  const dust = new THREE.Points(dustGeo, keep(new THREE.PointsMaterial({ color: 0xffd9a0, size: 0.035, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending })));
+  scene.add(dust);
+  const placeDust = (t) => {
+    for (let k = 0; k < dustCount; k++) {
+      const { p, side } = trackFrame(t - 1 + Math.random() * 2.5);
+      dustPos[k * 3] = p.x + side.x * (Math.random() - 0.5) * 5;
+      dustPos[k * 3 + 1] = p.y + Math.random() * 3.2;
+      dustPos[k * 3 + 2] = p.z + side.z * (Math.random() - 0.5) * 5;
+    }
+    dustGeo.attributes.position.needsUpdate = true;
+  };
+  placeDust(level);
+
+  // ---- Blast effect --------------------------------------------------------
+  const debrisGeo = keep(lumpy(new THREE.IcosahedronGeometry(0.16, 0), 0.5, 9));
+  const debris = new THREE.InstancedMesh(debrisGeo, keep(new THREE.MeshStandardMaterial({ color: 0x6b5442, roughness: 1, flatShading: true })), 70);
+  debris.visible = false;
+  scene.add(debris);
+  const fireball = new THREE.Mesh(keep(new THREE.SphereGeometry(1, 24, 16)), keep(new THREE.MeshBasicMaterial({ color: 0xffb347, transparent: true, opacity: 0, toneMapped: false, depthWrite: false })));
+  scene.add(fireball);
+  const blastLight = new THREE.PointLight(0xffa040, 0, 26, 1.4);
+  scene.add(blastLight);
+
+  // ---- State and animation --------------------------------------------------------
+  let cartT = level - 0.35; // the cart waits just before its station
+  let focusT = level;
+  let camT = reduceMotion ? level : level - 0.9; // the intro glides in
+  let ride = null;
+  let blastAt = -1;
+  let blastCentre = new THREE.Vector3();
+  const debrisState = [];
+  const clock = new THREE.Clock();
+  let running = true;
+  let raf = 0;
+
+  const camPos = new THREE.Vector3();
+  const camLook = new THREE.Vector3();
+  const tmp = new THREE.Vector3();
+
+  function placeCart(t, wheelSpin) {
+    const { p, ahead } = trackFrame(t);
+    cartGroup.position.copy(p).add(new THREE.Vector3(0, 0.08, 0));
+    cartGroup.rotation.set(0, Math.atan2(-ahead.x, -ahead.z), 0);
+    cartGroup.rotateX(Math.asin(Math.max(-1, Math.min(1, ahead.y))) * 1);
+    cartMesh.userData.wheels.forEach((w) => (w.rotation.z -= wheelSpin));
+  }
+
+  function resize() {
+    const w = canvas.clientWidth || 1;
+    const h = canvas.clientHeight || 1;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    // Narrow screens need a wider view to keep the station in frame.
+    camera.fov = w / h < 0.8 ? 64 : 50;
+    camera.updateProjectionMatrix();
+  }
+  const ro = new ResizeObserver(resize);
+  ro.observe(canvas);
+  resize();
+
+  function frame() {
+    if (!running) return;
+    raf = requestAnimationFrame(frame);
+    const dt = Math.min(clock.getDelta(), 0.05);
+    const time = clock.elapsedTime;
+
+    // Ride: the cart rolls from one station to the next.
+    let spin = 0;
+    if (ride) {
+      const k = Math.min(1, (time - ride.start) / ride.duration);
+      const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+      const prev = cartT;
+      cartT = ride.from + (ride.to - ride.from) * e;
+      spin = (cartT - prev) * 30;
+      focusT = cartT + 0.35;
+      if (k >= 0.62 && blastAt < 0) startBlast(ride.target);
+      if (k >= 1) {
+        const done = ride.resolve;
+        ride = null;
+        setTimeout(done, 650);
+      }
+    }
+    placeCart(cartT, spin);
+
+    // Camera: behind and above the focused point, looking a little ahead.
+    camT += (focusT - camT) * Math.min(1, dt * (ride ? 6 : 2.2));
+    const behind = camT - 0.86;
+    const { p: cp, side: cs } = trackFrame(behind);
+    camPos.copy(cp).addScaledVector(cs, 1.35).add(tmp.set(0, 1.95, 0));
+    const sway = reduceMotion ? 0 : Math.sin(time * 0.4) * 0.12;
+    camPos.y += sway * 0.5;
+    camera.position.copy(camPos);
+    trackPoint(camT - 0.08, camLook).add(tmp.set(0, 1.35, 0));
+    camera.lookAt(camLook);
+    if (blastAt >= 0) {
+      const age = time - blastAt;
+      const shake = Math.max(0, 0.5 - age) * 0.35;
+      camera.position.x += (Math.random() - 0.5) * shake;
+      camera.position.y += (Math.random() - 0.5) * shake;
+    }
+
+    // Lights follow the nearest stations.
+    const nearest = Math.round(camT);
+    lights.forEach((l, k) => {
+      const lv = nearest - 1 + k;
+      const st = stations.get(lv);
+      if (!st) return (l.intensity = 0);
+      st.lamp.getWorldPosition(l.position);
+      l.position.y -= 0.25;
+      const flicker = reduceMotion ? 1 : 0.92 + Math.sin(time * 7 + k * 3) * 0.04 + Math.sin(time * 13 + k) * 0.04;
+      l.intensity = (st.state === 'locked' ? 3 : st.state === 'current' ? 14 : 8) * flicker;
+      l.color.setHex(st.state === 'current' ? 0xffc070 : 0xff9f55);
+    });
+
+    // The miner looks around while waiting, and his lamp follows his head.
+    if (!reduceMotion) {
+      m.head.rotation.y = Math.sin(time * 0.7) * 0.55 + Math.sin(time * 1.9) * 0.08;
+      m.head.rotation.x = Math.sin(time * 0.5 + 1) * 0.12 - 0.05;
+      m.torso.rotation.z = Math.sin(time * 1.3) * 0.03;
+      m.armR.rotation.x = -1.2 + Math.sin(time * 1.1) * 0.08;
+    }
+    m.beam.material.opacity = 0.03 + (reduceMotion ? 0 : Math.sin(time * 3) * 0.008);
+
+    // Dust drifts slowly.
+    if (!reduceMotion) {
+      const arr = dustGeo.attributes.position.array;
+      for (let k = 0; k < dustCount; k++) arr[k * 3 + 1] += Math.sin(time + k) * 0.0015;
+      dustGeo.attributes.position.needsUpdate = true;
+      const dyn = stations.get(level + 1)?.group.userData.dynamite?.userData.spark;
+      if (dyn) dyn.scale.setScalar(0.8 + Math.random() * 0.5);
+    }
+
+    // Blast.
+    if (blastAt >= 0) {
+      const age = time - blastAt;
+      fireball.material.opacity = Math.max(0, 0.95 - age * 1.6);
+      fireball.scale.setScalar(0.4 + age * 7);
+      blastLight.intensity = Math.max(0, 260 * (1 - age * 1.4));
+      debris.visible = age < 2.4;
+      debrisState.forEach((d, k) => {
+        d.v.y -= 9.8 * dt;
+        d.p.addScaledVector(d.v, dt);
+        if (d.p.y < d.floor) {
+          d.p.y = d.floor;
+          d.v.multiplyScalar(0.3);
+          d.v.y = Math.abs(d.v.y) * 0.3;
+        }
+        d.r.x += dt * d.spin;
+        d.r.y += dt * d.spin;
+        q.setFromEuler(d.r);
+        m4.compose(d.p, q, tmp.setScalar(d.s));
+        debris.setMatrixAt(k, m4);
+      });
+      debris.instanceMatrix.needsUpdate = true;
+    }
+
+    renderer.render(scene, camera);
+  }
+
+  function startBlast(target) {
+    const st = stations.get(target);
+    blastAt = clock.elapsedTime;
+    if (!st) return;
+    st.group.getWorldPosition(blastCentre);
+    blastCentre.y += 1.2;
+    fireball.position.copy(blastCentre);
+    blastLight.position.copy(blastCentre);
+    st.group.userData.planks?.forEach((p) => (p.visible = false));
+    if (st.group.userData.dynamite) st.group.userData.dynamite.visible = false;
+    debrisState.length = 0;
+    for (let k = 0; k < 70; k++) {
+      debrisState.push({
+        p: blastCentre.clone().add(new THREE.Vector3((Math.random() - 0.5) * 1.5, (Math.random() - 0.5) * 1.2, (Math.random() - 0.5) * 1.5)),
+        v: new THREE.Vector3((Math.random() - 0.5) * 9, Math.random() * 7 + 1, (Math.random() - 0.5) * 9),
+        r: new THREE.Euler(Math.random() * 6, Math.random() * 6, 0),
+        spin: (Math.random() - 0.5) * 12,
+        s: 0.6 + Math.random() * 1.4,
+        floor: blastCentre.y - 1.1,
+      });
+    }
+  }
+
+  // ---- Interaction: drag or scroll along the track, tap a sign -------------------
+  const minT = Math.max(1, first);
+  const maxT = level + 1;
+  let drag = null;
+  const ray = new THREE.Raycaster();
+  const ptr = new THREE.Vector2();
+  function onDown(e) {
+    drag = { x: e.clientX, y: e.clientY, t: focusT, moved: false };
+  }
+  function onMove(e) {
+    if (!drag) return;
+    const d = (e.clientX - drag.x) * -0.006 + (e.clientY - drag.y) * 0.008;
+    if (Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y) > 6) drag.moved = true;
+    if (drag.moved) focusT = Math.max(minT, Math.min(maxT, drag.t + d));
+  }
+  function onUp(e) {
+    if (drag && !drag.moved) {
+      const r = canvas.getBoundingClientRect();
+      ptr.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+      ray.setFromCamera(ptr, camera);
+      const hit = ray.intersectObjects(signs, false)[0];
+      if (hit) {
+        const lv = hit.object.userData.level;
+        focusT = lv;
+        onSelect?.(lv);
+      }
+    } else if (drag) {
+      // Snap to the nearest station.
+      focusT = Math.max(minT, Math.min(level, Math.round(focusT)));
+      onSelect?.(Math.round(focusT), { passive: true });
+    }
+    drag = null;
+  }
+  let wheelSnap = 0;
+  function onWheel(e) {
+    e.preventDefault();
+    focusT = Math.max(minT, Math.min(maxT, focusT + Math.sign(e.deltaY) * 0.25));
+    clearTimeout(wheelSnap);
+    wheelSnap = setTimeout(() => {
+      focusT = Math.max(minT, Math.min(level, Math.round(focusT)));
+      onSelect?.(Math.round(focusT), { passive: true });
+    }, 180);
+  }
+  if (interactive) {
+    canvas.addEventListener('pointerdown', onDown);
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    canvas.addEventListener('wheel', onWheel, { passive: false });
+  }
+
+  raf = requestAnimationFrame(frame);
+
+  return {
+    focus(lv) {
+      focusT = Math.max(minT, Math.min(maxT, lv));
+    },
+    rideTo(target) {
+      return new Promise((resolve) => {
+        focusT = cartT + 0.35;
+        camT = focusT;
+        ride = { from: cartT, to: target - 0.35, start: clock.elapsedTime + 0.25, duration: reduceMotion ? 0.6 : 2.4, target, resolve };
+      });
+    },
+    dispose() {
+      running = false;
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+      canvas.removeEventListener('pointerdown', onDown);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      canvas.removeEventListener('wheel', onWheel);
+      scene.traverse((o) => {
+        o.geometry?.dispose?.();
+        [].concat(o.material || []).forEach((mm) => {
+          mm.map?.dispose?.();
+          mm.dispose?.();
+        });
+      });
+      disposables.forEach((d) => d.dispose?.());
+      env.dispose();
+      pmrem.dispose();
+      renderer.dispose();
+      renderer.forceContextLoss();
+    },
+  };
+}
