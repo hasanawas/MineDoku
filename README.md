@@ -33,8 +33,25 @@ once unlocked:
 | Solid Rock | 41 | 7×7, 8×8 | Several colours squeezed into the same rows |
 
 Levels are built in a Web Worker (`src/core/worker.js`), and the next one is prepared
-while you play. Progress is shown as a mine rail with a cart, and you blast through to
-the next level with dynamite.
+while you play. You blast through to the next level with dynamite.
+
+## Screens
+
+- **Landing**: an animated miner slides down the shaft and searches with his headlamp,
+  with one button to play the next level (`src/ui/miner.js`).
+- **Game**: lives, gold and diamonds, the board, Compass and Treasure Map, and an ad banner.
+- **Settings** (gear icon): sound effects, music, auto-cross, and your collection of finds.
+
+## Lives
+
+Each level starts with 3 lives. Digging where nothing is buried costs one. With none left,
+the player can watch an ad or pay 1 diamond for another life, or restart the level.
+
+## Sound
+
+Sound effects and music are synthesised in the browser with the Web Audio API
+(`src/services/sound.js`), so there are no audio files to license. Finds play a chime and
+show a word of encouragement. Both can be muted in Settings.
 
 ## Rewards and power-ups
 

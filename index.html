@@ -5,19 +5,21 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>MineDoku</title>
     <meta name="description" content="A mining logic puzzle. Deduce where the treasures are buried, one row, column and colour at a time." />
-    <meta name="theme-color" content="#FBF6EE" />
+    <meta name="theme-color" content="#F7F4EE" />
     <link rel="icon" href="favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
     <header class="topbar">
       <button class="brand" data-action="home" aria-label="MineDoku home">
-        <span class="brand-mark" aria-hidden="true"></span>
+        <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true"><g fill="#D9CFC2"><rect x="1" y="1" width="6" height="6" rx="1.5"/><rect x="9" y="1" width="6" height="6" rx="1.5"/><rect x="17" y="1" width="6" height="6" rx="1.5"/><rect x="1" y="9" width="6" height="6" rx="1.5"/><rect x="17" y="9" width="6" height="6" rx="1.5"/><rect x="1" y="17" width="6" height="6" rx="1.5"/><rect x="9" y="17" width="6" height="6" rx="1.5"/><rect x="17" y="17" width="6" height="6" rx="1.5"/></g><rect x="9" y="9" width="6" height="6" rx="1.5" fill="#C8553D"/></svg>
         <span>MineDoku</span>
       </button>
       <div class="topbar-actions">
-        <button class="ghost" data-action="howto">How to play</button>
         <span class="player" id="player-name"></span>
+        <button class="ghost icon-button" data-action="settings" aria-label="Settings">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></g></svg>
+        </button>
       </div>
     </header>
 
@@ -32,7 +34,7 @@
         <li>Every <strong>colour</strong> has exactly one treasure.</li>
         <li>Treasures never <strong>touch</strong>, not even corner to corner.</li>
       </ol>
-      <p>Tap a box once to cross it out, twice to dig, three times to clear it. Drag to cross out lots of boxes at once. When you find a treasure, you can cross out its row, its column, its colour and the 8 boxes around it.</p>
+      <p>Tap a box once to cross it out, twice to dig, three times to clear it. You have 3 lives per level, and a dig where nothing is buried costs one. Drag to cross out lots of boxes at once. When you find a treasure, you can cross out its row, its column, its colour and the 8 boxes around it.</p>
       <p>Stuck? A <strong>Compass</strong> shows your next move. A <strong>Treasure Map</strong> reveals where one colour's treasure is. You never need to guess.</p>
       <form method="dialog"><button class="primary">Start digging</button></form>
     </dialog>

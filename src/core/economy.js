@@ -16,6 +16,12 @@ export const PRICES = {
   map: { diamonds: 3 },
 };
 
+// Lives: each level starts with 3. A dig where nothing is buried costs one.
+// With none left, a player can watch an ad or pay a diamond for one more life,
+// or restart the level.
+export const LIVES_PER_LEVEL = 3;
+export const CONTINUE_PRICE = { diamonds: 1 };
+
 export const STARTER_PACK = { compasses: 3, maps: 1 };
 
 // Early levels pay much more, so new players can try every power-up:
@@ -58,7 +64,7 @@ export const DAILY_CHEST = [
 ];
 
 // Rewarded ads: how many a day, and what each gives.
-export const AD_LIMITS = { compassPerDay: 3, doubleGoldPerDay: 5 };
+export const AD_LIMITS = { compassPerDay: 3, doubleGoldPerDay: 5, lifePerDay: 5 };
 
 // Interstitial ads never interrupt new players, and come at most every few levels.
 export const INTERSTITIAL = { firstLevel: 12, every: 3 };
@@ -74,7 +80,7 @@ export function newPlayer() {
     finds: {}, // item id -> count
     bestTimes: {}, // difficulty id -> seconds
     daily: { last: null, streak: 0 },
-    ads: { day: null, compass: 0, doubleGold: 0 },
+    ads: { day: null, compass: 0, doubleGold: 0, life: 0 },
     lastInterstitialLevel: 0,
   };
 }
@@ -171,7 +177,8 @@ export function claimDaily(state, today) {
 // ---- Ads ----
 
 function adDay(state, today) {
-  if (state.ads.day !== today) state.ads = { day: today, compass: 0, doubleGold: 0 };
+  if (state.ads.day !== today) state.ads = { day: today, compass: 0, doubleGold: 0, life: 0 };
+  state.ads.life ??= 0;
   return state.ads;
 }
 
@@ -180,6 +187,7 @@ export function adsLeft(state, today) {
   return {
     compass: AD_LIMITS.compassPerDay - ads.compass,
     doubleGold: AD_LIMITS.doubleGoldPerDay - ads.doubleGold,
+    life: AD_LIMITS.lifePerDay - ads.life,
   };
 }
 
@@ -188,6 +196,10 @@ export function rewardAdWatched(state, today, kind, amount = 0) {
   if (kind === 'compass' && ads.compass < AD_LIMITS.compassPerDay) {
     ads.compass++;
     state.compasses++;
+    return true;
+  }
+  if (kind === 'life' && ads.life < AD_LIMITS.lifePerDay) {
+    ads.life++;
     return true;
   }
   if (kind === 'doubleGold' && ads.doubleGold < AD_LIMITS.doubleGoldPerDay) {
