@@ -3,7 +3,7 @@
 // Amounts are shown as treasure, not numbers.
 import * as THREE from 'three';
 import { RoomEnvironment } from '../vendor/three/RoomEnvironment.js';
-import { chest as buildChest, nugget, diamond, mat, BUILDERS } from './models.js';
+import { chest as buildChest, nugget, coin, gem, mat, BUILDERS } from './models.js';
 
 export function createHaul(canvas, { gold = 0, gems = 0, finds = [], reduceMotion = false } = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
@@ -17,7 +17,7 @@ export function createHaul(canvas, { gold = 0, gems = 0, finds = [], reduceMotio
   const pmrem = new THREE.PMREMGenerator(renderer);
   const env = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   scene.environment = env;
-  scene.environmentIntensity = 0.5;
+  scene.environmentIntensity = 0.75;
 
   const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 60);
   camera.position.set(0, 3.4, 7.2);
@@ -64,28 +64,67 @@ export function createHaul(canvas, { gold = 0, gems = 0, finds = [], reduceMotio
     shown.push(holder);
   });
 
-  // Gold and gems: one piece per few coins, capped so it stays readable.
+  // A bed of coins already in the chest, and a few spilled on the floor.
   const goldMat = mat.gold();
+  const bed = new THREE.Group();
+  for (let k = 0; k < 90; k++) {
+    const c = coin(goldMat);
+    const r = Math.sqrt(Math.random());
+    const ang = Math.random() * Math.PI * 2;
+    c.position.set(Math.cos(ang) * r * 0.95, 1.02 + (1 - r * r) * 0.12 + Math.random() * 0.03, Math.sin(ang) * r * 0.58 - 0.4);
+    c.rotation.set((Math.random() - 0.5) * 0.9, Math.random() * 6, (Math.random() - 0.5) * 0.9);
+    bed.add(c);
+  }
+  for (let k = 0; k < 14; k++) {
+    const c = coin(goldMat);
+    const ang = -0.4 + Math.random() * (Math.PI + 0.8);
+    const r = 1.35 + Math.random() * 0.9;
+    c.position.set(Math.cos(ang) * r, 0.02, Math.sin(ang) * r * 0.55 + 0.15);
+    c.rotation.set((Math.random() - 0.5) * 0.15, Math.random() * 6, (Math.random() - 0.5) * 0.15);
+    if (k % 4 === 0) {
+      c.rotation.z = Math.PI / 2.4;
+      c.position.y = 0.12;
+    }
+    bed.add(c);
+  }
+  bed.traverse((o) => o.isMesh && (o.castShadow = o.receiveShadow = true));
+  scene.add(bed);
+
+  // A shaft of warm light rising out of the open chest.
+  const fade = document.createElement('canvas');
+  fade.width = 4;
+  fade.height = 128;
+  const fx = fade.getContext('2d');
+  const fg = fx.createLinearGradient(0, 0, 0, 128);
+  fg.addColorStop(0, 'rgba(255,255,255,0)');
+  fg.addColorStop(0.7, 'rgba(255,255,255,0.6)');
+  fg.addColorStop(1, 'rgba(255,255,255,1)');
+  fx.fillStyle = fg;
+  fx.fillRect(0, 0, 4, 128);
+  const shaftMat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(fade), color: 0xffc96b, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 0.9, 3.2, 32, 1, true), shaftMat);
+  shaft.position.set(0, 2.7, -0.4);
+  scene.add(shaft);
+
+  // What was earned rains in: coins for gold, cut gems for diamonds.
   const pieces = [];
-  const nNuggets = Math.min(40, Math.round(gold / 2));
-  const nGems = Math.min(12, gems * 3);
-  const total = nNuggets + nGems;
+  const nCoins = Math.min(46, Math.max(gold > 0 ? 8 : 0, Math.round(gold / 1.5)));
+  const nGems = Math.min(14, gems * 3);
+  const total = nCoins + nGems;
   for (let k = 0; k < total; k++) {
     const isGem = k % Math.max(1, Math.round(total / Math.max(1, nGems))) === 0 && pieces.filter((p) => p.gem).length < nGems;
-    const obj = isGem ? diamond() : nugget(k + 5, 0.32, goldMat);
-    if (isGem) obj.scale.setScalar(0.34);
+    const obj = isGem ? gem(k) : k % 7 === 3 ? nugget(k + 5, 0.3, goldMat) : coin(goldMat);
+    if (isGem) obj.scale.setScalar(0.3);
     obj.traverse((o) => o.isMesh && (o.castShadow = true));
-    // Where it lands: a heap inside the chest, higher in the middle.
     const r = Math.sqrt(Math.random());
     const ang = Math.random() * Math.PI * 2;
     const tx = Math.cos(ang) * r * 0.85;
     const tz = Math.sin(ang) * r * 0.5 - 0.4;
-    const heap = Math.min(0.85, 0.15 + total * 0.012) * (1 - r * r * 0.7);
-    const ty = 1.12 + heap * (k / total) + 0.08;
-    obj.position.set(tx * 0.4, 6 + Math.random() * 2, tz + 0.4);
+    const heap = Math.min(0.7, 0.12 + total * 0.01) * (1 - r * r * 0.7);
+    const ty = 1.16 + heap * (k / Math.max(1, total)) + (isGem ? 0.12 : 0.03);
     obj.visible = false;
     scene.add(obj);
-    pieces.push({ obj, gem: isGem, target: new THREE.Vector3(tx, ty, tz), vy: 0, start: 1.0 + (k / Math.max(1, total)) * 1.6, landed: false, spin: Math.random() * 6 });
+    pieces.push({ obj, gem: isGem, target: new THREE.Vector3(tx, ty, tz), vy: 0, start: 1.0 + (k / Math.max(1, total)) * 1.6, landed: false, spin: 3 + Math.random() * 8, rest: new THREE.Euler((Math.random() - 0.5) * 0.8, Math.random() * 6, (Math.random() - 0.5) * 0.8) });
   }
 
   // Sparkles over the chest.
@@ -128,7 +167,9 @@ export function createHaul(canvas, { gold = 0, gems = 0, finds = [], reduceMotio
 
     lid.rotation.x = -ease((t - 0.3) / 0.7) * 1.95;
     glow.intensity = ease((t - 0.5) / 0.8) * 18 * (0.92 + Math.sin(t * 6) * 0.04);
-    sparks.material.opacity = ease((t - 0.8) / 0.6) * 0.8;
+    sparks.material.opacity = ease((t - 0.8) / 0.6) * 0.9;
+    shaftMat.opacity = ease((t - 0.6) / 0.9) * (0.16 + Math.sin(t * 2.2) * 0.03);
+    shaft.rotation.y = t * 0.2;
     const arr = sparkGeo.attributes.position.array;
     for (let k = 0; k < sparkCount; k++) {
       arr[k * 3 + 1] += dt * 0.3;
@@ -158,6 +199,7 @@ export function createHaul(canvas, { gold = 0, gems = 0, finds = [], reduceMotio
       p.obj.rotation.z += p.spin * dt * 0.6;
       if (p.obj.position.y <= p.target.y) {
         p.obj.position.y = p.target.y;
+        if (!p.gem) p.obj.rotation.copy(p.rest);
         p.landed = true;
         onLand?.(p.gem);
       }

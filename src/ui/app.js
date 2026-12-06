@@ -1095,7 +1095,11 @@ async function openReward({ title, meta, finds, gold, gems, notes, actions }) {
   el.id = 'reward';
   el.innerHTML = `
     <canvas class="reward-canvas"></canvas>
-    <div class="reward-panel">
+    ${gold || gems ? `<div class="tally" id="tally">
+      ${gold ? `<div class="tally-row"><span class="tally-icon">${ITEM_BY_ID.gold.icon}</span><b data-to="${gold}">0</b></div>` : ''}
+      ${gems ? `<div class="tally-row gems"><span class="tally-icon">${ITEM_BY_ID.diamond.icon}</span><b data-to="${gems}">0</b></div>` : ''}
+    </div>` : ''}
+    <div class="reward-panel${gold || gems ? ' wait' : ''}">
       <h2>${title}</h2>
       <p class="muted">${meta}</p>
       ${notes.map((n) => `<p class="reward-note">${n}</p>`).join('')}
@@ -1103,6 +1107,7 @@ async function openReward({ title, meta, finds, gold, gems, notes, actions }) {
     </div>`;
   document.body.appendChild(el);
   el.querySelector('.blast-button')?.focus();
+  if (gold || gems) runTally(el);
   try {
     if (!threeOk) throw new Error('no WebGL');
     const { createHaul } = await import('../three/haul.js');
@@ -1119,6 +1124,45 @@ async function openReward({ title, meta, finds, gold, gems, notes, actions }) {
     // No WebGL: show the treasures as pictures instead.
     el.querySelector('canvas').outerHTML = `<ul class="finds reward-fallback">${finds.map((id) => `<li><span class="item-icon">${ITEM_BY_ID[id].icon}</span></li>`).join('')}</ul>`;
   }
+}
+
+// The earned gold and diamonds count up in big game numbers, hold for a few
+// seconds, then tuck up to the top so the buttons can come in.
+function runTally(root) {
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const tally = root.querySelector('#tally');
+  const panel = root.querySelector('.reward-panel');
+  const nums = [...tally.querySelectorAll('b[data-to]')];
+  const start = reduce ? 0 : 1100;
+  const dur = reduce ? 0 : 1600;
+  setTimeout(() => {
+    if (!root.isConnected) return;
+    tally.classList.add('show');
+    const t0 = performance.now();
+    let lastTick = 0;
+    const step = (now) => {
+      if (!root.isConnected) return;
+      const k = dur ? Math.min(1, (now - t0) / dur) : 1;
+      const e = 1 - Math.pow(1 - k, 3);
+      nums.forEach((b) => (b.textContent = `+${Math.round(Number(b.dataset.to) * e)}`));
+      if (now - lastTick > 90 && k < 1) {
+        lastTick = now;
+        play('coin');
+      }
+      if (k < 1) requestAnimationFrame(step);
+      else {
+        tally.classList.add('done');
+        play('reward');
+      }
+    };
+    requestAnimationFrame(step);
+  }, start);
+  setTimeout(() => {
+    if (!root.isConnected) return;
+    tally.classList.add('tucked');
+    panel.classList.remove('wait');
+    root.querySelector('.blast-button')?.focus();
+  }, reduce ? 300 : start + dur + 2600);
 }
 
 function closeReward() {
