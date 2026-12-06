@@ -1,0 +1,60 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  newPlayer, completeLevel, buy, canAfford, usePowerUp, claimDaily, dailyStatus,
+  rewardAdWatched, adsLeft, shouldShowInterstitial, AD_LIMITS, PRICES, STARTER_PACK,
+} from '../src/core/economy.js';
+
+test('new players start with a starter pack', () => {
+  const p = newPlayer();
+  assert.equal(p.compasses, STARTER_PACK.compasses);
+  assert.equal(p.maps, STARTER_PACK.maps);
+});
+
+test('clearing a level pays gold, moves on, and early levels pay more', () => {
+  const p = newPlayer();
+  const { reward } = completeLevel(p, { level: 1, time: 30, usedPowerUps: false, items: ['dynamite', 'gold'] });
+  assert.ok(reward.gold > 0);
+  assert.equal(p.level, 2);
+  assert.equal(p.finds.dynamite, 1);
+  const late = completeLevel(newPlayer(), { level: 50, time: 30, usedPowerUps: true, items: [] });
+  assert.ok(reward.gold > late.reward.gold);
+});
+
+test('Solid Rock pays diamonds', () => {
+  const p = newPlayer();
+  const { reward } = completeLevel(p, { level: 41, time: 30, usedPowerUps: true, items: [] });
+  assert.ok(reward.diamonds >= 1);
+});
+
+test('buying and using power-ups', () => {
+  const p = newPlayer();
+  assert.equal(canAfford(p, 'compass'), false);
+  p.gold = PRICES.compass.gold;
+  assert.ok(buy(p, 'compass'));
+  assert.equal(p.gold, 0);
+  assert.equal(p.compasses, STARTER_PACK.compasses + 1);
+  p.maps = 0;
+  assert.equal(usePowerUp(p, 'map'), false);
+});
+
+test('daily chest streak continues on consecutive days and resets after a gap', () => {
+  const p = newPlayer();
+  assert.equal(claimDaily(p, '2026-12-01').day, 1);
+  assert.equal(claimDaily(p, '2026-12-01'), null);
+  assert.equal(claimDaily(p, '2026-12-02').day, 2);
+  assert.equal(dailyStatus(p, '2026-12-05').day, 1);
+});
+
+test('rewarded ads are capped per day', () => {
+  const p = newPlayer();
+  for (let i = 0; i < AD_LIMITS.compassPerDay; i++) assert.ok(rewardAdWatched(p, '2026-12-01', 'compass'));
+  assert.equal(rewardAdWatched(p, '2026-12-01', 'compass'), false);
+  assert.equal(adsLeft(p, '2026-12-02').compass, AD_LIMITS.compassPerDay);
+});
+
+test('no interstitial ads for new players', () => {
+  const p = newPlayer();
+  for (let l = 1; l < 12; l++) assert.equal(shouldShowInterstitial(p, l), false);
+  assert.equal(shouldShowInterstitial(p, 12), true);
+});

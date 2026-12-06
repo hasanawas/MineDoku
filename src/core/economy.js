@@ -1,0 +1,203 @@
+// Gold, diamonds and power-ups. Pure functions on the player's saved state, so
+// they can be tested and later moved to the server unchanged.
+//
+// Power-ups:
+//   Compass      shows the next logical step (a hint).
+//   Treasure Map reveals where one colour's treasure is buried. Rare on purpose.
+//
+// Early on rewards are generous so new players can try everything. Later the
+// power-ups mostly come from diamonds, the daily chest and rewarded ads.
+
+import { levelInfo } from './schedule.js';
+
+export const PRICES = {
+  compass: { gold: 40 },
+  map: { diamonds: 3 },
+};
+
+export const STARTER_PACK = { compasses: 3, maps: 1 };
+
+// Early levels pay much more, so new players can try every power-up:
+// levels 1-10 pay double gold and a diamond every other level,
+// levels 11-20 pay 1.5x gold. After that it's the normal rate.
+export const EARLY_BOOST_UNTIL = 10;
+export const WARM_UP_UNTIL = 20;
+export const PERFECT_BONUS = 5; // cleared without power-ups
+
+// One-off gifts for reaching a level. Generous early, then every 25 levels.
+export function milestoneGift(level) {
+  const fixed = {
+    2: { compasses: 1 },
+    3: { maps: 1 },
+    5: { compasses: 2 },
+    10: { maps: 1, diamonds: 1 },
+    15: { compasses: 2 },
+    20: { diamonds: 2 },
+  };
+  if (fixed[level]) return fixed[level];
+  if (level > 20 && level % 25 === 0) return { maps: 1, diamonds: 1 };
+  return null;
+}
+
+// The level a player will next get a gift at.
+export function nextGiftLevel(after) {
+  for (let l = after + 1; l < after + 100; l++) if (milestoneGift(l)) return l;
+  return null;
+}
+
+// A 7-day chest; the streak resets if a day is missed.
+export const DAILY_CHEST = [
+  { gold: 20 },
+  { compasses: 1 },
+  { gold: 30 },
+  { compasses: 1 },
+  { gold: 40 },
+  { maps: 1 },
+  { diamonds: 2 },
+];
+
+// Rewarded ads: how many a day, and what each gives.
+export const AD_LIMITS = { compassPerDay: 3, doubleGoldPerDay: 5 };
+
+// Interstitial ads never interrupt new players, and come at most every few levels.
+export const INTERSTITIAL = { firstLevel: 12, every: 3 };
+
+export function newPlayer() {
+  return {
+    level: 1, // the next level to play
+    cleared: 0,
+    gold: 0,
+    diamonds: 0,
+    compasses: STARTER_PACK.compasses,
+    maps: STARTER_PACK.maps,
+    finds: {}, // item id -> count
+    bestTimes: {}, // difficulty id -> seconds
+    daily: { last: null, streak: 0 },
+    ads: { day: null, compass: 0, doubleGold: 0 },
+    lastInterstitialLevel: 0,
+  };
+}
+
+const ZERO = { gold: 0, diamonds: 0, compasses: 0, maps: 0 };
+
+export function addReward(state, reward) {
+  for (const key of Object.keys(ZERO)) state[key] += reward[key] || 0;
+  return state;
+}
+
+export function describeReward(reward) {
+  const parts = [];
+  if (reward.gold) parts.push(`${reward.gold} gold`);
+  if (reward.diamonds) parts.push(`${reward.diamonds} diamond${reward.diamonds > 1 ? 's' : ''}`);
+  if (reward.compasses) parts.push(`${reward.compasses} compass${reward.compasses > 1 ? 'es' : ''}`);
+  if (reward.maps) parts.push(`${reward.maps} treasure map${reward.maps > 1 ? 's' : ''}`);
+  return parts.join(', ');
+}
+
+// What clearing a level pays, before any gift.
+export function clearReward(level, { usedPowerUps }) {
+  const { difficulty } = levelInfo(level);
+  let gold = difficulty.gold;
+  let diamonds = difficulty.diamonds;
+  if (level <= EARLY_BOOST_UNTIL) {
+    gold *= 2;
+    if (level % 2 === 0) diamonds += 1;
+  } else if (level <= WARM_UP_UNTIL) {
+    gold = Math.round(gold * 1.5);
+  }
+  const perfect = !usedPowerUps;
+  if (perfect) gold += PERFECT_BONUS;
+  return { gold, diamonds, perfect };
+}
+
+// Records a cleared level and pays out. Returns what was earned.
+export function completeLevel(state, { level, time, usedPowerUps, items }) {
+  const reward = clearReward(level, { usedPowerUps });
+  addReward(state, reward);
+  const gift = milestoneGift(level);
+  if (gift) addReward(state, gift);
+  if (level >= state.level) {
+    state.level = level + 1;
+    state.cleared++;
+  }
+  for (const id of items) state.finds[id] = (state.finds[id] || 0) + 1;
+  const { difficulty } = levelInfo(level);
+  const best = state.bestTimes[difficulty.id];
+  state.bestTimes[difficulty.id] = best ? Math.min(best, time) : time;
+  return { reward, gift };
+}
+
+export function canAfford(state, item) {
+  const price = PRICES[item];
+  return Object.entries(price).every(([k, v]) => state[k] >= v);
+}
+
+export function buy(state, item) {
+  if (!canAfford(state, item)) return false;
+  for (const [k, v] of Object.entries(PRICES[item])) state[k] -= v;
+  if (item === 'compass') state.compasses++;
+  if (item === 'map') state.maps++;
+  return true;
+}
+
+export function usePowerUp(state, kind) {
+  const key = kind === 'compass' ? 'compasses' : 'maps';
+  if (state[key] <= 0) return false;
+  state[key]--;
+  return true;
+}
+
+// ---- Daily chest ----
+
+const dayNumber = (isoDay) => Math.floor(Date.parse(`${isoDay}T00:00:00Z`) / 86400000);
+
+export function dailyStatus(state, today) {
+  const { last, streak } = state.daily;
+  if (last === today) return { available: false, day: streak, reward: null };
+  const continues = last && dayNumber(today) - dayNumber(last) === 1;
+  const day = continues ? (streak % DAILY_CHEST.length) + 1 : 1;
+  return { available: true, day, reward: DAILY_CHEST[day - 1] };
+}
+
+export function claimDaily(state, today) {
+  const status = dailyStatus(state, today);
+  if (!status.available) return null;
+  addReward(state, status.reward);
+  state.daily = { last: today, streak: status.day };
+  return status;
+}
+
+// ---- Ads ----
+
+function adDay(state, today) {
+  if (state.ads.day !== today) state.ads = { day: today, compass: 0, doubleGold: 0 };
+  return state.ads;
+}
+
+export function adsLeft(state, today) {
+  const ads = adDay(state, today);
+  return {
+    compass: AD_LIMITS.compassPerDay - ads.compass,
+    doubleGold: AD_LIMITS.doubleGoldPerDay - ads.doubleGold,
+  };
+}
+
+export function rewardAdWatched(state, today, kind, amount = 0) {
+  const ads = adDay(state, today);
+  if (kind === 'compass' && ads.compass < AD_LIMITS.compassPerDay) {
+    ads.compass++;
+    state.compasses++;
+    return true;
+  }
+  if (kind === 'doubleGold' && ads.doubleGold < AD_LIMITS.doubleGoldPerDay) {
+    ads.doubleGold++;
+    state.gold += amount;
+    return true;
+  }
+  return false;
+}
+
+export function shouldShowInterstitial(state, nextLevel) {
+  if (nextLevel < INTERSTITIAL.firstLevel) return false;
+  return nextLevel - state.lastInterstitialLevel >= INTERSTITIAL.every;
+}

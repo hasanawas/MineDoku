@@ -1,11 +1,22 @@
-// The eight treasures and the pastel vein colours.
-// Items are ordered from common to rare: small mines use the first few,
-// deeper (bigger) mines add the rarer finds.
+// The treasures and the pastel vein colours.
+// Which treasures go in which mine is decided in src/core/treasures.js.
 
 const svg = (body) =>
   `<svg viewBox="0 0 32 32" aria-hidden="true" focusable="false">${body}</svg>`;
 
 export const ITEMS = [
+  {
+    id: 'dynamite',
+    name: 'Dynamite',
+    icon: svg(
+      `<rect x="7" y="12" width="6" height="15" rx="1.5" fill="#E4573D" stroke="#8E2A1A" stroke-width="1.4"/>
+       <rect x="13" y="12" width="6" height="15" rx="1.5" fill="#EF6A4F" stroke="#8E2A1A" stroke-width="1.4"/>
+       <rect x="19" y="12" width="6" height="15" rx="1.5" fill="#E4573D" stroke="#8E2A1A" stroke-width="1.4"/>
+       <path d="M6 18 H26" stroke="#3B2F2A" stroke-width="2"/>
+       <path d="M16 12 C16 8 19 8 21 5" fill="none" stroke="#5B4A40" stroke-width="1.4" stroke-linecap="round"/>
+       <path d="M21 5 L23 2.5 M21 5 L24 5.5 M21 5 L22.5 7.5 M21 5 L19 3" stroke="#F59E0B" stroke-width="1.4" stroke-linecap="round"/>`
+    ),
+  },
   {
     id: 'gold',
     name: 'Gold',
@@ -93,4 +104,35 @@ export const VEIN_COLOURS = [
 
 export const RUBBLE_ICON = svg(
   `<path d="M9 9 L23 23 M23 9 L9 23" stroke="currentColor" stroke-width="3.6" stroke-linecap="round"/>`
+);
+
+export const COMPASS_ICON = svg(
+  `<circle cx="16" cy="16" r="12" fill="#FFF4D6" stroke="#9A6B12" stroke-width="2"/>
+   <circle cx="16" cy="16" r="9" fill="none" stroke="#E8C77A" stroke-width="1"/>
+   <path d="M16 7 L19 16 L16 25 L13 16 Z" fill="#E4573D"/>
+   <path d="M16 16 L19 16 L16 25 L13 16 Z" fill="#8A9BAA"/>
+   <circle cx="16" cy="16" r="1.6" fill="#3B2F2A"/>`
+);
+
+export const MAP_ICON = svg(
+  `<path d="M4 8 L11 5 L21 8 L28 5 V24 L21 27 L11 24 L4 27 Z" fill="#F3E2BD" stroke="#8C6A43" stroke-width="1.6" stroke-linejoin="round"/>
+   <path d="M11 5 V24 M21 8 V27" stroke="#C9AE7C" stroke-width="1.2"/>
+   <path d="M7 20 C10 18 12 21 15 17" fill="none" stroke="#8C6A43" stroke-width="1.3" stroke-dasharray="2 2" stroke-linecap="round"/>
+   <path d="M17 12 L21 16 M21 12 L17 16" stroke="#E4573D" stroke-width="2.2" stroke-linecap="round"/>`
+);
+
+export const CHEST_ICON = svg(
+  `<path d="M5 14 C5 8 9 6 16 6 C23 6 27 8 27 14 Z" fill="#D9925B" stroke="#7A4A26" stroke-width="1.6" stroke-linejoin="round"/>
+   <rect x="5" y="14" width="22" height="12" rx="2" fill="#C47A43" stroke="#7A4A26" stroke-width="1.6"/>
+   <rect x="14" y="12" width="4" height="6" rx="1" fill="#F2C14E" stroke="#7A4A26" stroke-width="1.2"/>`
+);
+
+export const ITEM_BY_ID = Object.fromEntries(ITEMS.map((item) => [item.id, item]));
+
+export const CART_ICON = svg(
+  `<path d="M3 11 H29 L25 23 H7 Z" fill="#8A9BAA" stroke="#3F4A55" stroke-width="1.6" stroke-linejoin="round"/>
+   <path d="M6 9 C8 5 12 6 13 9 C14 5 19 4 21 9 C23 6 26 7 26 11 H6 Z" fill="#F2C14E" stroke="#9A6B12" stroke-width="1.2"/>
+   <path d="M11 11 L14 6 L17 11 Z" fill="#A8D8F0" stroke="#2C7DA0" stroke-width="1"/>
+   <circle cx="10" cy="25" r="3" fill="#3B2F2A"/><circle cx="22" cy="25" r="3" fill="#3B2F2A"/>
+   <circle cx="10" cy="25" r="1" fill="#C5CEDA"/><circle cx="22" cy="25" r="1" fill="#C5CEDA"/>`
 );
