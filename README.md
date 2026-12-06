@@ -104,3 +104,10 @@ src/services/              auth, save data (Supabase seam) and ads
 scripts/                   local server
 tests/                     node:test checks
 ```
+
+## 3D
+
+The mine, the cart ride between levels and the treasures are drawn in 3D with
+[three.js](https://threejs.org) (MIT licence), vendored in `src/vendor/three` so
+there is still no build step. Everything is built from code in `src/three`, so
+there are no model files. Without WebGL the game falls back to the flat drawings.

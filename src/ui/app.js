@@ -27,13 +27,39 @@ import { getCurrentUser } from '../services/auth.js';
 import { adsEnabled, showRewarded, showInterstitial, mountBanner } from '../services/ads.js';
 import { play, initSound } from '../services/sound.js';
 import { getSetting, setSetting } from '../services/settings.js';
+import { speak } from '../services/voice.js';
 
 const app = document.getElementById('app');
 const howto = document.getElementById('howto');
 const modal = document.getElementById('win');
 const SEEN_HOWTO = 'minedoku.seenHowto';
-const GOLD_ICON = ITEM_BY_ID.gold.icon;
-const DIAMOND_ICON = ITEM_BY_ID.diamond.icon;
+let GOLD_ICON = ITEM_BY_ID.gold.icon;
+let DIAMOND_ICON = ITEM_BY_ID.diamond.icon;
+let COMPASS = COMPASS_ICON;
+let MAP = MAP_ICON;
+const ART = {}; // item id -> 3D render (data URL), when WebGL is available
+let mine = null; // the 3D mine on the landing page
+let threeOk = true;
+
+// Renders every treasure as a 3D object and swaps the flat icons for them.
+async function loadArt() {
+  try {
+    const { renderArt } = await import('../three/art.js');
+    Object.assign(ART, renderArt());
+  } catch (err) {
+    threeOk = false;
+    console.warn('3D art unavailable, using flat icons', err);
+    return;
+  }
+  const img = (id, alt = '') => `<img src="${ART[id]}" alt="${alt}" draggable="false" />`;
+  for (const item of ITEMS) if (ART[item.id]) item.icon = img(item.id);
+  GOLD_ICON = ITEM_BY_ID.gold.icon;
+  DIAMOND_ICON = ITEM_BY_ID.diamond.icon;
+  if (ART.compass) COMPASS = img('compass');
+  if (ART.map) MAP = img('map');
+  const mark = document.querySelector('.brand-mark');
+  if (mark && ART.diamond) mark.outerHTML = `<img class="brand-mark" src="${ART.diamond}" alt="" />`;
+}
 
 let player = null;
 let session = null; // the level being played
@@ -153,8 +179,9 @@ function openModal(html) {
 
 // ---------- Home ----------
 
-// The landing page: one scene and one action.
+// The landing page: the 3D mine with a station for every level.
 function renderHome() {
+  saveSession();
   session?.stopTimer?.();
   session = null;
   document.body.classList.add('on-landing');
@@ -162,19 +189,73 @@ function renderHome() {
 
   app.innerHTML = `
     <section class="landing">
-      <div class="scene">${MINER_SCENE}</div>
+      <canvas class="mine-canvas" id="mine" aria-label="Your mine. Drag or scroll to look along the track."></canvas>
       <div class="landing-copy">
         <h1>Something is buried down here</h1>
         <p>One treasure in every row, column and colour. Work out where, then dig.</p>
+        <p class="station-info" id="station-info"></p>
         <div class="landing-actions">
-          <button class="primary big" data-play="${level}">
-            <span class="ui-icon">${UI.play}</span>${player.cleared ? `Continue level ${level}` : 'Start digging'}
-          </button>
+          <button class="primary big" id="play-button" data-play="${level}"></button>
         </div>
         <div class="landing-wallet">${walletHtml()}</div>
       </div>
+      <div class="track-nav">
+        <button data-action="track-back" aria-label="Earlier levels"><span class="ui-icon">${UI.back}</span></button>
+        <button data-action="track-home" class="ghost small">Your level</button>
+        <button data-action="track-forward" aria-label="Later levels"><span class="ui-icon flip">${UI.back}</span></button>
+      </div>
     </section>
   `;
+  selectStation(level);
+  mountMine();
+}
+
+let selectedStation = 1;
+
+// Shows what a station holds and points the play button at it.
+function selectStation(lv) {
+  lv = Math.max(1, Math.min(player.level, lv));
+  selectedStation = lv;
+  const info = document.getElementById('station-info');
+  const button = document.getElementById('play-button');
+  if (!info || !button) return;
+  const saved = loadSession(lv);
+  if (lv < player.level) {
+    const t = player.levelTimes?.[lv];
+    info.textContent = `Level ${lv} cleared${t ? ` in ${formatTime(t)}` : ''}. Replays are practice, with no rewards.`;
+    button.innerHTML = `<span class="ui-icon">${UI.play}</span>${saved ? `Resume replay of level ${lv}` : `Replay level ${lv}`}`;
+  } else {
+    info.textContent = saved ? `You left level ${lv} part way through. Everything is as you left it.` : player.cleared ? `${player.cleared} level${player.cleared > 1 ? 's' : ''} cleared so far.` : '';
+    button.innerHTML = `<span class="ui-icon">${UI.play}</span>${saved ? `Resume level ${lv}` : player.cleared ? `Continue level ${lv}` : 'Start digging'}`;
+  }
+  button.dataset.play = lv;
+}
+
+async function mountMine() {
+  const canvas = document.getElementById('mine');
+  if (!canvas) return;
+  disposeMine();
+  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  try {
+    if (!threeOk) throw new Error('no WebGL');
+    const { createMine } = await import('../three/mine.js');
+    if (!canvas.isConnected) return;
+    mine = createMine(canvas, {
+      level: player.level,
+      layerOf: (lv) => DIFFICULTIES.indexOf(levelInfo(Math.min(lv, player.level)).difficulty),
+      onSelect: (lv) => selectStation(lv),
+      reduceMotion,
+    });
+  } catch (err) {
+    console.warn('3D mine unavailable, showing the drawing', err);
+    canvas.outerHTML = `<div class="scene">${MINER_SCENE}</div>`;
+    document.querySelector('.track-nav')?.remove();
+  }
+}
+
+function disposeMine() {
+  mine?.dispose();
+  mine = null;
 }
 
 // The daily chest opens itself the first time a player starts a level each day.
@@ -197,15 +278,9 @@ function openSettings() {
     <div class="settings">
       ${row('sound', 'Sound effects', 'Digs, finds and blasts')}
       ${row('music', 'Music', 'Quiet background music')}
+      ${row('voice', 'Voice', 'Cheers like "Impressive" and "Fantastic" when you find a treasure')}
       ${row('autoCross', 'Auto-cross around finds', 'Crosses out the row, column, colour and 8 boxes around each find')}
     </div>
-    <h3 class="settings-sub">Your finds</h3>
-    <ul class="finds-strip">
-      ${ITEMS.map((item) => {
-        const n = player.finds[item.id] || 0;
-        return `<li class="${n ? '' : 'undiscovered'}" title="${n ? esc(item.name) : 'Not found yet'}"><span class="item-icon">${item.icon}</span><span>${n}</span></li>`;
-      }).join('')}
-    </ul>
     <div class="win-actions">
       <button class="ghost" data-action="howto">How to play</button>
       <button class="primary" data-action="close-modal">Done</button>
@@ -217,6 +292,7 @@ document.addEventListener('change', (e) => {
   if (!key) return;
   setSetting(key, e.target.checked);
   if (key === 'sound' && e.target.checked) play('tap');
+  if (key === 'voice' && e.target.checked) speak('Fantastic!');
 });
 
 function welcome() {
@@ -224,17 +300,48 @@ function welcome() {
     <h2>Your starter kit</h2>
     <p class="muted">Everything you need for your first mines.</p>
     <ul class="finds">
-      <li><span class="item-icon">${COMPASS_ICON}</span>${STARTER_PACK.compasses} Compasses</li>
-      <li><span class="item-icon">${MAP_ICON}</span>${STARTER_PACK.maps} Treasure Map</li>
+      <li><span class="item-icon">${COMPASS}</span>${STARTER_PACK.compasses} Compasses</li>
+      <li><span class="item-icon">${MAP}</span>${STARTER_PACK.maps} Treasure Map</li>
     </ul>
     <p class="muted">Clear mines to earn gold and diamonds, open the daily chest, and unlock deeper layers.</p>
     <div class="win-actions"><button class="primary" data-action="close-modal">Start</button></div>`);
 }
 
+// ---------- Saving a level in progress ----------
+// The level being played is saved as the player goes, so leaving and coming back
+// finds every cross, find, life and second exactly as it was.
+const sessionKey = (lv) => `minedoku.inprogress.${player.mineKey}.${lv}`;
+
+function saveSession() {
+  if (!session || session.solved) return;
+  const { levelNumber, marks, revealed, lives, elapsed, usedPowerUps } = session;
+  if (!marks.some((m) => m !== EMPTY) && elapsed < 5) return;
+  try {
+    localStorage.setItem(sessionKey(levelNumber), JSON.stringify({ marks, revealed: [...revealed], lives, elapsed, usedPowerUps }));
+  } catch {}
+}
+
+function loadSession(lv) {
+  try {
+    return JSON.parse(localStorage.getItem(sessionKey(lv)));
+  } catch {
+    return null;
+  }
+}
+
+function clearSession(lv) {
+  localStorage.removeItem(sessionKey(lv));
+}
+
+addEventListener('pagehide', () => saveSession());
+document.addEventListener('visibilitychange', () => document.hidden && saveSession());
+
 // ---------- Game ----------
 
 async function startLevel(levelNumber) {
   if (levelNumber > player.level) levelNumber = player.level;
+  saveSession();
+  disposeMine();
   document.body.classList.remove('on-landing');
   openDailyChest();
   session?.stopTimer?.();
@@ -264,9 +371,18 @@ async function startLevel(levelNumber) {
     elapsed: 0,
     solved: false,
   };
+  const saved = loadSession(levelNumber);
+  if (saved && saved.marks?.length === n && saved.lives > 0) {
+    session.marks = saved.marks;
+    session.revealed = new Set(saved.revealed || []);
+    session.lives = Math.max(1, saved.lives ?? LIVES_PER_LEVEL);
+    session.elapsed = saved.elapsed || 0;
+    session.usedPowerUps = saved.usedPowerUps || 0;
+  }
   const timer = setInterval(() => {
     if (document.hidden || !session || session.solved) return;
     session.elapsed++;
+    if (session.elapsed % 5 === 0) saveSession();
     const el = document.getElementById('timer');
     if (el) el.textContent = formatTime(session.elapsed);
   }, 1000);
@@ -308,10 +424,10 @@ function renderGame() {
 
       <div class="powerups">
         <button class="powerup" data-action="compass" aria-label="Use a Compass">
-          <span class="item-icon">${COMPASS_ICON}</span><span>Compass</span><span class="badge" id="h-compasses">${player.compasses}</span>
+          <span class="item-icon">${COMPASS}</span><span>Compass</span><span class="badge" id="h-compasses">${player.compasses}</span>
         </button>
         <button class="powerup" data-action="map" aria-label="Use a Treasure Map">
-          <span class="item-icon">${MAP_ICON}</span><span>Treasure Map</span><span class="badge" id="h-maps">${player.maps}</span>
+          <span class="item-icon">${MAP}</span><span>Treasure Map</span><span class="badge" id="h-maps">${player.maps}</span>
         </button>
       </div>
 
@@ -320,22 +436,23 @@ function renderGame() {
         <button data-action="restart">Restart</button>
       </div>
 
-      <div class="legend" aria-label="What each colour hides">
+      <div class="legend" aria-label="What each colour hides, once found">
         ${levelItems
           .map(
             ({ vein, item, colour }) => `
           <div class="legend-item" data-vein="${vein}" style="--vein:${colour.fill}">
             <span class="swatch"></span>
-            <span class="item-icon">${item.icon}</span>
-            <span>${esc(item.name)}</span>
+            <span class="item-icon legend-icon"></span>
+            <span class="legend-name"></span>
           </div>`
           )
           .join('')}
       </div>
-      ${newFind ? `<p class="new-find"><span class="item-icon">${newFind.icon}</span><span>A new treasure is buried in this mine: <strong>${esc(newFind.name)}</strong></span></p>` : ''}
+      ${newFind ? `<p class="new-find"><span class="mystery">?</span><span>Something you have never seen before is buried in this mine.</span></p>` : ''}
       <div class="banner-slot" id="banner"></div>
     </section>
   `;
+  window.scrollTo(0, 0);
   buildBoard();
   bindBoard();
   mountBanner(document.getElementById('banner'));
@@ -383,6 +500,24 @@ function paintBoard() {
     el.setAttribute('aria-label', `Row ${r}, column ${c}, ${m === DUG ? item.name + ' found' : m === RUBBLE ? 'crossed out' : 'unknown'}`);
     el.disabled = solved;
   });
+  paintLegend();
+  saveSession();
+}
+
+// The legend keeps each colour's treasure a mystery until it is dug up.
+function paintLegend() {
+  const { game, marks } = session;
+  document.querySelectorAll('.legend-item').forEach((el) => {
+    const vein = Number(el.dataset.vein);
+    const spot = game.solution.find((i) => game.regions[i] === vein);
+    const found = marks[spot] === DUG;
+    if (el.classList.contains('found') === found && el.dataset.painted) return;
+    el.dataset.painted = '1';
+    el.classList.toggle('found', found);
+    const item = ITEM_BY_ID[game.veinItems[vein]];
+    el.querySelector('.legend-icon').innerHTML = found ? item.icon : '<span class="mystery">?</span>';
+    el.querySelector('.legend-name').textContent = found ? item.name : 'Hidden';
+  });
 }
 
 function setMarks(changes) {
@@ -392,6 +527,7 @@ function setMarks(changes) {
   session.history.push(real.map(([i]) => [i, marks[i]]));
   for (const [i, m] of real) marks[i] = m;
   session.hint = null;
+  saveSession();
   showHint();
   paintBoard();
   checkWin();
@@ -431,30 +567,42 @@ function dig(i, next) {
   else play('tap');
 }
 
-// Encouraging words when a treasure is found.
-const CHEERS = ['Nice find', 'Impressive', 'Great eye', 'Fantastic', 'Sharp thinking', 'Spot on', 'Brilliant', 'Well read'];
-let cheerIndex = 0;
+// Encouraging words when a treasure is found: the treasure rises out of the
+// ground in 3D, the word appears, and a voice says it.
+const CHEERS = ['Impressive', 'Fantastic', 'Brilliant', 'Great find', 'Amazing', 'Superb', 'Excellent', 'Outstanding', 'Spot on', 'Wonderful'];
+let cheerIndex = Math.floor(Math.random() * CHEERS.length);
 
 function celebrate(i) {
   if (session.solved) return;
   const { game } = session;
   const id = game.veinItems[game.regions[i]];
+  const item = ITEM_BY_ID[id];
   const rare = id === 'diamond' || id === 'ruby' || id === 'fossil';
   play(rare ? 'rare' : 'find');
   const found = game.solution.filter((j) => session.marks[j] === DUG).length;
-  const text = rare ? `Rare find: ${ITEM_BY_ID[id].name}` : found === game.size - 1 ? 'One left' : CHEERS[cheerIndex++ % CHEERS.length];
-  const cell = document.querySelector(`#board [data-cell="${i}"]`);
-  const wrap = document.querySelector('.board-wrap');
-  if (!cell || !wrap) return;
-  const a = cell.getBoundingClientRect();
-  const b = wrap.getBoundingClientRect();
-  const tag = document.createElement('span');
-  tag.className = 'cheer';
-  tag.textContent = text;
-  tag.style.left = `${a.left - b.left + a.width / 2}px`;
-  tag.style.top = `${a.top - b.top}px`;
-  wrap.appendChild(tag);
-  setTimeout(() => tag.remove(), 1300);
+  const last = found === game.size;
+  const word = rare ? 'Incredible' : found === game.size - 1 ? 'One more to go' : last ? 'Mine cleared' : CHEERS[cheerIndex++ % CHEERS.length];
+  speak(rare ? `Incredible! A ${item.name.toLowerCase()}!` : `${word}!`);
+  if (last) return; // the win sequence takes over
+
+  document.querySelector('.find-burst')?.remove();
+  const burst = document.createElement('div');
+  burst.className = 'find-burst';
+  burst.setAttribute('aria-live', 'polite');
+  const sparks = Array.from({ length: 14 }, (_, k) => {
+    const a = (k / 14) * Math.PI * 2;
+    const d = 90 + (k % 3) * 30;
+    return `<span class="spark" style="--x:${Math.round(Math.cos(a) * d)}px;--y:${Math.round(Math.sin(a) * d)}px;animation-delay:${0.08 + (k % 4) * 0.03}s"></span>`;
+  }).join('');
+  burst.innerHTML = `
+    <div class="stage">
+      <span class="rays"></span><span class="glow"></span>${sparks}
+      ${ART[id] ? `<img src="${ART[id]}" alt="" />` : `<span class="item-icon big-icon">${item.icon}</span>`}
+      <span class="word">${esc(word)}</span>
+      <span class="sub">${rare ? `Rare find: ${esc(item.name)}` : `You found the ${esc(item.name)}`}</span>
+    </div>`;
+  document.body.appendChild(burst);
+  setTimeout(() => burst.remove(), 1800);
 }
 
 function wrongDig(i) {
@@ -732,6 +880,8 @@ async function checkWin() {
   session.solved = true;
   session.mapMode = false;
   session.stopTimer();
+  clearSession(session.levelNumber);
+  const wasReplay = session.levelNumber < player.level;
   const { levelNumber, info, game, elapsed, usedPowerUps } = session;
   session.marks = session.marks.map((m) => (m === DUG ? DUG : RUBBLE));
   paintBoard();
@@ -746,7 +896,7 @@ async function checkWin() {
   });
   // The Dynamite blows up and collects any loose gold or gems in the 8 boxes around it.
   const dynamiteCell = game.solution.find((i) => game.veinItems[game.regions[i]] === 'dynamite');
-  const loot = blastLoot(levelNumber, game.size, dynamiteCell, player.mineKey);
+  const loot = wasReplay ? [] : blastLoot(levelNumber, game.size, dynamiteCell, player.mineKey);
   const lootTotal = lootValue(loot);
   addReward(player, lootTotal);
   await save();
@@ -764,17 +914,18 @@ async function checkWin() {
   setTimeout(
     () =>
       openModal(`
-    <h2>Mine cleared</h2>
+    <h2>${wasReplay ? 'Replay complete' : 'Mine cleared'}</h2>
     <p class="muted">Level ${levelNumber} · ${esc(info.difficulty.name)} · ${formatTime(elapsed)}</p>
     <ul class="finds">
       ${finds.map((item, k) => `<li style="--d:${k * 90}ms"><span class="item-icon">${item.icon}</span>${esc(item.name)}</li>`).join('')}
     </ul>
-    <div class="earned">
+    ${wasReplay ? '<p class="small muted">Replays are practice, so there are no rewards this time.</p>' : ''}
+    <div class="earned" ${wasReplay ? 'hidden' : ''}>
       <span class="pill big"><span class="item-icon">${GOLD_ICON}</span>+<b id="earned-gold">${reward.gold}</b></span>
       ${reward.diamonds ? `<span class="pill big"><span class="item-icon">${DIAMOND_ICON}</span>+${reward.diamonds}</span>` : ''}
     </div>
     ${reward.perfect ? '<p class="small muted">Includes a bonus for clearing it without power-ups.</p>' : ''}
-    <p class="loot-note"><span class="item-icon">${ITEM_BY_ID.dynamite.icon}</span>${
+    <p class="loot-note" ${wasReplay ? 'hidden' : ''}><span class="item-icon">${ITEM_BY_ID.dynamite.icon}</span>${
       loot.length
         ? `Blast yield: <strong>${esc(describeReward(lootTotal).replace('diamond', 'gem'))}</strong> from around the Dynamite`
         : 'Blast yield: nothing loose around the Dynamite this time'
@@ -782,9 +933,9 @@ async function checkWin() {
     ${gift ? `<p class="unlock">Level gift: <strong>${esc(describeReward(gift))}</strong></p>` : ''}
     ${newLayer ? `<p class="unlock">New layer reached: <strong>${esc(newLayer.name)}</strong></p>` : ''}
     <div class="win-actions column">
-      <button class="primary blast-button" data-action="next"><span class="item-icon">${ITEM_BY_ID.dynamite.icon}</span>Blast through to level ${nextNumber}</button>
+      <button class="primary blast-button" data-action="next"><span class="item-icon">${ITEM_BY_ID.dynamite.icon}</span>${wasReplay ? `Back to level ${player.level}` : `Blast through to level ${nextNumber}`}</button>
       ${
-        adsEnabled() && left.doubleGold > 0
+        !wasReplay && adsEnabled() && left.doubleGold > 0
           ? `<button data-action="ad-double" id="ad-double">Watch an ad to double your gold</button>`
           : ''
       }
@@ -854,12 +1005,47 @@ function blast(levelNumber) {
   });
 }
 
+// The miner rides his cart down the track, the Dynamite blows the boards off
+// the next station, and the next mine begins.
+async function rideToNext(from, to) {
+  const overlay = document.createElement('div');
+  overlay.className = 'ride';
+  const info = levelInfo(to);
+  overlay.innerHTML = `<canvas></canvas>
+    <div class="blast-title"><span class="muted-light">${esc(info.difficulty.name)}</span><strong>Level ${to}</strong></div>`;
+  document.body.appendChild(overlay);
+  let ride = null;
+  try {
+    if (!threeOk) throw new Error('no WebGL');
+    const { createMine } = await import('../three/mine.js');
+    ride = createMine(overlay.querySelector('canvas'), {
+      level: from,
+      layerOf: (lv) => DIFFICULTIES.indexOf(levelInfo(Math.min(lv, to)).difficulty),
+      interactive: false,
+      reduceMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
+    });
+    setTimeout(() => play('blast'), 1700);
+    await ride.rideTo(to);
+    overlay.classList.add('arrived');
+    await new Promise((r) => setTimeout(r, 700));
+  } catch (err) {
+    console.warn('3D ride unavailable', err);
+    overlay.remove();
+    play('blast');
+    return blast(to);
+  }
+  overlay.classList.add('out');
+  await new Promise((r) => setTimeout(r, 300));
+  ride?.dispose();
+  overlay.remove();
+}
+
 async function goNext() {
   if (modal.open) modal.close();
   const next = player.level;
+  const from = session?.levelNumber ?? next - 1;
   fetchLevel(next).catch(() => {});
-  play('blast');
-  await blast(next);
+  if (from === next - 1) await rideToNext(from, next);
   if (shouldShowInterstitial(player, next)) {
     player.lastInterstitialLevel = next;
     save();
@@ -880,6 +1066,15 @@ async function onAction(action, target) {
       return howto.showModal();
     case 'settings':
       return openSettings();
+    case 'track-back':
+    case 'track-forward': {
+      const lv = Math.max(1, Math.min(player.level, selectedStation + (action === 'track-back' ? -1 : 1)));
+      mine?.focus(lv);
+      return selectStation(lv);
+    }
+    case 'track-home':
+      mine?.focus(player.level);
+      return selectStation(player.level);
     case 'close-modal':
       return modal.close();
     case 'buy-compass-use':
@@ -941,6 +1136,8 @@ async function onAction(action, target) {
     }
     case 'retry':
       if (modal.open) modal.close();
+      clearSession(session?.levelNumber ?? player.level);
+      if (session) session.solved = true; // so leaving doesn't save the lost attempt
       return startLevel(session?.levelNumber ?? player.level);
   }
   if (!session) return;
@@ -998,6 +1195,7 @@ howto.addEventListener('close', () => {
 
 async function init() {
   initSound();
+  await loadArt();
   document.getElementById('player-name').textContent = getCurrentUser().username;
   player = await loadPlayer();
   await save(); // also stores the mine key for players from before it existed

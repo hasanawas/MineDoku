@@ -1,6 +1,6 @@
 // Player settings, saved in the browser.
 const KEY = 'minedoku.settings.v1';
-const DEFAULTS = { sound: true, music: true, autoCross: false };
+const DEFAULTS = { sound: true, music: true, voice: true, autoCross: false };
 
 let settings = { ...DEFAULTS };
 try {
