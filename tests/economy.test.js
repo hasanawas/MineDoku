@@ -58,3 +58,27 @@ test('no interstitial ads for new players', () => {
   for (let l = 1; l < 12; l++) assert.equal(shouldShowInterstitial(p, l), false);
   assert.equal(shouldShowInterstitial(p, 12), true);
 });
+
+import { blastLoot, lootValue } from '../src/core/economy.js';
+
+test('dynamite blast only collects loot from the 8 boxes around it', () => {
+  let found = 0;
+  for (let level = 1; level <= 60; level++) {
+    const size = 6;
+    const dyn = 14; // row 2, column 2
+    const loot = blastLoot(level, size, dyn);
+    assert.deepEqual(blastLoot(level, size, dyn), loot, 'same every time');
+    for (const { cell } of loot) {
+      const dr = Math.abs(Math.floor(cell / size) - 2);
+      const dc = Math.abs((cell % size) - 2);
+      assert.ok(dr <= 1 && dc <= 1 && cell !== dyn);
+    }
+    found += loot.length;
+  }
+  assert.ok(found > 0);
+  assert.deepEqual(lootValue([{ kind: 'gold' }, { kind: 'gem' }]), { gold: 5, diamonds: 1 });
+});
+
+test('corner dynamite only has 3 neighbours', () => {
+  for (let level = 1; level <= 30; level++) assert.ok(blastLoot(level, 5, 0).length <= 3);
+});

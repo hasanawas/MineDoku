@@ -9,6 +9,7 @@
 // power-ups mostly come from diamonds, the daily chest and rewarded ads.
 
 import { levelInfo } from './schedule.js';
+import { createRng } from './rng.js';
 
 export const PRICES = {
   compass: { gold: 40 },
@@ -200,4 +201,43 @@ export function rewardAdWatched(state, today, kind, amount = 0) {
 export function shouldShowInterstitial(state, nextLevel) {
   if (nextLevel < INTERSTITIAL.firstLevel) return false;
   return nextLevel - state.lastInterstitialLevel >= INTERSTITIAL.every;
+}
+
+// ---- Dynamite blast ----
+// When a mine is cleared, its Dynamite blows up. Loose gold nuggets and gems
+// can be hidden in the 8 boxes around it (never treasure spots, since treasures
+// never touch), and the blast collects them. Early levels have more loot.
+
+export const BLAST_LOOT = {
+  nuggetGold: 5,
+  early: { nugget: 0.35, gem: 0.1 },
+  later: { nugget: 0.18, gem: 0.03 },
+};
+
+// Returns [{ cell, kind: 'gold' | 'gem' }] for a level, the same every time.
+export function blastLoot(level, size, dynamiteCell) {
+  const rng = createRng(level * 97 + 13);
+  const odds = level <= WARM_UP_UNTIL ? BLAST_LOOT.early : BLAST_LOOT.later;
+  const r = Math.floor(dynamiteCell / size);
+  const c = dynamiteCell % size;
+  const loot = [];
+  for (let dr = -1; dr <= 1; dr++) {
+    for (let dc = -1; dc <= 1; dc++) {
+      if (!dr && !dc) continue;
+      const rr = r + dr;
+      const cc = c + dc;
+      if (rr < 0 || rr >= size || cc < 0 || cc >= size) continue;
+      const roll = rng.next();
+      if (roll < odds.gem) loot.push({ cell: rr * size + cc, kind: 'gem' });
+      else if (roll < odds.gem + odds.nugget) loot.push({ cell: rr * size + cc, kind: 'gold' });
+    }
+  }
+  return loot;
+}
+
+export function lootValue(loot) {
+  return {
+    gold: loot.filter((l) => l.kind === 'gold').length * BLAST_LOOT.nuggetGold,
+    diamonds: loot.filter((l) => l.kind === 'gem').length,
+  };
 }

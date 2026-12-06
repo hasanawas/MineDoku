@@ -15,6 +15,9 @@ import {
   shouldShowInterstitial,
   describeReward,
   milestoneGift,
+  blastLoot,
+  lootValue,
+  addReward,
 } from '../core/economy.js';
 import { ITEMS, ITEM_BY_ID, VEIN_COLOURS, RUBBLE_ICON, COMPASS_ICON, MAP_ICON, CHEST_ICON, CART_ICON } from './items.js';
 import { RARE_BY_SIZE } from '../core/treasures.js';
@@ -703,14 +706,22 @@ async function checkWin() {
     usedPowerUps: usedPowerUps > 0,
     items: finds.map((f) => f.id),
   });
+  // The Dynamite blows up and collects any loose gold or gems in the 8 boxes around it.
+  const dynamiteCell = game.solution.find((i) => game.veinItems[game.regions[i]] === 'dynamite');
+  const loot = blastLoot(levelNumber, game.size, dynamiteCell);
+  const lootTotal = lootValue(loot);
+  addReward(player, lootTotal);
   await save();
+  refreshWallet();
   session.reward = reward;
+  const blastDone = playDynamite(dynamiteCell, loot);
 
   const nextNumber = levelNumber + 1;
   const nextInfo = levelInfo(nextNumber);
   const newLayer = nextInfo.difficulty !== info.difficulty && UNLOCK_AT.includes(nextNumber) ? nextInfo.difficulty : null;
   const left = adsLeft(player, today());
 
+  await blastDone;
   setTimeout(
     () =>
       openModal(`
@@ -724,6 +735,11 @@ async function checkWin() {
       ${reward.diamonds ? `<span class="pill big"><span class="item-icon">${DIAMOND_ICON}</span>+${reward.diamonds}</span>` : ''}
     </div>
     ${reward.perfect ? '<p class="small muted">Includes a bonus for clearing it without power-ups.</p>' : ''}
+    <p class="loot-note"><span class="item-icon">${ITEM_BY_ID.dynamite.icon}</span>${
+      loot.length
+        ? `Dynamite blast found <strong>${esc(describeReward(lootTotal).replace('diamond', 'gem'))}</strong> around it!`
+        : 'Dynamite blast: nothing loose around it this time.'
+    }</p>
     ${gift ? `<p class="unlock">Level gift: <strong>${esc(describeReward(gift))}</strong></p>` : ''}
     ${newLayer ? `<p class="unlock">New layer reached: <strong>${esc(newLayer.name)}</strong></p>` : ''}
     <div class="win-actions column">
@@ -735,8 +751,32 @@ async function checkWin() {
       }
       <button class="ghost" data-action="home">Home</button>
     </div>`),
-    650
+    300
   );
+}
+
+// Blows up the Dynamite on the board and pops out any loot around it.
+function playDynamite(cell, loot) {
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const board = document.getElementById('board');
+  const at = (i) => board?.querySelector(`[data-cell="${i}"]`);
+  return new Promise((resolve) => {
+    setTimeout(() => {
+      at(cell)?.classList.add('exploding');
+      setTimeout(() => {
+        loot.forEach(({ cell: i, kind }, k) => {
+          const el = at(i);
+          if (!el) return;
+          el.classList.add('loot');
+          el.style.setProperty('--d', `${k * 120}ms`);
+          el.innerHTML = `<span class="item-icon">${kind === 'gem' ? DIAMOND_ICON : GOLD_ICON}</span><span class="loot-amount">${
+            kind === 'gem' ? '+1' : '+5'
+          }</span>`;
+        });
+        setTimeout(resolve, reduce ? 200 : 900 + loot.length * 120);
+      }, reduce ? 100 : 450);
+    }, reduce ? 100 : 500);
+  });
 }
 
 // Dynamite blast that opens the way to the next level.
