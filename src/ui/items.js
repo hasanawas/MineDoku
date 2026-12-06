@@ -78,19 +78,19 @@ export const ITEMS = [
   },
 ];
 
-// Pastel vein colours, one per vein. Borders also separate veins, so colour is
-// never the only cue.
+// Pastel vein colours, one per vein. Tiles are separate, so these are picked to
+// stay easy to tell apart side by side.
 export const VEIN_COLOURS = [
-  { fill: '#FFE3A3', name: 'butter' },
-  { fill: '#D8DEE6', name: 'slate' },
-  { fill: '#FFCFB5', name: 'peach' },
-  { fill: '#CDEBD3', name: 'mint' },
-  { fill: '#DCD2F7', name: 'lavender' },
-  { fill: '#EADCC4', name: 'sand' },
-  { fill: '#F9C9D4', name: 'rose' },
-  { fill: '#C6E6F5', name: 'sky' },
+  { fill: '#FFDB7A', name: 'butter' },
+  { fill: '#C5CEDA', name: 'slate' },
+  { fill: '#FFBE98', name: 'peach' },
+  { fill: '#B6E3BF', name: 'mint' },
+  { fill: '#CDBEF5', name: 'lavender' },
+  { fill: '#E2CBA4', name: 'sand' },
+  { fill: '#F6ABC0', name: 'rose' },
+  { fill: '#A8D8F0', name: 'sky' },
 ];
 
 export const RUBBLE_ICON = svg(
-  `<circle cx="11" cy="19" r="4" fill="currentColor"/><circle cx="19" cy="20" r="3.2" fill="currentColor"/><circle cx="15.5" cy="13.5" r="2.6" fill="currentColor"/>`
+  `<path d="M9 9 L23 23 M23 9 L9 23" stroke="currentColor" stroke-width="3.6" stroke-linecap="round"/>`
 );
