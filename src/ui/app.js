@@ -159,6 +159,24 @@ function pruneLevelCache() {
 
 // ---------- Shared bits ----------
 
+// The three rules as tiny pictures, so no reading is needed.
+const PIC_GEM = (x, y) => `<g transform="translate(${x} ${y})"><path d="M0 -4.2 3.6 -1.2 0 4.4 -3.6 -1.2Z" fill="#7fd3ff" stroke="#123049" stroke-width="1"/><path d="M-3.6 -1.2H3.6" stroke="#123049" stroke-width=".7"/></g>`;
+const PIC_X = (x, y) => `<path d="M${x - 2.6} ${y - 2.6}l5.2 5.2m0-5.2-5.2 5.2" stroke="#3a2412" stroke-width="1.6" stroke-linecap="round" opacity=".75"/>`;
+const picGrid = (fill) => {
+  let out = '';
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) out += `<rect x="${2 + c * 11}" y="${2 + r * 11}" width="10" height="10" rx="2.2" fill="${fill(r, c)}"/>`;
+  return out;
+};
+const RULE_PICS = {
+  // One colour (purple) holds a single treasure.
+  colour: `<svg viewBox="0 0 48 48">${picGrid((r, c) => ((r < 2 && c > 0 && c < 3) || (r === 1 && c === 3) ? '#B49CF4' : '#4a3a2e'))}${PIC_GEM(18, 7)}<text x="40" y="44" font-size="10" fill="#ffd25a" font-family="Lilita One, sans-serif" text-anchor="middle">1</text></svg>`,
+  // A row and a column, each with one treasure where they cross.
+  line: `<svg viewBox="0 0 48 48">${picGrid((r, c) => (r === 2 || c === 1 ? '#FFD25A' : '#4a3a2e'))}${PIC_GEM(18, 29)}${[0, 2, 3].map((c) => PIC_X(7 + 11 * c, 29)).join('')}${[0, 1, 3].map((r) => PIC_X(18, 7 + 11 * r)).join('')}</svg>`,
+  // Two treasures side by side are not allowed.
+  touch: `<svg viewBox="0 0 48 48">${picGrid((r, c) => (r >= 1 && r <= 2 && c >= 1 && c <= 2 ? '#86D9A0' : '#4a3a2e'))}${PIC_GEM(18, 18)}${PIC_GEM(29, 29)}<circle cx="24" cy="24" r="16" fill="none" stroke="#e5484d" stroke-width="2.6"/><path d="M12.7 35.3 35.3 12.7" stroke="#e5484d" stroke-width="2.6"/></svg>`,
+};
+const UNDO_ICON = `<svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>`;
+
 function walletHtml() {
   return `
     <button class="wallet" data-action="shop" aria-label="Your treasure. Open the shop">
@@ -488,7 +506,7 @@ async function startLevel(levelNumber) {
     session.usedPowerUps = saved.usedPowerUps || 0;
   }
   const timer = setInterval(() => {
-    if (document.hidden || !session || session.solved) return;
+    if (document.hidden || !session || session.solved || session.intro) return;
     session.elapsed++;
     if (session.elapsed % 5 === 0) saveSession();
     const el = document.getElementById('timer');
@@ -496,13 +514,13 @@ async function startLevel(levelNumber) {
   }, 1000);
   session.stopTimer = () => clearInterval(timer);
   renderGame();
+  levelIntro(levelNumber);
   // Get the next mine ready in the background.
   fetchLevel(levelNumber + 1).catch(() => {});
 }
 
 function renderGame() {
   const { levelNumber, info, game } = session;
-  const levelItems = game.veinItems.map((id, vein) => ({ vein, item: ITEM_BY_ID[id], colour: VEIN_COLOURS[game.veinColours[vein]] }));
   const newFind = RARE_BY_SIZE[game.size] && firstLevelOfSize(game.size, levelNumber) === levelNumber ? ITEM_BY_ID[RARE_BY_SIZE[game.size]] : null;
 
   app.innerHTML = `
@@ -518,10 +536,10 @@ function renderGame() {
         ${walletHtml()}
       </div>
 
-      <div class="rule-chips" aria-label="Rules">
-        <span>1 treasure per colour</span>
-        <span>1 per row and column</span>
-        <span>Treasures never touch</span>
+      <div class="rule-pics" aria-label="Rules">
+        <span class="rule-pic" title="One treasure in each colour" aria-label="One treasure in each colour">${RULE_PICS.colour}</span>
+        <span class="rule-pic" title="One treasure in each row and column" aria-label="One treasure in each row and column">${RULE_PICS.line}</span>
+        <span class="rule-pic" title="Treasures never touch, not even at corners" aria-label="Treasures never touch">${RULE_PICS.touch}</span>
       </div>
 
       <div class="board-wrap">
@@ -530,32 +548,16 @@ function renderGame() {
 
       <div class="hint-box" id="hint" aria-live="polite" hidden></div>
 
-      <div class="powerups">
-        <button class="powerup" data-action="compass" aria-label="Use a Compass">
-          <span class="item-icon">${COMPASS}</span><span>Compass</span><span class="badge" id="h-compasses">${player.compasses}</span>
+      <div class="tool-row">
+        <button class="tool-btn undo" data-action="undo" aria-label="Undo"><span class="ui-icon">${UNDO_ICON}</span></button>
+        <button class="tool-btn compass" data-action="compass" aria-label="Use a Compass">
+          <span class="item-icon">${COMPASS}</span><span class="badge" id="h-compasses">${player.compasses}</span>
         </button>
-        <button class="powerup" data-action="map" aria-label="Use a Treasure Map">
-          <span class="item-icon">${MAP}</span><span>Treasure Map</span><span class="badge" id="h-maps">${player.maps}</span>
+        <button class="tool-btn map" data-action="map" aria-label="Use a Treasure Map">
+          <span class="item-icon">${MAP}</span><span class="badge" id="h-maps">${player.maps}</span>
         </button>
       </div>
 
-      <div class="controls">
-        <button data-action="undo">Undo</button>
-        <button data-action="restart">Restart</button>
-      </div>
-
-      <div class="legend" aria-label="What each colour hides, once found">
-        ${levelItems
-          .map(
-            ({ vein, item, colour }) => `
-          <div class="legend-item" data-vein="${vein}" style="--vein:${colour.fill}">
-            <span class="swatch"></span>
-            <span class="item-icon legend-icon"></span>
-            <span class="legend-name"></span>
-          </div>`
-          )
-          .join('')}
-      </div>
       ${newFind ? `<p class="new-find"><span class="mystery">?</span><span>Something you have never seen before is buried in this mine.</span></p>` : ''}
       <div class="banner-slot" id="banner"></div>
     </section>
@@ -564,6 +566,25 @@ function renderGame() {
   buildBoard();
   bindBoard();
   mountBanner(document.getElementById('banner'));
+}
+
+// Before each level: the level number fills the screen with a drum hit, then
+// the board drops in and play starts.
+function levelIntro(n) {
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  session.intro = true;
+  const el = document.createElement('div');
+  el.className = 'level-intro';
+  el.innerHTML = `<div class="li-inner"><span class="li-label">Level</span><span class="li-num">${n}</span></div>`;
+  document.body.appendChild(el);
+  play('levelStart');
+  const me = session;
+  setTimeout(() => el.classList.add('out'), reduce ? 500 : 1500);
+  setTimeout(() => {
+    el.remove();
+    me.intro = false;
+    document.getElementById('board')?.classList.add('drop-in');
+  }, reduce ? 700 : 1900);
 }
 
 function buildBoard() {
@@ -590,6 +611,7 @@ function paintBoard() {
   const toClear = new Set(hint?.clear ?? []);
   const toPlace = new Set(hint?.place ?? []);
   document.getElementById('board')?.classList.toggle('map-mode', mapMode);
+  document.querySelector('.tool-btn.map')?.setAttribute('aria-pressed', String(!!mapMode));
   document.querySelectorAll('#board .cell').forEach((el) => {
     const i = Number(el.dataset.cell);
     const m = marks[i];
@@ -608,25 +630,9 @@ function paintBoard() {
     el.setAttribute('aria-label', `Row ${r}, column ${c}, ${m === DUG ? item.name + ' found' : m === RUBBLE ? 'crossed out' : 'unknown'}`);
     el.disabled = solved;
   });
-  paintLegend();
   saveSession();
 }
 
-// The legend keeps each colour's treasure a mystery until it is dug up.
-function paintLegend() {
-  const { game, marks } = session;
-  document.querySelectorAll('.legend-item').forEach((el) => {
-    const vein = Number(el.dataset.vein);
-    const spot = game.solution.find((i) => game.regions[i] === vein);
-    const found = marks[spot] === DUG;
-    if (el.classList.contains('found') === found && el.dataset.painted) return;
-    el.dataset.painted = '1';
-    el.classList.toggle('found', found);
-    const item = ITEM_BY_ID[game.veinItems[vein]];
-    el.querySelector('.legend-icon').innerHTML = found ? item.icon : '<span class="mystery">?</span>';
-    el.querySelector('.legend-name').textContent = found ? item.name : 'Hidden';
-  });
-}
 
 function setMarks(changes) {
   const { marks } = session;
@@ -944,16 +950,61 @@ function outOf(kind) {
     </div>`);
 }
 
+// The Compass opens its own screen: a small copy of the board showing the
+// move it suggests, and an Apply button that makes it for you.
 function useCompass() {
   if (session.solved) return;
   const h = hintFor(session.game, session.marks);
   if (!h) return;
+  if (player.compasses <= 0) return outOf('compass');
+  play('hint');
+  session.pendingCompass = h;
+  const canApply = h.fix || h.clear.length || h.place.length;
+  openModal(`
+    <div class="compass-sheet">
+      <div class="compass-head"><span class="item-icon">${COMPASS}</span><h2>Compass</h2></div>
+      <div class="board mini-board" style="--n:${session.game.size}">${miniBoard(h)}</div>
+      <p class="compass-text">${esc(h.text)}</p>
+      <div class="compass-key">
+        ${h.clear.length ? `<span><i class="key-x">${RUBBLE_ICON}</i>${h.clear.length}</span>` : ''}
+        ${h.place.length ? `<span><i class="key-dig"></i>${h.place.length}</span>` : ''}
+      </div>
+      <div class="win-actions column">
+        <button class="primary apply-button" data-action="compass-apply">${canApply ? 'Apply' : 'Got it'}<span class="cost"><span class="item-icon">${COMPASS}</span>1</span></button>
+        <button class="ghost" data-action="close-modal">Not now</button>
+      </div>
+    </div>`);
+}
+
+function miniBoard(h) {
+  const { game, marks } = session;
+  const clear = new Set(h.clear);
+  const place = new Set(h.place);
+  const focus = new Set(h.focus || []);
+  if (h.fix) focus.add(h.fix.cell);
+  return marks
+    .map((m, i) => {
+      const colour = VEIN_COLOURS[game.veinColours[game.regions[i]]].fill;
+      const item = ITEM_BY_ID[game.veinItems[game.regions[i]]];
+      const cls = [m === DUG ? 'dug' : m === RUBBLE ? 'rubble' : '', clear.has(i) ? 'will-cross' : '', place.has(i) ? 'will-dig' : '', focus.has(i) ? 'focus' : ''].join(' ');
+      const inner = m === DUG ? `<span class="item-icon">${item.icon}</span>` : m === RUBBLE || clear.has(i) ? `<span class="rubble-icon">${RUBBLE_ICON}</span>` : '';
+      return `<span class="cell ${cls}" style="--vein:${colour}">${inner}</span>`;
+    })
+    .join('');
+}
+
+function applyCompass() {
+  const h = session?.pendingCompass;
+  session.pendingCompass = null;
+  modal.close();
+  if (!h || session.solved) return;
   if (!usePowerUp(player, 'compass')) return outOf('compass');
   save();
   refreshWallet();
   session.usedPowerUps++;
-  play('hint');
   session.hint = h;
+  applyHint();
+  session.hint = null;
   showHint();
   paintBoard();
 }
@@ -1399,6 +1450,8 @@ async function onAction(action, target) {
       return restart();
     case 'compass':
       return useCompass();
+    case 'compass-apply':
+      return applyCompass();
     case 'map':
       return startMap();
     case 'apply-hint':

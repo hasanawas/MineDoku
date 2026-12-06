@@ -3129,3 +3129,363 @@ body.on-landing .player {
     transition: none;
   }
 }
+
+/* ---------- Rules as pictures ---------- */
+.rule-pics {
+  display: flex;
+  justify-content: center;
+  gap: 14px;
+  margin: 4px 0 12px;
+}
+.rule-pic {
+  width: 58px;
+  height: 58px;
+  padding: 5px;
+  border-radius: 14px;
+  background: linear-gradient(#3b2a1d, #24180f);
+  border: 2px solid #120b06;
+  box-shadow: 0 4px 0 #120b06, inset 0 2px 0 rgba(255, 255, 255, 0.08);
+}
+.rule-pic svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* ---------- Tool row: Undo, Compass, Map as chunky game buttons ---------- */
+.tool-row {
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  gap: 18px;
+  margin: 16px 0 10px;
+}
+.tool-btn {
+  position: relative;
+  width: 72px;
+  height: 72px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 3px solid #3a2412;
+  background: radial-gradient(circle at 50% 35%, #8a5b36, #5a3a22 70%);
+  box-shadow: 0 6px 0 #3a2412, 0 8px 16px rgba(0, 0, 0, 0.4), inset 0 3px 0 rgba(255, 255, 255, 0.2);
+  transition: transform 0.08s, box-shadow 0.08s;
+}
+.tool-btn:active {
+  transform: translateY(5px);
+  box-shadow: 0 1px 0 #3a2412, 0 3px 8px rgba(0, 0, 0, 0.4), inset 0 3px 0 rgba(255, 255, 255, 0.2);
+}
+.tool-btn .item-icon {
+  width: 50px;
+  height: 50px;
+  filter: drop-shadow(0 3px 2px rgba(0, 0, 0, 0.45));
+}
+.tool-btn.compass {
+  background: radial-gradient(circle at 50% 35%, #4f8fd8, #23508f 70%);
+  border-color: #102a4d;
+  box-shadow: 0 6px 0 #102a4d, 0 8px 16px rgba(0, 0, 0, 0.4), inset 0 3px 0 rgba(255, 255, 255, 0.3);
+}
+.tool-btn.map {
+  background: radial-gradient(circle at 50% 35%, #e0a14a, #a3601f 70%);
+  border-color: #4d2a0b;
+  box-shadow: 0 6px 0 #4d2a0b, 0 8px 16px rgba(0, 0, 0, 0.4), inset 0 3px 0 rgba(255, 255, 255, 0.3);
+}
+.tool-btn.undo {
+  width: 54px;
+  height: 54px;
+  color: #ffe9c4;
+}
+.tool-btn.undo .ui-icon svg {
+  width: 24px;
+  height: 24px;
+}
+.tool-btn .badge {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 6px;
+  display: grid;
+  place-items: center;
+  border-radius: 13px;
+  font-family: var(--game);
+  font-size: 1rem;
+  color: #fff;
+  background: #e5484d;
+  border: 2px solid #4a0d10;
+  box-shadow: 0 2px 0 #4a0d10;
+}
+.board.map-mode ~ .tool-row .tool-btn.map,
+.tool-btn.map[aria-pressed='true'] {
+  outline: 3px solid #ffd25a;
+  outline-offset: 3px;
+}
+
+/* ---------- Compass screen ---------- */
+.compass-sheet {
+  text-align: center;
+}
+.compass-head {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.compass-head .item-icon {
+  width: 52px;
+  height: 52px;
+  animation: compass-spin 1.2s var(--ease);
+}
+@keyframes compass-spin {
+  from {
+    transform: rotate(-200deg) scale(0.5);
+  }
+}
+.compass-head h2 {
+  margin: 0;
+  font-family: var(--game);
+  font-weight: 400;
+  font-size: 1.8rem;
+  color: #ffd25a;
+  -webkit-text-stroke: 1px #3a2412;
+  paint-order: stroke fill;
+  text-shadow: 0 3px 0 #3a2412;
+}
+.mini-board {
+  width: min(280px, 72vw);
+  margin: 0 auto 12px;
+  transform: none;
+  pointer-events: none;
+}
+.mini-board .cell {
+  display: grid;
+}
+.mini-board .cell.will-cross {
+  outline: 3px solid #ffd25a;
+  outline-offset: -1px;
+  z-index: 1;
+}
+.mini-board .cell.will-cross .rubble-icon {
+  animation: will-blink 1s ease-in-out infinite;
+}
+@keyframes will-blink {
+  50% {
+    opacity: 0.35;
+  }
+}
+.mini-board .cell.will-dig {
+  outline: 3px solid #4be38a;
+  outline-offset: -1px;
+  box-shadow: 0 0 18px rgba(75, 227, 138, 0.7);
+  z-index: 1;
+}
+.mini-board .cell.focus {
+  outline: 2px dashed rgba(255, 255, 255, 0.6);
+  outline-offset: -2px;
+}
+.compass-text {
+  margin: 0 0 10px;
+  font-size: 0.95rem;
+  color: var(--ink-soft);
+}
+.compass-key {
+  display: flex;
+  justify-content: center;
+  gap: 14px;
+  margin-bottom: 12px;
+  font-family: var(--game);
+  font-size: 1.2rem;
+}
+.compass-key span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.compass-key i {
+  width: 24px;
+  height: 24px;
+  display: inline-grid;
+  border-radius: 6px;
+  outline: 3px solid #ffd25a;
+  background: #6b5a4c;
+}
+.compass-key .key-dig {
+  outline-color: #4be38a;
+}
+.apply-button {
+  font-family: var(--game);
+  font-size: 1.3rem;
+  letter-spacing: 0.03em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+.apply-button .cost {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 1rem;
+  opacity: 0.85;
+}
+.apply-button .cost .item-icon {
+  width: 22px;
+  height: 22px;
+}
+
+/* ---------- Level intro ---------- */
+.level-intro {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle at 50% 45%, rgba(60, 38, 20, 0.92), rgba(10, 7, 5, 0.96) 70%);
+  animation: fadein 0.2s;
+  transition: opacity 0.4s var(--ease);
+}
+.level-intro.out {
+  opacity: 0;
+}
+.li-inner {
+  display: grid;
+  justify-items: center;
+  animation: li-slam 0.55s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+.level-intro.out .li-inner {
+  transform: scale(1.4);
+  transition: transform 0.4s var(--ease);
+}
+.li-label {
+  font-family: var(--game);
+  font-size: clamp(1.6rem, 6vw, 2.4rem);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #ffe9c4;
+  text-shadow: 0 3px 0 #3a2412;
+}
+.li-num {
+  font-family: var(--game);
+  font-size: clamp(7rem, 34vw, 12rem);
+  line-height: 0.9;
+  color: #ffd25a;
+  -webkit-text-stroke: 4px #3a2412;
+  paint-order: stroke fill;
+  text-shadow: 0 8px 0 #3a2412, 0 0 60px rgba(255, 190, 80, 0.55);
+}
+@keyframes li-slam {
+  from {
+    transform: scale(3);
+    opacity: 0;
+  }
+}
+.board.drop-in {
+  animation: board-drop 0.45s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+@keyframes board-drop {
+  from {
+    transform: translateY(-30px) scale(0.92);
+    opacity: 0;
+  }
+}
+
+/* ---------- How to play: a video with steps ---------- */
+.howto-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+.howto-head h2 {
+  margin: 0;
+  font-family: var(--game);
+  font-weight: 400;
+  font-size: 1.7rem;
+  color: #ffd25a;
+  -webkit-text-stroke: 1px #3a2412;
+  paint-order: stroke fill;
+  text-shadow: 0 3px 0 #3a2412;
+}
+.icon-close {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  font-size: 1.6rem;
+  line-height: 1;
+}
+.wt-play {
+  width: 84px;
+  height: 84px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: linear-gradient(#ffd54a, #f08a00);
+  border: 3px solid #6b3400;
+  box-shadow: 0 6px 0 #6b3400, 0 10px 20px rgba(0, 0, 0, 0.5), inset 0 3px 0 rgba(255, 255, 255, 0.55);
+  color: #fff;
+  animation: play-bounce 1.8s ease-in-out infinite;
+}
+.wt-play .ui-icon svg {
+  width: 36px;
+  height: 36px;
+  margin-left: 4px;
+}
+.wt-step-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-top: 12px;
+}
+.wt-step-no {
+  flex: none;
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  font-family: var(--game);
+  font-size: 1.3rem;
+  color: #3a2412;
+  background: #ffd25a;
+  box-shadow: 0 3px 0 #8a5a10;
+}
+.wt-step-no:empty {
+  visibility: hidden;
+}
+.wt-step-head .wt-caption {
+  margin: 4px 0 8px;
+}
+.wt-steps {
+  flex: 1;
+  display: flex;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.wt-steps li {
+  flex: 1;
+  height: 8px;
+  border-radius: 4px;
+  background: rgba(243, 236, 225, 0.14);
+  transition: background 0.3s;
+}
+.wt-steps li.done {
+  background: #a8812e;
+}
+.wt-steps li.on {
+  background: #ffd25a;
+  box-shadow: 0 0 10px rgba(255, 210, 90, 0.7);
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
