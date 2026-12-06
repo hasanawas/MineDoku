@@ -1,90 +1,113 @@
-// The treasures and the pastel vein colours.
+// Artwork: treasure specimens, tools and interface icons.
+// Specimens are drawn like a mineral catalogue: one light source from the top
+// left, facets in tones of a single hue, thin outlines in a darker shade of it.
 // Which treasures go in which mine is decided in src/core/treasures.js.
 
-const svg = (body) =>
-  `<svg viewBox="0 0 32 32" aria-hidden="true" focusable="false">${body}</svg>`;
+const svg = (body, view = '0 0 32 32') =>
+  `<svg viewBox="${view}" aria-hidden="true" focusable="false">${body}</svg>`;
 
 export const ITEMS = [
   {
     id: 'dynamite',
     name: 'Dynamite',
     icon: svg(
-      `<rect x="7" y="12" width="6" height="15" rx="1.5" fill="#E4573D" stroke="#8E2A1A" stroke-width="1.4"/>
-       <rect x="13" y="12" width="6" height="15" rx="1.5" fill="#EF6A4F" stroke="#8E2A1A" stroke-width="1.4"/>
-       <rect x="19" y="12" width="6" height="15" rx="1.5" fill="#E4573D" stroke="#8E2A1A" stroke-width="1.4"/>
-       <path d="M6 18 H26" stroke="#3B2F2A" stroke-width="2"/>
-       <path d="M16 12 C16 8 19 8 21 5" fill="none" stroke="#5B4A40" stroke-width="1.4" stroke-linecap="round"/>
-       <path d="M21 5 L23 2.5 M21 5 L24 5.5 M21 5 L22.5 7.5 M21 5 L19 3" stroke="#F59E0B" stroke-width="1.4" stroke-linecap="round"/>`
+      `<defs><linearGradient id="dy-s" x1="0" x2="1"><stop offset="0" stop-color="#C2412D"/><stop offset=".45" stop-color="#E0604A"/><stop offset="1" stop-color="#A8341F"/></linearGradient></defs>
+       <rect x="8" y="12" width="5" height="15" rx="1.2" fill="url(#dy-s)"/>
+       <rect x="13.5" y="11" width="5" height="16" rx="1.2" fill="url(#dy-s)"/>
+       <rect x="19" y="12" width="5" height="15" rx="1.2" fill="url(#dy-s)"/>
+       <rect x="7.5" y="19" width="17" height="2.6" rx=".6" fill="#3A3230"/>
+       <path d="M16 11 C16 7.5 18 6.5 20.5 6" fill="none" stroke="#6E6259" stroke-width="1.1" stroke-linecap="round"/>
+       <circle cx="21" cy="5.8" r="1.3" fill="#F2A93B"/>`
     ),
   },
   {
     id: 'gold',
     name: 'Gold',
     icon: svg(
-      `<path d="M6 21 L10 12 L18 10 L25 14 L27 21 L20 25 L11 25 Z" fill="#F2C14E" stroke="#9A6B12" stroke-width="1.6" stroke-linejoin="round"/>
-       <path d="M10 14 L17 12 L15 17 Z" fill="#FCE5A4"/>`
+      `<defs><linearGradient id="go-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#F7D774"/><stop offset=".55" stop-color="#D9A632"/><stop offset="1" stop-color="#A9761A"/></linearGradient></defs>
+       <path d="M6 21.5 L9.5 13 L16.5 10 L24 12.5 L27 19.5 L21.5 25 L11 25.5 Z" fill="url(#go-g)" stroke="#8C6014" stroke-width=".8" stroke-linejoin="round"/>
+       <path d="M9.5 13 L16.5 10 L15 16.5 Z" fill="#FBE9B0" opacity=".85"/>
+       <path d="M15 16.5 L24 12.5 L27 19.5 Z" fill="#C8922A" opacity=".6"/>
+       <path d="M11 25.5 L15 16.5 L21.5 25 Z" fill="#A9761A" opacity=".45"/>`
     ),
   },
   {
     id: 'silver',
     name: 'Silver',
     icon: svg(
-      `<path d="M5 22 L9 13 H23 L27 22 Z" fill="#C9D1DA" stroke="#5E6B78" stroke-width="1.6" stroke-linejoin="round"/>
-       <path d="M9 13 L11 17 H21 L23 13" fill="none" stroke="#5E6B78" stroke-width="1.2"/>
-       <path d="M12 15 H18" stroke="#F4F7FA" stroke-width="1.6" stroke-linecap="round"/>`
+      `<defs><linearGradient id="si-g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#EEF1F4"/><stop offset="1" stop-color="#A9B2BC"/></linearGradient></defs>
+       <path d="M4.5 23 L9 13 H23 L27.5 23 Z" fill="url(#si-g)" stroke="#6B7580" stroke-width=".8" stroke-linejoin="round"/>
+       <path d="M9 13 L11 17.5 H21 L23 13 Z" fill="#F7F9FA" stroke="#8B95A0" stroke-width=".6" stroke-linejoin="round"/>
+       <path d="M4.5 23 L11 17.5 V23 Z M27.5 23 L21 17.5 V23 Z" fill="#8B95A0" opacity=".35"/>`
     ),
   },
   {
     id: 'torch',
     name: 'Torch',
     icon: svg(
-      `<path d="M14 15 H18 L17 28 H15 Z" fill="#B07A4A" stroke="#6B4423" stroke-width="1.4" stroke-linejoin="round"/>
-       <path d="M16 3 C20 8 21 11 19 14 C18 15.5 14 15.5 13 14 C11 11 13 8 16 3 Z" fill="#F59E5B" stroke="#B4532A" stroke-width="1.4" stroke-linejoin="round"/>
-       <path d="M16 8 C17.5 10.5 17.5 12 16 13.5 C14.5 12 14.5 10.5 16 8 Z" fill="#FDE68A"/>`
+      `<defs><radialGradient id="to-f" cx=".5" cy=".7" r=".6"><stop offset="0" stop-color="#FFE7A3"/><stop offset=".6" stop-color="#F2A93B"/><stop offset="1" stop-color="#D9692B"/></radialGradient></defs>
+       <path d="M14.2 15 H17.8 L17 28 H15 Z" fill="#8A6545" stroke="#5E4330" stroke-width=".7" stroke-linejoin="round"/>
+       <rect x="13.2" y="13.5" width="5.6" height="2.4" rx=".6" fill="#5E4330"/>
+       <path d="M16 3.5 C19.5 7.5 20.5 10 19 12.5 C18 14 14 14 13 12.5 C11.5 10 12.5 7.5 16 3.5 Z" fill="url(#to-f)"/>`
     ),
   },
   {
     id: 'pickaxe',
     name: 'Pickaxe',
     icon: svg(
-      `<path d="M9 27 L21 11" stroke="#8B5A2B" stroke-width="3" stroke-linecap="round"/>
-       <path d="M6 9 C12 3 22 3 28 10 C22 7.5 15 7.5 9 11 Z" fill="#9AA5B1" stroke="#4B5563" stroke-width="1.5" stroke-linejoin="round"/>`
+      `<defs><linearGradient id="pi-h" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#C9D0D6"/><stop offset="1" stop-color="#7E8891"/></linearGradient></defs>
+       <path d="M10 27 L21 12" stroke="#8A6545" stroke-width="2.6" stroke-linecap="round"/>
+       <path d="M5 10.5 C11 4.5 21 4 28 9.5 C22.5 8 15.5 8.5 9.5 12 Z" fill="url(#pi-h)" stroke="#5F6870" stroke-width=".8" stroke-linejoin="round"/>
+       <rect x="18.6" y="7.2" width="4" height="4.6" rx=".8" transform="rotate(36 20.6 9.5)" fill="#5F6870"/>`
     ),
   },
   {
     id: 'crystal',
     name: 'Crystal',
     icon: svg(
-      `<path d="M13 27 L10 13 L14 5 L18 13 L17 27 Z" fill="#C4B5FD" stroke="#6D4FC2" stroke-width="1.4" stroke-linejoin="round"/>
-       <path d="M17 27 L19 16 L23 11 L26 17 L23 27 Z" fill="#DDD6FE" stroke="#6D4FC2" stroke-width="1.4" stroke-linejoin="round"/>
-       <path d="M8 27 L6 19 L9 16 L12 21 L12 27 Z" fill="#A78BFA" stroke="#6D4FC2" stroke-width="1.4" stroke-linejoin="round"/>
-       <path d="M14 7 V25" stroke="#F5F3FF" stroke-width="1.1"/>`
+      `<path d="M13 27 L10.5 13 L14 5 L17.5 13 L16.5 27 Z" fill="#B9A6F0"/>
+       <path d="M14 5 L17.5 13 L16.5 27 L14 27 Z" fill="#9580DD"/>
+       <path d="M17 27 L19 16.5 L22.5 11.5 L25.5 17 L23 27 Z" fill="#CFC2F6"/>
+       <path d="M22.5 11.5 L25.5 17 L23 27 L21.5 27 Z" fill="#A894E6"/>
+       <path d="M7.5 27 L6.5 19.5 L9 16.5 L11.5 20.5 L11.5 27 Z" fill="#A894E6"/>
+       <path d="M10.5 13 L14 5 L14 13 Z" fill="#E4DCFB"/>
+       <path d="M6 27.2 H26" stroke="#6F5AB8" stroke-width=".8" stroke-linecap="round"/>`
     ),
   },
   {
     id: 'fossil',
     name: 'Fossil',
     icon: svg(
-      `<circle cx="16" cy="16" r="11" fill="#EAD9BF" stroke="#8C6A43" stroke-width="1.6"/>
-       <path d="M16 16 m0 -2 a2 2 0 1 1 -2 2 a4 4 0 0 1 4 -4 a6 6 0 0 1 6 6 a8 8 0 0 1 -8 8 a9.5 9.5 0 0 1 -9.5 -9.5" fill="none" stroke="#8C6A43" stroke-width="1.5" stroke-linecap="round"/>`
+      `<defs><radialGradient id="fo-g" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#F1E4CC"/><stop offset="1" stop-color="#CDB48D"/></radialGradient></defs>
+       <circle cx="16" cy="16" r="11.5" fill="url(#fo-g)" stroke="#9C7F57" stroke-width=".8"/>
+       <path d="M16.6 15.4 a1.4 1.4 0 1 1 -1.9 1.4 a3.3 3.3 0 0 1 3.6 -3.5 a5.2 5.2 0 0 1 5 5.6 a7.2 7.2 0 0 1 -7.6 6.6 a9 9 0 0 1 -8.9 -9.2" fill="none" stroke="#9C7F57" stroke-width="1.1" stroke-linecap="round"/>
+       <path d="M22 9.5 L20.4 11.4 M25 13.6 L22.7 14.4 M25.6 19 L23.2 18.7" stroke="#B59A73" stroke-width=".9" stroke-linecap="round"/>`
     ),
   },
   {
     id: 'ruby',
     name: 'Ruby',
     icon: svg(
-      `<path d="M16 28 L4 13 L9 6 H23 L28 13 Z" fill="#F0607A" stroke="#9B1C3A" stroke-width="1.6" stroke-linejoin="round"/>
-       <path d="M4 13 H28 M9 6 L12 13 L16 28 L20 13 L23 6 M12 13 L16 6 L20 13" fill="none" stroke="#9B1C3A" stroke-width="1.1" stroke-linejoin="round"/>
-       <path d="M12 13 L16 6 L20 13 Z" fill="#FBA3B4"/>`
+      `<path d="M4 12.5 L9 6 H23 L28 12.5 L16 28 Z" fill="#C42F4E"/>
+       <path d="M9 6 H23 L20 12.5 H12 Z" fill="#F08AA0"/>
+       <path d="M4 12.5 H12 L16 28 Z" fill="#D9456A"/>
+       <path d="M28 12.5 H20 L16 28 Z" fill="#9B1C3A"/>
+       <path d="M12 12.5 H20 L16 28 Z" fill="#E0577A"/>
+       <path d="M4 12.5 L9 6 L12 12.5 Z" fill="#E86E8B"/>
+       <path d="M28 12.5 L23 6 L20 12.5 Z" fill="#B3264A"/>`
     ),
   },
   {
     id: 'diamond',
     name: 'Diamond',
     icon: svg(
-      `<path d="M16 28 L3 12 L9 5 H23 L29 12 Z" fill="#BFE8F7" stroke="#2C7DA0" stroke-width="1.6" stroke-linejoin="round"/>
-       <path d="M3 12 H29 M9 5 L12 12 L16 28 L20 12 L23 5 M12 12 L16 5 L20 12" fill="none" stroke="#2C7DA0" stroke-width="1.1" stroke-linejoin="round"/>
-       <path d="M12 12 L16 5 L20 12 Z" fill="#F0FAFE"/>`
+      `<path d="M3.5 12 L9 5.5 H23 L28.5 12 L16 28 Z" fill="#9FD3EA"/>
+       <path d="M9 5.5 H23 L20 12 H12 Z" fill="#EAF7FC"/>
+       <path d="M3.5 12 H12 L16 28 Z" fill="#BDE3F2"/>
+       <path d="M28.5 12 H20 L16 28 Z" fill="#6FB6D6"/>
+       <path d="M12 12 H20 L16 28 Z" fill="#D2EEF8"/>
+       <path d="M3.5 12 L9 5.5 L12 12 Z" fill="#D7F0F9"/>
+       <path d="M28.5 12 L23 5.5 L20 12 Z" fill="#86C4DF"/>`
     ),
   },
 ];
@@ -102,37 +125,74 @@ export const VEIN_COLOURS = [
   { fill: '#A8D8F0', name: 'sky' },
 ];
 
+// ---- Interface icons: one line set, 24 grid, 1.5 stroke, colour from the text ----
+
+const line = (body) =>
+  svg(
+    `<g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${body}</g>`,
+    '0 0 24 24'
+  );
+
+export const UI = {
+  back: line('<path d="M15 6 L9 12 L15 18"/>'),
+  check: line('<path d="M5 12.5 L10 17 L19 7.5"/>'),
+  play: svg('<path d="M8 5.5 L18.5 12 L8 18.5 Z" fill="currentColor"/>', '0 0 24 24'),
+  heart: svg(
+    '<path d="M12 20 C6 15.5 3 12.6 3 9 a4.5 4.5 0 0 1 9 -1 a4.5 4.5 0 0 1 9 1 c0 3.6 -3 6.5 -9 11 Z" fill="currentColor"/>',
+    '0 0 24 24'
+  ),
+  lock: line('<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11 V8 a4 4 0 0 1 8 0 V11"/>'),
+};
+
 export const RUBBLE_ICON = svg(
-  `<path d="M9 9 L23 23 M23 9 L9 23" stroke="currentColor" stroke-width="3.6" stroke-linecap="round"/>`
+  `<path d="M10 10 L22 22 M22 10 L10 22" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>`
+);
+
+// The brand mark: a 3x3 claim with one spot dug out.
+export const LOGO_MARK = svg(
+  [0, 1, 2]
+    .flatMap((r) =>
+      [0, 1, 2].map(
+        (c) =>
+          `<rect x="${1 + c * 8}" y="${1 + r * 8}" width="6" height="6" rx="1.5" fill="${r === 1 && c === 1 ? '#C8553D' : '#D9CFC2'}"/>`
+      )
+    )
+    .join(''),
+  '0 0 24 24'
 );
 
 export const COMPASS_ICON = svg(
-  `<circle cx="16" cy="16" r="12" fill="#FFF4D6" stroke="#9A6B12" stroke-width="2"/>
-   <circle cx="16" cy="16" r="9" fill="none" stroke="#E8C77A" stroke-width="1"/>
-   <path d="M16 7 L19 16 L16 25 L13 16 Z" fill="#E4573D"/>
-   <path d="M16 16 L19 16 L16 25 L13 16 Z" fill="#8A9BAA"/>
-   <circle cx="16" cy="16" r="1.6" fill="#3B2F2A"/>`
+  `<defs><linearGradient id="co-b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#E6C77E"/><stop offset="1" stop-color="#A97F2E"/></linearGradient></defs>
+   <circle cx="16" cy="16" r="12.5" fill="url(#co-b)"/>
+   <circle cx="16" cy="16" r="10.3" fill="#FBF8F1"/>
+   <path d="M16 6.8 V8.4 M16 23.6 V25.2 M6.8 16 H8.4 M23.6 16 H25.2" stroke="#8B7A63" stroke-width="1" stroke-linecap="round"/>
+   <path d="M16 9 L18.2 16 H13.8 Z" fill="#C8553D"/>
+   <path d="M16 23 L13.8 16 H18.2 Z" fill="#6F7780"/>
+   <circle cx="16" cy="16" r="1.3" fill="#3A3230"/>`
 );
 
 export const MAP_ICON = svg(
-  `<path d="M4 8 L11 5 L21 8 L28 5 V24 L21 27 L11 24 L4 27 Z" fill="#F3E2BD" stroke="#8C6A43" stroke-width="1.6" stroke-linejoin="round"/>
-   <path d="M11 5 V24 M21 8 V27" stroke="#C9AE7C" stroke-width="1.2"/>
-   <path d="M7 20 C10 18 12 21 15 17" fill="none" stroke="#8C6A43" stroke-width="1.3" stroke-dasharray="2 2" stroke-linecap="round"/>
-   <path d="M17 12 L21 16 M21 12 L17 16" stroke="#E4573D" stroke-width="2.2" stroke-linecap="round"/>`
+  `<path d="M4 8.5 L11 6 L21 8.5 L28 6 V24 L21 26.5 L11 24 L4 26.5 Z" fill="#EFE2C6"/>
+   <path d="M11 6 L21 8.5 V26.5 L11 24 Z" fill="#E5D4B1"/>
+   <path d="M4 8.5 L11 6 L21 8.5 L28 6 V24 L21 26.5 L11 24 L4 26.5 Z" fill="none" stroke="#A88B5F" stroke-width=".8" stroke-linejoin="round"/>
+   <path d="M7 21 C9.5 19.5 11.5 21.5 14 19 S18 15.5 19 14" fill="none" stroke="#8C6E45" stroke-width="1" stroke-dasharray="1.6 1.6" stroke-linecap="round"/>
+   <path d="M18.2 11.2 L21.8 14.8 M21.8 11.2 L18.2 14.8" stroke="#C8553D" stroke-width="1.6" stroke-linecap="round"/>`
 );
 
 export const CHEST_ICON = svg(
-  `<path d="M5 14 C5 8 9 6 16 6 C23 6 27 8 27 14 Z" fill="#D9925B" stroke="#7A4A26" stroke-width="1.6" stroke-linejoin="round"/>
-   <rect x="5" y="14" width="22" height="12" rx="2" fill="#C47A43" stroke="#7A4A26" stroke-width="1.6"/>
-   <rect x="14" y="12" width="4" height="6" rx="1" fill="#F2C14E" stroke="#7A4A26" stroke-width="1.2"/>`
+  `<defs><linearGradient id="ch-w" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#B98457"/><stop offset="1" stop-color="#8A5C36"/></linearGradient></defs>
+   <path d="M5 13 C5 8.5 9 7 16 7 C23 7 27 8.5 27 13 V14 H5 Z" fill="#A77349"/>
+   <rect x="5" y="14" width="22" height="12" rx="1.5" fill="url(#ch-w)"/>
+   <path d="M10 7.6 V26 M22 7.6 V26" stroke="#5F6870" stroke-width="1.6"/>
+   <rect x="14" y="12" width="4" height="5.5" rx=".8" fill="#D9A632"/>`
+);
+
+export const CART_ICON = svg(
+  `<defs><linearGradient id="ca-b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8E979F"/><stop offset="1" stop-color="#5F6870"/></linearGradient></defs>
+   <path d="M7.5 10.5 C9 7.5 12 7.8 13 9.5 C14 7 18.5 6.6 20 9.2 C21.6 7.8 24.5 8.6 24.5 10.5 Z" fill="#D9A632"/>
+   <path d="M4 10.5 H28 L25 22 H7 Z" fill="url(#ca-b)"/>
+   <path d="M5.2 14.5 H26.8" stroke="#4C545B" stroke-width=".8"/>
+   <circle cx="11" cy="24.5" r="2.6" fill="#3A3230"/><circle cx="21" cy="24.5" r="2.6" fill="#3A3230"/>`
 );
 
 export const ITEM_BY_ID = Object.fromEntries(ITEMS.map((item) => [item.id, item]));
-
-export const CART_ICON = svg(
-  `<path d="M3 11 H29 L25 23 H7 Z" fill="#8A9BAA" stroke="#3F4A55" stroke-width="1.6" stroke-linejoin="round"/>
-   <path d="M6 9 C8 5 12 6 13 9 C14 5 19 4 21 9 C23 6 26 7 26 11 H6 Z" fill="#F2C14E" stroke="#9A6B12" stroke-width="1.2"/>
-   <path d="M11 11 L14 6 L17 11 Z" fill="#A8D8F0" stroke="#2C7DA0" stroke-width="1"/>
-   <circle cx="10" cy="25" r="3" fill="#3B2F2A"/><circle cx="22" cy="25" r="3" fill="#3B2F2A"/>
-   <circle cx="10" cy="25" r="1" fill="#C5CEDA"/><circle cx="22" cy="25" r="1" fill="#C5CEDA"/>`
-);

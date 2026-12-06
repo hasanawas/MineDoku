@@ -8,28 +8,30 @@ import {
   canAfford,
   buy,
   usePowerUp,
-  dailyStatus,
   claimDaily,
   adsLeft,
   rewardAdWatched,
   shouldShowInterstitial,
   describeReward,
-  milestoneGift,
   blastLoot,
   lootValue,
   addReward,
+  LIVES_PER_LEVEL,
+  CONTINUE_PRICE,
 } from '../core/economy.js';
-import { ITEMS, ITEM_BY_ID, VEIN_COLOURS, RUBBLE_ICON, COMPASS_ICON, MAP_ICON, CHEST_ICON, CART_ICON } from './items.js';
+import { ITEMS, ITEM_BY_ID, VEIN_COLOURS, RUBBLE_ICON, COMPASS_ICON, MAP_ICON, UI } from './items.js';
+import { MINER_SCENE } from './miner.js';
 import { RARE_BY_SIZE } from '../core/treasures.js';
 import { loadPlayer, savePlayer } from '../services/progress.js';
 import { getCurrentUser } from '../services/auth.js';
 import { adsEnabled, showRewarded, showInterstitial, mountBanner } from '../services/ads.js';
+import { play, initSound } from '../services/sound.js';
+import { getSetting, setSetting } from '../services/settings.js';
 
 const app = document.getElementById('app');
 const howto = document.getElementById('howto');
 const modal = document.getElementById('win');
 const SEEN_HOWTO = 'minedoku.seenHowto';
-const AUTO_CLEAR = 'minedoku.autoClear';
 const GOLD_ICON = ITEM_BY_ID.gold.icon;
 const DIAMOND_ICON = ITEM_BY_ID.diamond.icon;
 
@@ -137,156 +139,96 @@ function openModal(html) {
 
 // ---------- Home ----------
 
+// The landing page: one scene and one action.
 function renderHome() {
   session?.stopTimer?.();
   session = null;
+  document.body.classList.add('on-landing');
   const level = player.level;
   const info = levelInfo(level);
-  const daily = dailyStatus(player, today());
-  const left = adsLeft(player, today());
 
   app.innerHTML = `
-    <section class="home">
-      <div class="home-top">
-        ${walletHtml()}
+    <section class="landing">
+      <div class="scene">${MINER_SCENE}</div>
+      <div class="landing-copy">
+        <h1>Something is buried down here</h1>
+        <p>One treasure in every row, column and colour. Work out where, then dig.</p>
+        <div class="landing-actions">
+          <button class="primary big" data-play="${level}">
+            <span class="ui-icon">${UI.play}</span>${player.cleared ? `Continue level ${level}` : 'Start digging'}
+          </button>
+          <span class="landing-meta">${esc(info.difficulty.name)} · ${info.size}×${info.size}</span>
+        </div>
+        <div class="landing-wallet">${walletHtml()}</div>
       </div>
-
-      ${railHtml(level)}
-
-      <div class="home-grid">
-        <article class="card daily ${daily.available ? 'ready' : ''}">
-          <span class="item-icon big-icon">${CHEST_ICON}</span>
-          <div>
-            <h3>Daily chest</h3>
-            <p class="muted">${
-              daily.available
-                ? `Day ${daily.day} of 7: ${esc(describeReward(daily.reward))}`
-                : `Day ${daily.day} claimed. Come back tomorrow to keep your streak.`
-            }</p>
-          </div>
-          ${daily.available ? '<button class="primary small" data-action="claim-daily">Open</button>' : ''}
-        </article>
-
-        <article class="card shop">
-          <h3>Power-ups</h3>
-          <div class="shop-row">
-            <span class="item-icon big-icon">${COMPASS_ICON}</span>
-            <div>
-              <strong>Compass <span class="count">×<span id="c-count">${player.compasses}</span></span></strong>
-              <p class="muted">Shows your next move and why.</p>
-            </div>
-            <button class="small" data-action="buy-compass" ${canAfford(player, 'compass') ? '' : 'disabled'}>
-              <span class="item-icon">${GOLD_ICON}</span>${PRICES.compass.gold}
-            </button>
-          </div>
-          <div class="shop-row">
-            <span class="item-icon big-icon">${MAP_ICON}</span>
-            <div>
-              <strong>Treasure Map <span class="count">×<span id="m-count">${player.maps}</span></span></strong>
-              <p class="muted">Reveals where one colour's treasure is.</p>
-            </div>
-            <button class="small" data-action="buy-map" ${canAfford(player, 'map') ? '' : 'disabled'}>
-              <span class="item-icon">${DIAMOND_ICON}</span>${PRICES.map.diamonds}
-            </button>
-          </div>
-          ${
-            adsEnabled() && left.compass > 0
-              ? `<button class="ad-button" data-action="ad-compass">Watch an ad for a free Compass <span class="muted">(${left.compass} left today)</span></button>`
-              : ''
-          }
-        </article>
-      </div>
-
-      <article class="card ladder">
-        <h3>The dig gets deeper</h3>
-        <ol>
-          ${DIFFICULTIES.map((d, i) => {
-            const open = level >= UNLOCK_AT[i];
-            return `<li class="${open ? 'open' : ''}">
-              <span class="layer layer-${i}"></span>
-              <span><strong>${esc(d.name)}</strong><br /><span class="muted">${
-                open ? `${d.gold} gold${d.diamonds ? ` + ${d.diamonds} diamond` : ''} per mine` : `Reach level ${UNLOCK_AT[i]}`
-              }</span></span>
-            </li>`;
-          }).join('')}
-        </ol>
-      </article>
-
-      <article class="card collection">
-        <h3>Your finds</h3>
-        <ul>
-          ${ITEMS.map((item) => {
-            const n = player.finds[item.id] || 0;
-            return `<li class="${n ? '' : 'undiscovered'}" title="${n ? esc(item.name) : 'Not found yet'}">
-              <span class="item-icon">${item.icon}</span>
-              <span class="item-name">${n ? esc(item.name) : '???'}</span>
-              <span class="item-count">${n ? `×${n}` : ''}</span>
-            </li>`;
-          }).join('')}
-        </ul>
-      </article>
-
-      <div class="banner-slot" id="banner"></div>
     </section>
   `;
-  mountBanner(document.getElementById('banner'));
 }
 
-// The mine rail: a track running down through the layers, one station per level.
-// Cleared levels are above, the cart waits at the current level, deeper levels below.
-function railHtml(level) {
-  const first = Math.max(1, level - 2);
-  const stations = [];
-  for (let l = first; l <= level + 5; l++) {
-    const info = levelInfo(l);
-    const d = DIFFICULTIES.indexOf(info.difficulty);
-    const gift = milestoneGift(l);
-    const startsLayer = UNLOCK_AT.includes(l) && l > 1;
-    const state = l < level ? 'done' : l === level ? 'current' : 'ahead';
-    stations.push(`
-      ${startsLayer ? `<li class="layer-start layer-bg-${d}"><span>You reach <strong>${esc(info.difficulty.name)}</strong></span></li>` : ''}
-      <li class="station ${state} layer-bg-${d} ${l % 2 ? 'left' : 'right'}">
-        <span class="track"></span>
-        <span class="stop">${state === 'done' ? '✓' : l}</span>
-        <span class="station-label">
-          ${
-            state === 'current'
-              ? `<span class="cart item-icon">${CART_ICON}</span>
-                 <span><strong>Level ${l}</strong><br /><span class="muted">${esc(info.difficulty.name)} · ${info.size}×${info.size}</span></span>
-                 <button class="primary" data-play="${l}">${player.cleared ? 'Dig' : 'Start digging'}</button>`
-              : `<span><strong>Level ${l}</strong><br /><span class="muted">${esc(info.difficulty.name)}</span></span>
-                 ${gift && state !== 'done' ? `<span class="gift" title="Gift: ${esc(describeReward(gift))}"><span class="item-icon">${CHEST_ICON}</span>${esc(describeReward(gift))}</span>` : ''}`
-          }
-        </span>
-      </li>`);
-  }
-  return `
-    <article class="rail" aria-label="Your route through the mine">
-      <ol>${stations.join('')}</ol>
-      <p class="rail-foot muted">${player.cleared} mines cleared. The mine goes on forever.</p>
-    </article>`;
+// The daily chest opens itself the first time a player starts a level each day.
+function openDailyChest() {
+  const got = claimDaily(player, today());
+  if (!got) return;
+  save();
+  play('reward');
+  toast(`Daily chest, day ${got.day} of 7: ${describeReward(got.reward)}`);
 }
+
+function openSettings() {
+  const row = (key, label, note) => `
+    <label class="setting">
+      <span><strong>${label}</strong><span class="muted">${note}</span></span>
+      <input type="checkbox" class="switch" data-setting="${key}" ${getSetting(key) ? 'checked' : ''} />
+    </label>`;
+  openModal(`
+    <h2>Settings</h2>
+    <div class="settings">
+      ${row('sound', 'Sound effects', 'Digs, finds and blasts')}
+      ${row('music', 'Music', 'Quiet background music')}
+      ${row('autoCross', 'Auto-cross around finds', 'Crosses out the row, column, colour and 8 boxes around each find')}
+    </div>
+    <h3 class="settings-sub">Your finds</h3>
+    <ul class="finds-strip">
+      ${ITEMS.map((item) => {
+        const n = player.finds[item.id] || 0;
+        return `<li class="${n ? '' : 'undiscovered'}" title="${n ? esc(item.name) : 'Not found yet'}"><span class="item-icon">${item.icon}</span><span>${n}</span></li>`;
+      }).join('')}
+    </ul>
+    <div class="win-actions">
+      <button class="ghost" data-action="howto">How to play</button>
+      <button class="primary" data-action="close-modal">Done</button>
+    </div>`);
+}
+
+document.addEventListener('change', (e) => {
+  const key = e.target.dataset?.setting;
+  if (!key) return;
+  setSetting(key, e.target.checked);
+  if (key === 'sound' && e.target.checked) play('tap');
+});
 
 function welcome() {
   openModal(`
-    <h2>Welcome, miner!</h2>
-    <p>Here's a starter pack to help you on your first digs.</p>
+    <h2>Your starter kit</h2>
+    <p class="muted">Everything you need for your first mines.</p>
     <ul class="finds">
       <li><span class="item-icon">${COMPASS_ICON}</span>${STARTER_PACK.compasses} Compasses</li>
       <li><span class="item-icon">${MAP_ICON}</span>${STARTER_PACK.maps} Treasure Map</li>
     </ul>
     <p class="muted">Clear mines to earn gold and diamonds, open the daily chest, and unlock deeper layers.</p>
-    <div class="win-actions"><button class="primary" data-action="close-modal">Let's dig</button></div>`);
+    <div class="win-actions"><button class="primary" data-action="close-modal">Start</button></div>`);
 }
 
 // ---------- Game ----------
 
 async function startLevel(levelNumber) {
   if (levelNumber > player.level) levelNumber = player.level;
+  document.body.classList.remove('on-landing');
+  openDailyChest();
   session?.stopTimer?.();
   session = null;
   const info = levelInfo(levelNumber);
-  app.innerHTML = `<section class="loading"><span class="item-icon spin">${ITEM_BY_ID.pickaxe.icon}</span><p>Digging out level ${levelNumber}…</p></section>`;
+  app.innerHTML = `<section class="loading"><p>Preparing level ${levelNumber}</p><span class="loading-bar"><span></span></span></section>`;
   let data;
   try {
     data = await fetchLevel(levelNumber);
@@ -304,11 +246,11 @@ async function startLevel(levelNumber) {
     revealed: new Set(),
     history: [],
     usedPowerUps: 0,
+    lives: LIVES_PER_LEVEL,
     hint: null,
     mapMode: false,
     elapsed: 0,
     solved: false,
-    autoClear: localStorage.getItem(AUTO_CLEAR) === '1',
   };
   const timer = setInterval(() => {
     if (document.hidden || !session || session.solved) return;
@@ -330,12 +272,15 @@ function renderGame() {
   app.innerHTML = `
     <section class="game">
       <div class="game-head">
-        <button class="round" data-action="home" aria-label="Back to home">←</button>
+        <button class="round" data-action="home" aria-label="Back to home"><span class="ui-icon">${UI.back}</span></button>
         <div class="stat"><span class="muted">Level</span><b>${levelNumber}</b></div>
         <div class="stat"><span class="muted">Layer</span><b class="diff diff-${DIFFICULTIES.indexOf(info.difficulty)}">${esc(info.difficulty.name)}</b></div>
         <div class="stat"><span class="muted">Time</span><b id="timer">${formatTime(session.elapsed)}</b></div>
       </div>
-      ${walletHtml()}
+      <div class="status-bar">
+        <span class="lives" id="lives" aria-label="Lives">${livesHtml()}</span>
+        ${walletHtml()}
+      </div>
 
       <div class="rule-chips" aria-label="Rules">
         <span>1 treasure per colour</span>
@@ -361,7 +306,6 @@ function renderGame() {
       <div class="controls">
         <button data-action="undo">Undo</button>
         <button data-action="restart">Restart</button>
-        <label class="toggle"><input type="checkbox" id="auto-clear" ${session.autoClear ? 'checked' : ''}/> Auto-cross around finds</label>
       </div>
 
       <div class="legend" aria-label="What each colour hides">
@@ -377,10 +321,12 @@ function renderGame() {
           .join('')}
       </div>
       ${newFind ? `<p class="new-find"><span class="item-icon">${newFind.icon}</span><span>A new treasure is buried in this mine: <strong>${esc(newFind.name)}</strong></span></p>` : ''}
+      <div class="banner-slot" id="banner"></div>
     </section>
   `;
   buildBoard();
   bindBoard();
+  mountBanner(document.getElementById('banner'));
 }
 
 function buildBoard() {
@@ -459,9 +405,87 @@ function crossAround(i) {
   return changes;
 }
 
+function livesHtml() {
+  const lives = session?.lives ?? LIVES_PER_LEVEL;
+  return Array.from({ length: LIVES_PER_LEVEL }, (_, k) => `<span class="heart ${k < lives ? '' : 'lost'}">${UI.heart}</span>`).join('');
+}
+
+// A dig the player makes by hand. Digging where there is no treasure costs a life.
+function dig(i, next) {
+  if (next === DUG && !session.game.solution.includes(i)) return wrongDig(i);
+  setMarks(changesFor(i, next));
+  if (next === DUG) celebrate(i);
+  else if (next === RUBBLE) play('cross');
+  else play('tap');
+}
+
+// Encouraging words when a treasure is found.
+const CHEERS = ['Nice find', 'Impressive', 'Great eye', 'Fantastic', 'Sharp thinking', 'Spot on', 'Brilliant', 'Well read'];
+let cheerIndex = 0;
+
+function celebrate(i) {
+  if (session.solved) return;
+  const { game } = session;
+  const id = game.veinItems[game.regions[i]];
+  const rare = id === 'diamond' || id === 'ruby' || id === 'fossil';
+  play(rare ? 'rare' : 'find');
+  const found = game.solution.filter((j) => session.marks[j] === DUG).length;
+  const text = rare ? `Rare find: ${ITEM_BY_ID[id].name}` : found === game.size - 1 ? 'One left' : CHEERS[cheerIndex++ % CHEERS.length];
+  const cell = document.querySelector(`#board [data-cell="${i}"]`);
+  const wrap = document.querySelector('.board-wrap');
+  if (!cell || !wrap) return;
+  const a = cell.getBoundingClientRect();
+  const b = wrap.getBoundingClientRect();
+  const tag = document.createElement('span');
+  tag.className = 'cheer';
+  tag.textContent = text;
+  tag.style.left = `${a.left - b.left + a.width / 2}px`;
+  tag.style.top = `${a.top - b.top}px`;
+  wrap.appendChild(tag);
+  setTimeout(() => tag.remove(), 1300);
+}
+
+function wrongDig(i) {
+  play('wrong');
+  session.lives--;
+  session.history = session.history.filter((step) => !step.some(([j]) => j === i));
+  session.marks[i] = RUBBLE;
+  session.hint = null;
+  showHint();
+  paintBoard();
+  const el = document.querySelector(`#board [data-cell="${i}"]`);
+  el?.classList.add('miss');
+  setTimeout(() => el?.classList.remove('miss'), 500);
+  const lives = document.getElementById('lives');
+  if (lives) lives.innerHTML = livesHtml();
+  if (session.lives <= 0) setTimeout(outOfLives, 450);
+  else toast(`Nothing buried there. ${session.lives} ${session.lives === 1 ? 'life' : 'lives'} left`);
+}
+
+function outOfLives() {
+  const left = adsLeft(player, today());
+  const canPay = player.diamonds >= CONTINUE_PRICE.diamonds;
+  openModal(`
+    <h2>Out of lives</h2>
+    <p class="muted">Three wrong digs on this level. Keep your progress with one more life, or start the level again.</p>
+    <div class="win-actions column">
+      ${adsEnabled() && left.life > 0 ? '<button class="primary" data-action="ad-life">Watch an ad for 1 life</button>' : ''}
+      <button ${adsEnabled() && left.life > 0 ? '' : 'class="primary"'} data-action="buy-life" ${canPay ? '' : 'disabled'}>
+        Use ${CONTINUE_PRICE.diamonds} diamond for 1 life
+      </button>
+      <button class="ghost" data-action="retry">Restart level</button>
+    </div>`);
+}
+
+function addLife() {
+  session.lives = Math.min(LIVES_PER_LEVEL, session.lives + 1);
+  const lives = document.getElementById('lives');
+  if (lives) lives.innerHTML = livesHtml();
+}
+
 function changesFor(i, next) {
   const changes = [[i, next]];
-  if (next === DUG && session.autoClear) changes.push(...crossAround(i));
+  if (next === DUG && getSetting('autoCross')) changes.push(...crossAround(i));
   return changes;
 }
 
@@ -483,9 +507,10 @@ function bindBoard() {
       return;
     }
     if (session.revealed.has(i)) return;
+    if (session.lives <= 0) return outOfLives();
     const next = cycle(session.marks[i]);
     if (next === DUG) {
-      setMarks(changesFor(i, next));
+      dig(i, next);
       return;
     }
     drag = { value: next, touched: new Set([i]), changes: [[i, next]] };
@@ -542,15 +567,12 @@ function bindBoard() {
     if (e.key === 'Backspace' || e.key === 'Delete') next = EMPTY;
     if (next !== null) {
       e.preventDefault();
-      setMarks(changesFor(i, next));
+      if (session.lives <= 0) return outOfLives();
+      dig(i, next);
     }
   });
   board.addEventListener('click', (e) => e.preventDefault());
 
-  document.getElementById('auto-clear').addEventListener('change', (e) => {
-    session.autoClear = e.target.checked;
-    localStorage.setItem(AUTO_CLEAR, e.target.checked ? '1' : '0');
-  });
 }
 
 function applyDragPreview(i, value) {
@@ -613,6 +635,7 @@ function useCompass() {
   save();
   refreshWallet();
   session.usedPowerUps++;
+  play('hint');
   session.hint = h;
   showHint();
   paintBoard();
@@ -652,7 +675,8 @@ function useMapOn(i) {
   session.usedPowerUps++;
   session.revealed.add(spot);
   session.hint = null;
-  setMarks([[spot, DUG], ...(session.autoClear ? crossAround(spot) : [])]);
+  setMarks([[spot, DUG], ...(getSetting('autoCross') ? crossAround(spot) : [])]);
+  celebrate(spot);
   showHint();
   paintBoard();
 }
@@ -685,6 +709,8 @@ function applyHint() {
   for (const i of h.clear) changes.push([i, RUBBLE]);
   for (const i of h.place) changes.push([i, DUG]);
   setMarks(changes);
+  if (h.place.length) celebrate(h.place[0]);
+  else play('cross');
 }
 
 // ---------- Winning ----------
@@ -722,10 +748,11 @@ async function checkWin() {
   const left = adsLeft(player, today());
 
   await blastDone;
+  play('win');
   setTimeout(
     () =>
       openModal(`
-    <h2>Mine cleared!</h2>
+    <h2>Mine cleared</h2>
     <p class="muted">Level ${levelNumber} · ${esc(info.difficulty.name)} · ${formatTime(elapsed)}</p>
     <ul class="finds">
       ${finds.map((item, k) => `<li style="--d:${k * 90}ms"><span class="item-icon">${item.icon}</span>${esc(item.name)}</li>`).join('')}
@@ -737,8 +764,8 @@ async function checkWin() {
     ${reward.perfect ? '<p class="small muted">Includes a bonus for clearing it without power-ups.</p>' : ''}
     <p class="loot-note"><span class="item-icon">${ITEM_BY_ID.dynamite.icon}</span>${
       loot.length
-        ? `Dynamite blast found <strong>${esc(describeReward(lootTotal).replace('diamond', 'gem'))}</strong> around it!`
-        : 'Dynamite blast: nothing loose around it this time.'
+        ? `Blast yield: <strong>${esc(describeReward(lootTotal).replace('diamond', 'gem'))}</strong> from around the Dynamite`
+        : 'Blast yield: nothing loose around the Dynamite this time'
     }</p>
     ${gift ? `<p class="unlock">Level gift: <strong>${esc(describeReward(gift))}</strong></p>` : ''}
     ${newLayer ? `<p class="unlock">New layer reached: <strong>${esc(newLayer.name)}</strong></p>` : ''}
@@ -763,7 +790,9 @@ function playDynamite(cell, loot) {
   return new Promise((resolve) => {
     setTimeout(() => {
       at(cell)?.classList.add('exploding');
+      play('blast');
       setTimeout(() => {
+        if (loot.length) play('coin');
         loot.forEach(({ cell: i, kind }, k) => {
           const el = at(i);
           if (!el) return;
@@ -772,6 +801,7 @@ function playDynamite(cell, loot) {
           el.innerHTML = `<span class="item-icon">${kind === 'gem' ? DIAMOND_ICON : GOLD_ICON}</span><span class="loot-amount">${
             kind === 'gem' ? '+1' : '+5'
           }</span>`;
+          el.setAttribute('aria-label', kind === 'gem' ? 'Loose gem, +1 diamond' : 'Gold nugget, +5 gold');
         });
         setTimeout(resolve, reduce ? 200 : 900 + loot.length * 120);
       }, reduce ? 100 : 450);
@@ -779,30 +809,36 @@ function playDynamite(cell, loot) {
   });
 }
 
-// Dynamite blast that opens the way to the next level.
+// Dynamite blast that opens the way to the next level: a flash of light,
+// a shake, dust settling, then the next level's name.
 function blast(levelNumber) {
   return new Promise((resolve) => {
     const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const info = levelInfo(levelNumber);
     const overlay = document.createElement('div');
     overlay.className = 'blast';
-    const rocks = Array.from({ length: 14 }, (_, k) => {
-      const angle = (k / 14) * Math.PI * 2;
-      const dist = 140 + (k % 3) * 60;
-      return `<span class="rock" style="--x:${Math.cos(angle) * dist}px;--y:${Math.sin(angle) * dist}px;--s:${0.6 + (k % 4) * 0.25}"></span>`;
+    const dust = Array.from({ length: 18 }, (_, k) => {
+      const angle = (k / 18) * Math.PI * 2 + (k % 2) * 0.17;
+      const dist = 90 + (k % 4) * 45;
+      return `<span class="dust" style="--x:${Math.round(Math.cos(angle) * dist)}px;--y:${Math.round(Math.sin(angle) * dist)}px;--s:${(0.5 + (k % 3) * 0.35).toFixed(2)}"></span>`;
     }).join('');
     overlay.innerHTML = `
-      <div class="blast-stick item-icon">${ITEM_BY_ID.dynamite.icon}</div>
-      <div class="boom"></div>
-      ${rocks}
-      <p class="blast-text">Level ${levelNumber}</p>`;
+      <div class="flash"></div>
+      ${dust}
+      <div class="blast-title">
+        <span class="muted-light">${esc(info.difficulty.name)}</span>
+        <strong>Level ${levelNumber}</strong>
+      </div>`;
     document.body.appendChild(overlay);
+    document.querySelector('main')?.classList.add('shake');
+    setTimeout(() => document.querySelector('main')?.classList.remove('shake'), 500);
     setTimeout(() => {
       overlay.classList.add('out');
       setTimeout(() => {
         overlay.remove();
         resolve();
-      }, 300);
-    }, reduce ? 300 : 1500);
+      }, 250);
+    }, reduce ? 300 : 1300);
   });
 }
 
@@ -810,6 +846,7 @@ async function goNext() {
   if (modal.open) modal.close();
   const next = player.level;
   fetchLevel(next).catch(() => {});
+  play('blast');
   await blast(next);
   if (shouldShowInterstitial(player, next)) {
     player.lastInterstitialLevel = next;
@@ -827,26 +864,12 @@ async function onAction(action, target) {
       if (modal.open) modal.close();
       return renderHome();
     case 'howto':
+      if (modal.open) modal.close();
       return howto.showModal();
+    case 'settings':
+      return openSettings();
     case 'close-modal':
       return modal.close();
-    case 'claim-daily': {
-      const got = claimDaily(player, today());
-      if (got) {
-        await save();
-        toast(`Day ${got.day}: ${describeReward(got.reward)}`);
-      }
-      return renderHome();
-    }
-    case 'buy-compass':
-    case 'buy-map': {
-      const kind = action === 'buy-compass' ? 'compass' : 'map';
-      if (buy(player, kind)) {
-        await save();
-        toast(kind === 'compass' ? 'Compass added' : 'Treasure Map added');
-      }
-      return renderHome();
-    }
     case 'buy-compass-use':
     case 'buy-map-use': {
       const kind = action === 'buy-compass-use' ? 'compass' : 'map';
@@ -856,7 +879,6 @@ async function onAction(action, target) {
       refreshWallet();
       return kind === 'compass' ? useCompass() : startMap();
     }
-    case 'ad-compass':
     case 'ad-compass-use': {
       if (modal.open) modal.close();
       const watched = await showRewarded('compass');
@@ -866,7 +888,7 @@ async function onAction(action, target) {
       }
       if (!session) return renderHome();
       refreshWallet();
-      if (watched && action === 'ad-compass-use') useCompass();
+      if (watched) useCompass();
       return;
     }
     case 'ad-double': {
@@ -886,6 +908,28 @@ async function onAction(action, target) {
     }
     case 'next':
       return goNext();
+    case 'ad-life': {
+      modal.close();
+      const watched = await showRewarded('life');
+      if (watched && rewardAdWatched(player, today(), 'life')) {
+        await save();
+        addLife();
+        toast('1 life added');
+      } else if (session && session.lives <= 0) outOfLives();
+      return;
+    }
+    case 'buy-life': {
+      if (player.diamonds < CONTINUE_PRICE.diamonds) return;
+      player.diamonds -= CONTINUE_PRICE.diamonds;
+      await save();
+      refreshWallet();
+      modal.close();
+      addLife();
+      return;
+    }
+    case 'retry':
+      if (modal.open) modal.close();
+      return startLevel(session?.levelNumber ?? player.level);
   }
   if (!session) return;
   switch (action) {
@@ -941,6 +985,7 @@ howto.addEventListener('close', () => {
 });
 
 async function init() {
+  initSound();
   document.getElementById('player-name').textContent = getCurrentUser().username;
   player = await loadPlayer();
   if (player.isNew) await save();
