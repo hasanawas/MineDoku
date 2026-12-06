@@ -100,3 +100,39 @@ export function commentate(kind, { item = '' } = {}) {
   const line = nextOf(LINES[kind], kind).replace('{item}', item.toLowerCase());
   speak(line, kind === 'miss' ? { pitch: 0.95, rate: 1, delay: 450 } : { pitch: 1.15, rate: 1.16, delay: 120 });
 }
+
+// A calm narrator for the walkthrough. Resolves when the line has been read,
+// or after a reading-time estimate when speech is off or unavailable.
+export function narrate(text, { enabled = true } = {}) {
+  const estimate = 900 + text.split(/\s+/).length * 330;
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      resolve();
+    };
+    const timer = setTimeout(finish, estimate + (enabled && synth ? 2500 : 0));
+    if (!enabled || !synth) return;
+    try {
+      synth.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      if (voice) u.voice = voice;
+      u.lang = voice?.lang || 'en-GB';
+      u.pitch = 1;
+      u.rate = 0.98;
+      u.onend = () => setTimeout(finish, 350);
+      u.onerror = () => setTimeout(finish, estimate);
+      synth.speak(u);
+    } catch {
+      setTimeout(finish, estimate);
+    }
+  });
+}
+
+export function stopNarration() {
+  try {
+    synth?.cancel();
+  } catch {}
+}

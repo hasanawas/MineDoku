@@ -2291,3 +2291,373 @@ dialog::backdrop {
 .ride.arrived .haul .pill + .pill {
   animation-delay: 0.1s;
 }
+
+/* ---------- Cleared mine: the 3D treasure chest ---------- */
+.reward {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  display: grid;
+  grid-template-rows: 1fr auto;
+  background:
+    radial-gradient(60% 50% at 50% 38%, rgba(255, 190, 100, 0.16), transparent 70%),
+    #0c0907;
+  animation: fadein 0.35s var(--ease);
+}
+.reward-canvas {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  display: block;
+}
+.reward-panel {
+  width: min(440px, 92vw);
+  margin: 0 auto;
+  padding: 0 0 max(24px, env(safe-area-inset-bottom));
+  text-align: center;
+  animation: word-in 0.5s 0.5s var(--ease) both;
+}
+.reward-panel h2 {
+  font-size: 1.8rem;
+  margin: 0 0 4px;
+}
+.reward-panel > .muted {
+  margin: 0 0 12px;
+}
+.reward-note {
+  margin: 0 0 8px;
+  color: #e2c999;
+  font-size: 0.95rem;
+}
+.reward-fallback {
+  align-self: center;
+  justify-content: center;
+}
+.wallet {
+  border: none;
+  background: none;
+  padding: 0;
+  display: flex;
+  gap: 8px;
+  cursor: pointer;
+}
+.wallet:hover .pill {
+  border-color: rgba(243, 236, 225, 0.22);
+}
+.shop-pill {
+  gap: 6px;
+  color: var(--accent);
+  font-weight: 600;
+}
+.shop-pill .ui-icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* ---------- Shop ---------- */
+dialog.sheet:has(.shop) {
+  max-width: min(640px, 94vw);
+}
+.shop-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.shop-head h2 {
+  margin: 0;
+}
+.shop-head .wallet {
+  cursor: default;
+}
+.shop-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  background: var(--paper);
+  border-radius: 12px;
+  margin-bottom: 16px;
+}
+.shop-tabs button {
+  flex: 1;
+  border: none;
+  background: transparent;
+  color: var(--ink-soft);
+  box-shadow: none;
+}
+.shop-tabs button.active {
+  background: var(--raised);
+  color: var(--ink);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 2px 0 #0c0a08;
+}
+.shop-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 12px;
+  max-height: 56vh;
+  overflow: auto;
+}
+.shop-card {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 6px;
+  padding: 12px 12px 14px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #2a231d, #201b17);
+  border: 1px solid var(--line);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 3px 0 #0c0a08;
+}
+.shop-card.equipped {
+  border-color: rgba(234, 165, 60, 0.5);
+}
+.shop-art {
+  width: 96px;
+  height: 96px;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle, rgba(255, 210, 140, 0.12), transparent 70%);
+}
+.shop-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 6px 8px rgba(0, 0, 0, 0.55));
+}
+.shop-card .small {
+  font-size: 0.82rem;
+  line-height: 1.35;
+}
+.shop-card button {
+  margin-top: 4px;
+  min-width: 96px;
+  display: inline-flex;
+  justify-content: center;
+  gap: 8px;
+}
+.price {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--mono);
+  font-weight: 700;
+}
+.price .item-icon {
+  width: 18px;
+  height: 18px;
+}
+.tag {
+  margin-top: 4px;
+  font-size: 0.8rem;
+  color: var(--accent);
+  padding: 6px 10px;
+}
+.shop-foot {
+  margin: 14px 0 0;
+}
+
+/* ---------- How to play ---------- */
+dialog.howto-sheet {
+  max-width: min(720px, 96vw);
+  max-height: 92vh;
+  overflow: auto;
+}
+.howto-head h2 {
+  margin: 0 0 4px;
+}
+.howto-head p {
+  margin: 0 0 16px;
+}
+.walkthrough {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 14px;
+  margin-bottom: 18px;
+}
+.wt-stage {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 300px) auto;
+  gap: 16px;
+  justify-content: center;
+  align-items: center;
+  min-height: 260px;
+}
+.wt-board {
+  --n: 5;
+  width: 100%;
+  max-width: 300px;
+  transform: none;
+  pointer-events: none;
+}
+.wt-board .cell {
+  display: grid;
+}
+.wt-board .cell.wt-hi {
+  outline: 3px solid #ffd27a;
+  outline-offset: 1px;
+  z-index: 1;
+}
+.wt-board .cell.wt-warn {
+  outline: 3px dashed var(--bad);
+  outline-offset: 1px;
+}
+.wt-board .cell.wt-tap {
+  transform: translateY(2px) scale(0.94);
+}
+.wt-board .cell.wt-found {
+  animation: heart-pulse 0.5s var(--ease);
+}
+.wt-side {
+  display: grid;
+  gap: 18px;
+  justify-items: center;
+}
+.wt-hearts,
+.wt-tools {
+  display: flex;
+  gap: 6px;
+  opacity: 0.15;
+  transition: opacity 0.4s var(--ease);
+}
+.wt-hearts.show,
+.wt-tools.show {
+  opacity: 1;
+}
+.wt-tools .item-icon {
+  width: 52px;
+  height: 52px;
+}
+.wt-pop {
+  animation: heart-pulse 0.4s var(--ease);
+}
+.wt-cover {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 8px;
+  background: rgba(20, 16, 13, 0.72);
+  backdrop-filter: blur(3px);
+  border-radius: 12px;
+}
+.wt-cover[hidden] {
+  display: none;
+}
+.wt-play {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.wt-caption {
+  min-height: 3em;
+  margin: 12px 4px 8px;
+  font-size: 1.02rem;
+  line-height: 1.45;
+}
+.wt-controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 0.85rem;
+  color: var(--ink-soft);
+}
+.wt-progress {
+  flex: 1;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(243, 236, 225, 0.1);
+  overflow: hidden;
+}
+.wt-progress span {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: var(--accent);
+  transition: width 0.4s var(--ease);
+}
+.wt-voice {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  cursor: pointer;
+}
+.rule-cards {
+  list-style: none;
+  margin: 0 0 16px;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+}
+.rule-cards li {
+  display: grid;
+  gap: 4px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  font-size: 0.9rem;
+  color: var(--ink-soft);
+}
+.rule-cards strong {
+  color: var(--ink);
+}
+.controls-list {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 18px;
+}
+.controls-list > div {
+  display: grid;
+  grid-template-columns: 150px 1fr;
+  gap: 12px;
+  font-size: 0.92rem;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+.controls-list dt {
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.controls-list dt img {
+  width: 22px;
+  height: 22px;
+}
+.controls-list dd {
+  margin: 0;
+  color: var(--ink-soft);
+}
+.landing-howto {
+  color: #e8dccb;
+}
+@media (max-width: 600px) {
+  .wt-stage {
+    grid-template-columns: 1fr;
+  }
+  .wt-side {
+    grid-auto-flow: column;
+  }
+  .controls-list > div {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+  .reward-panel h2 {
+    font-size: 1.5rem;
+  }
+}
+.shop-head .shop-pill {
+  display: none;
+}
+.shop-tabs button {
+  white-space: nowrap;
+  padding: 0.5rem 0.4rem;
+}

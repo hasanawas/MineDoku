@@ -92,6 +92,9 @@ export function newPlayer() {
     ads: { day: null, compass: 0, doubleGold: 0, life: 0 },
     lastInterstitialLevel: 0,
     levelTimes: {}, // level -> best time in seconds
+    spareHearts: 0,
+    owned: { 'helmet-classic': true, 'cart-timber': true },
+    equipped: { helmet: 'classic', cart: 'timber' },
   };
 }
 
@@ -297,4 +300,56 @@ export function claimBreakthrough(state, level) {
   const bonus = breakthroughBonus(level, state.mineKey);
   addReward(state, bonus);
   return bonus;
+}
+
+// ---------- Shop ----------
+// Power-ups are used up; helmets and carts are kept and show on the miner in
+// the 3D mine. Prices climb so there is always something to save up for.
+export const SHOP = [
+  { id: 'compass', kind: 'powerup', name: 'Compass', note: 'Shows your next safe move', price: { gold: 40 } },
+  { id: 'heart', kind: 'powerup', name: 'Spare heart', note: 'Used for you when you run out of lives', price: { gold: 60 } },
+  { id: 'map', kind: 'powerup', name: 'Treasure Map', note: "Reveals one colour's treasure", price: { diamonds: 3 } },
+  { id: 'pack', kind: 'powerup', name: "Prospector's pack", note: '3 Compasses and a Treasure Map', price: { diamonds: 5 } },
+  { id: 'helmet-ember', kind: 'helmet', style: 'ember', name: 'Ember helmet', note: 'A red hard hat', price: { gold: 150 } },
+  { id: 'helmet-cobalt', kind: 'helmet', style: 'cobalt', name: 'Cobalt helmet', note: 'A deep blue hard hat', price: { gold: 150 } },
+  { id: 'helmet-frost', kind: 'helmet', style: 'frost', name: 'Frost helmet', note: 'A white hard hat', price: { gold: 250 } },
+  { id: 'helmet-golden', kind: 'helmet', style: 'golden', name: 'Golden helmet', note: 'Polished gold', price: { diamonds: 8 } },
+  { id: 'cart-iron', kind: 'cart', style: 'iron', name: 'Iron cart', note: 'Riveted steel', price: { gold: 200 } },
+  { id: 'cart-copper', kind: 'cart', style: 'copper', name: 'Copper cart', note: 'Warm and shiny', price: { gold: 400 } },
+  { id: 'cart-golden', kind: 'cart', style: 'golden', name: 'Golden cart', note: 'For the richest miners', price: { diamonds: 12 } },
+];
+export const SHOP_BY_ID = Object.fromEntries(SHOP.map((x) => [x.id, x]));
+
+const affordable = (state, price) => Object.entries(price).every(([k, v]) => (state[k] || 0) >= v);
+
+export function canBuy(state, id) {
+  const item = SHOP_BY_ID[id];
+  if (!item) return false;
+  if (item.kind !== 'powerup' && state.owned?.[id]) return false;
+  return affordable(state, item.price);
+}
+
+// Buys an item. Cosmetics are equipped straight away.
+export function buyShopItem(state, id) {
+  if (!canBuy(state, id)) return false;
+  const item = SHOP_BY_ID[id];
+  for (const [k, v] of Object.entries(item.price)) state[k] -= v;
+  if (id === 'compass') state.compasses++;
+  else if (id === 'map') state.maps++;
+  else if (id === 'heart') state.spareHearts = (state.spareHearts || 0) + 1;
+  else if (id === 'pack') {
+    state.compasses += 3;
+    state.maps += 1;
+  } else {
+    state.owned = { ...state.owned, [id]: true };
+    state.equipped = { ...state.equipped, [item.kind]: item.style };
+  }
+  return true;
+}
+
+export function equip(state, id) {
+  const item = SHOP_BY_ID[id] || { kind: id.split('-')[0], style: id.split('-')[1] };
+  if (!state.owned?.[id]) return false;
+  state.equipped = { ...state.equipped, [item.kind]: item.style };
+  return true;
 }

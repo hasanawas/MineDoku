@@ -85,7 +85,7 @@ function signTexture(level, state, label) {
   return t;
 }
 
-export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = false, interactive = true } = {}) {
+export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = false, interactive = true, helmet = 'classic', cartStyle = 'timber' } = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -287,11 +287,11 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
 
   // ---- Cart and miner -------------------------------------------------------------
   const cartGroup = new THREE.Group();
-  const cartMesh = buildCart();
+  const cartMesh = buildCart({ style: cartStyle });
   cartMesh.rotation.y = Math.PI / 2; // cart's long side runs across the track
   cartMesh.scale.setScalar(0.92);
   cartGroup.add(cartMesh);
-  const m = buildMiner();
+  const m = buildMiner({ helmet });
   // He sits in the cart: hide the legs and drop him in.
   m.legL.visible = false;
   m.legR.visible = false;
