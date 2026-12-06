@@ -184,14 +184,8 @@ function buildBoard() {
     const c = i % size;
     const v = regions[i];
     const colour = VEIN_COLOURS[game.veinItems[v]].fill;
-    const edges = [
-      r === 0 || regions[i - size] !== v ? 'bt' : '',
-      r === size - 1 || regions[i + size] !== v ? 'bb' : '',
-      c === 0 || regions[i - 1] !== v ? 'bl' : '',
-      c === size - 1 || regions[i + 1] !== v ? 'br' : '',
-    ].join(' ');
     html.push(
-      `<button class="cell ${edges}" data-cell="${i}" role="gridcell" style="--vein:${colour}" aria-label="Row ${r + 1}, column ${c + 1}"></button>`
+      `<button class="cell" data-cell="${i}" role="gridcell" style="--vein:${colour}" aria-label="Row ${r + 1}, column ${c + 1}"></button>`
     );
   }
   board.innerHTML = html.join('');
