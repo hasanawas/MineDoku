@@ -6,8 +6,8 @@ import { levelInfo } from './schedule.js';
 // limit) keeps every level identical on every device.
 const MAX_ATTEMPTS = 1500;
 
-export function buildLevel(level) {
-  const info = levelInfo(level);
+export function buildLevel(level, mineKey = 0) {
+  const info = levelInfo(level, mineKey);
   const { difficulty, size, seed } = info;
   const puzzle = generatePuzzle({
     size,
@@ -18,5 +18,5 @@ export function buildLevel(level) {
   });
   const veins = [];
   for (let r = 0; r < size; r++) veins.push(puzzle.regions.slice(r * size, (r + 1) * size).join(''));
-  return { id: level, size, tier: puzzle.tier, difficulty: difficulty.id, veins };
+  return { id: level, key: mineKey, size, tier: puzzle.tier, difficulty: difficulty.id, veins };
 }

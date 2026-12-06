@@ -3,9 +3,9 @@
 import { buildLevel } from './build-level.js';
 
 self.onmessage = (e) => {
-  const { level } = e.data;
+  const { level, key } = e.data;
   try {
-    self.postMessage({ level, data: buildLevel(level) });
+    self.postMessage({ level, data: buildLevel(level, key) });
   } catch (err) {
     self.postMessage({ level, error: String(err) });
   }
