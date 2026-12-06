@@ -43,6 +43,8 @@ All numbers live in `src/core/economy.js`.
 - Clearing a mine pays gold; Solid Rock also pays a diamond. Levels 1-10 pay double gold
   plus a diamond every other level, and levels 11-20 pay 1.5x, so it's easy at the start
   and harder later. Clearing without power-ups adds a bonus.
+- When a mine is cleared, its **Dynamite blasts**. Any loose gold nuggets (+5 gold) or gems
+  (+1 diamond) hidden in the 8 boxes around it are collected. Loot is more common early on.
 - **Compass** (40 gold): shows your next move and explains it.
 - **Treasure Map** (3 diamonds): reveals where one colour's treasure is. Rare on purpose.
 - New players get a starter pack (3 Compasses, 1 Treasure Map), gifts at levels 2, 3, 5,
