@@ -148,7 +148,7 @@ function seatedMiner(helmet) {
     idle(time) {
       const p = { ...SEATED };
       // looks around, shifts his weight, taps the rim, and blinks now and then
-      p.neck = [0.05 + Math.sin(time * 0.5 + 1) * 0.06, Math.sin(time * 0.7) * 0.45 + Math.sin(time * 1.9) * 0.06, 0];
+      p.neck = [0.05 + Math.sin(time * 0.5 + 1) * 0.06, Math.sin(time * 0.7) * 0.28 + Math.sin(time * 1.9) * 0.04, 0];
       p.head = [Math.sin(time * 0.6) * 0.06 - 0.04, Math.sin(time * 0.7 + 0.3) * 0.15, Math.sin(time * 0.4) * 0.04];
       p.spine = [-0.08 + Math.sin(time * 0.9) * 0.02, 0, Math.sin(time * 1.3) * 0.025];
       p.chest = [-0.05 + Math.sin(time * 1.8) * 0.012, 0, 0]; // breathing
@@ -163,6 +163,9 @@ function seatedMiner(helmet) {
     },
   };
 }
+
+// How long the cart takes to roll to the next station after a win.
+export const RIDE_SECONDS = 3.6;
 
 export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = false, interactive = true, helmet = 'classic', cartStyle = 'timber', intro = false, introDelay = 0, onDoubleTap } = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -395,7 +398,7 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
   const m = seatedMiner(helmet);
   m.root.scale.setScalar(0.95);
   m.root.position.set(0, 0.0, 0.1);
-  m.root.rotation.y = 0; // turned round in his seat, facing the player
+  m.root.rotation.y = Math.PI; // facing down the track, his back to the player
   cartGroup.add(m.root);
   scene.add(cartGroup);
   const lampTarget = new THREE.Object3D();
@@ -503,13 +506,13 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
       const prev = cartT;
       cartT = ride.from + (ride.to - ride.from) * e;
       spin = (cartT - prev) * 30;
-      focusT = cartT + 0.35;
+      if (!ride.keepFocus) focusT = cartT + 0.35;
       if (ride.target != null && k >= 0.62 && blastAt < 0) startBlast(ride.target);
       if (k >= 1) {
         const done = ride.resolve;
         const wasIntro = ride.target == null;
         ride = null;
-        if (wasIntro) done?.();
+        if (wasIntro) setTimeout(() => done?.(), 120);
         else setTimeout(done, 650);
       }
     }
@@ -625,7 +628,9 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
   let drag = null;
   const ray = new THREE.Raycaster();
   const ptr = new THREE.Vector2();
+  let busy = false;
   function onDown(e) {
+    if (busy) return;
     drag = { x: e.clientX, y: e.clientY, t: focusT, moved: false };
   }
   function onMove(e) {
@@ -664,6 +669,7 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
   let wheelSnap = 0;
   function onWheel(e) {
     e.preventDefault();
+    if (busy) return;
     focusT = Math.max(minT, Math.min(maxT, focusT + Math.sign(e.deltaY) * 0.25));
     clearTimeout(wheelSnap);
     wheelSnap = setTimeout(() => {
@@ -692,12 +698,25 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
     focus(lv) {
       focusT = Math.max(minT, Math.min(maxT, lv));
     },
+    // After a win: an unhurried roll to the next station, so the reward can sink in.
     rideTo(target, bonus = null) {
       haulPlan = bonus && (bonus.gold || bonus.diamonds) ? bonus : null;
       return new Promise((resolve) => {
         focusT = cartT + 0.35;
         camT = focusT;
-        ride = { from: cartT, to: target - 0.35, start: clock.elapsedTime + 0.25, duration: reduceMotion ? 0.6 : 2.4, target, resolve };
+        ride = { from: cartT, to: target - 0.35, start: clock.elapsedTime + 0.25, duration: reduceMotion ? 0.6 : RIDE_SECONDS, target, resolve };
+      });
+    },
+    // Replay: the cart whizzes along the rail to an earlier station.
+    rideBack(target) {
+      const to = target - 0.35;
+      const dist = Math.abs(to - cartT);
+      if (dist < 0.05) return Promise.resolve();
+      busy = true;
+      // The camera waits at the chosen station and the cart rolls in to it.
+      focusT = target;
+      return new Promise((resolve) => {
+        ride = { from: cartT, to, start: clock.elapsedTime + 0.05, duration: reduceMotion ? 0.3 : Math.min(2.4, 1.0 + dist * 0.18), target: null, keepFocus: true, easeOut: true, resolve };
       });
     },
     dispose() {

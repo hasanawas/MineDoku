@@ -310,10 +310,19 @@ function selectStation(lv) {
   button.dataset.play = lv;
 }
 
-function startSelected() {
-  if (modal.open || howto.open) return;
+let rolling = false;
+async function startSelected() {
+  if (modal.open || howto.open || rolling) return;
   play('tap');
-  startLevel(selectedStation);
+  const lv = selectedStation;
+  // Replaying an earlier mine: the cart whizzes back along the rail to it first.
+  if (lv < player.level && mine?.rideBack) {
+    rolling = true;
+    play('roll');
+    await mine.rideBack(lv);
+    rolling = false;
+  }
+  startLevel(lv);
 }
 
 async function mountMine() {
@@ -1475,7 +1484,7 @@ async function rideToNext(from, to, bonus) {
   let ride = null;
   try {
     if (!threeOk) throw new Error('no WebGL');
-    const { createMine } = await import('../three/mine.js');
+    const { createMine, RIDE_SECONDS } = await import('../three/mine.js');
     ride = createMine(overlay.querySelector('canvas'), {
       level: from,
       layerOf: (lv) => DIFFICULTIES.indexOf(levelInfo(Math.min(lv, to)).difficulty),
@@ -1484,8 +1493,10 @@ async function rideToNext(from, to, bonus) {
       helmet: player.equipped?.helmet,
       cartStyle: player.equipped?.cart,
     });
-    setTimeout(() => play('blast'), 1700);
-    if (haul) setTimeout(() => countUp(overlay.querySelector('.tally')), 2100);
+    // The blast goes off 62% of the way through the ride.
+    const blastMs = (0.25 + 0.62 * RIDE_SECONDS) * 1000;
+    setTimeout(() => play('blast'), blastMs);
+    if (haul) setTimeout(() => countUp(overlay.querySelector('.tally')), blastMs + 400);
     await ride.rideTo(to, bonus);
     overlay.classList.add('arrived');
     await new Promise((r) => setTimeout(r, haul ? 2200 : 700));
@@ -1648,6 +1659,11 @@ async function onAction(action, target) {
 document.addEventListener('click', (e) => {
   const target = e.target.closest('[data-action], [data-play]');
   if (!target || target.disabled) return;
+  if (target.id === 'play-button') {
+    selectedStation = Number(target.dataset.play);
+    startSelected();
+    return;
+  }
   if (target.dataset.play) {
     if (modal.open) modal.close();
     startLevel(Number(target.dataset.play));
