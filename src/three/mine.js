@@ -460,6 +460,7 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
   let focusT = level;
   let camT = reduceMotion ? level : level - 0.9; // the intro glides in
   let ride = null;
+  let home = level; // the station the cart belongs at
   let blastAt = -1;
   let blastCentre = new THREE.Vector3();
   const debrisState = [];
@@ -511,10 +512,19 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
       if (k >= 1) {
         const done = ride.resolve;
         const wasIntro = ride.target == null;
+        if (ride.target != null) home = ride.target;
         ride = null;
         if (wasIntro) setTimeout(() => done?.(), 120);
         else setTimeout(done, 650);
       }
+    }
+    else {
+      // Scrolling back along the track: the cart rolls with the view, but
+      // never past the player's own station.
+      const want = Math.min(home, focusT) - 0.35;
+      const prev = cartT;
+      cartT += (want - cartT) * Math.min(1, dt * 3.2);
+      spin = (cartT - prev) * 30;
     }
     placeCart(cartT, spin);
 
@@ -711,11 +721,10 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
     // forward along the rail, faster than a normal ride, to the player's level.
     rushTo(target) {
       const to = target - 0.35;
-      const from = Math.min(cartT, focusT - 1.2);
+      const from = cartT;
       const dist = to - from;
-      if (dist < 0.5) return Promise.resolve();
+      if (dist < 0.3) return Promise.resolve();
       busy = true;
-      cartT = from;
       return new Promise((resolve) => {
         ride = { from, to, start: clock.elapsedTime + 0.05, duration: reduceMotion ? 0.3 : Math.min(2.6, 0.9 + dist * 0.25), target: null, resolve };
       });
