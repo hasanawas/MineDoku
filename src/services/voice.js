@@ -6,19 +6,16 @@
 // list them in CLIPS below (for example 'what-a-find.mp3'). Recorded clips are
 // used instead of the browser voice whenever they are listed.
 import { getSetting } from './settings.js';
-import { play, duck } from './sound.js';
+import { play, duck, preloadSfx } from './sound.js';
 
-// Cheers in Hasan's commentator voice. "Fantastic", "Superb", "Oh, that is
-// absolutely fantastic" and "What a way to finish" are cut from his own
-// Higgsfield recording; the rest were voiced from that recording with the
-// open-source Chatterbox model (MIT). The text shown on screen and the clip
-// spoken always come from the same pick.
+// Cheers in Hasan's commentator voice (his Higgsfield recordings). The text
+// shown on screen and the clip spoken always come from the same pick.
 const CHEERS = {
-  find: ['Fantastic', 'Superb', 'Absolutely brilliant', 'Oh, what a find', 'That is magnificent', 'Simply wonderful', "Oh, that's amazing", 'Well spotted there', 'Oh, look at that', 'Spectacular stuff', 'Marvellous work', 'That is terrific', 'Beautiful digging', 'Oh, pure class', 'What a beauty', 'Simply outstanding'],
-  rare: ['That is unbelievable', 'Absolutely incredible', 'What a treasure', 'Sensational stuff'],
-  streak: ["You're on fire", 'Simply unstoppable', 'And another one'],
+  find: ['Fantastic', 'Superb', 'Absolutely brilliant', 'Oh, what a find', 'That is magnificent', 'Simply wonderful', "Oh, that's amazing", 'Well spotted there', 'Oh, look at that', 'Spectacular stuff', 'Marvellous work', 'That is terrific', 'Beautiful digging', 'Oh, pure class', 'What a beauty', 'Simply outstanding', 'Struck gold', 'What a dig', "You're a natural", 'Sharp eyes', 'Brilliant logic', 'Smart move', 'Nailed it', 'Deep thinking', "That's the spot", 'Clever, very clever', 'Right on target', 'Gem of a move', 'Rock solid', 'Golden touch'],
+  rare: ['That is unbelievable', 'Absolutely incredible', 'What a treasure', 'Sensational stuff', 'Pure treasure'],
+  streak: ["You're on fire", 'Simply unstoppable', 'And another one', 'Keep digging'],
   almost: ['Just one more to go', 'Almost there now'],
-  last: ['Oh, that is absolutely fantastic', 'What a way to finish', 'Absolutely phenomenal', 'A true champion'],
+  last: ['Oh, that is absolutely fantastic', 'What a way to finish', 'Absolutely phenomenal', 'A true champion', 'Top miner', 'You cracked it', 'Masterful', 'What a legend'],
 };
 const slug = (w) => w.toLowerCase().replace(/[^a-z]+/g, '-').replace(/^-|-$/g, '');
 const clipOf = (kind, word) => `${kind}-${slug(word)}.mp3`;
@@ -39,6 +36,7 @@ function clipAudio(file) {
 // Warms up the next word of each kind, so a shout lands with no delay
 // without downloading every clip up front.
 export function preloadVoice() {
+  preloadSfx(['sfx-click', 'sfx-dig', 'sfx-find', 'sfx-find-big', 'sfx-wrong', 'sfx-heart', 'sfx-level', 'sfx-compass', 'sfx-map', 'sfx-stamp', 'sfx-blast', 'sfx-coin', 'sfx-reward', 'sfx-win', 'sfx-cart']);
   if (typeof Audio === 'undefined') return;
   for (const kind of Object.keys(CHEERS)) clipAudio(clipOf(kind, peek(kind)));
 }
@@ -122,7 +120,8 @@ export function commentate(kind) {
   const word = draw(kind);
   play(kind === 'find' || kind === 'streak' ? 'sting' : 'bigSting');
   duck(kind === 'find' ? 2.6 : 3.4);
-  if (getSetting('voice')) playClip(clipOf(kind, word));
+  // The voice comes in as the chime peaks, so both are heard.
+  if (getSetting('voice')) setTimeout(() => playClip(clipOf(kind, word)), 320);
   return word;
 }
 

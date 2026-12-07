@@ -1,5 +1,6 @@
-// Sound effects and music, synthesised with the Web Audio API so there are no
-// audio files to license or download. Browsers only allow sound after the
+// Sound effects and music. Small clicks and the music are synthesised with the
+// Web Audio API; the bigger effects are recorded files in src/assets/sfx/
+// (made with scripts/sfx, numpy synthesis, no licences needed). Browsers only allow sound after the
 // player has tapped or pressed a key, so audio starts on the first interaction.
 import { getSetting, onSettingChange } from './settings.js';
 
@@ -80,58 +81,44 @@ function knock(from, to, dur, gain) {
   o.stop(t + dur + 0.02);
 }
 
-// A magical sparkle: fast rising bell notes over a soft major chord.
-function sparkle({ big = false } = {}) {
-  const run = big ? [N.C5, N.E5, N.G5, N.C6, N.E6, 1567.98, 2093] : [N.G5, N.C6, N.E6, 2093];
-  run.forEach((f, k) => {
-    note(f, { at: k * 0.045, dur: 0.5, gain: 0.07 });
-    note(f * 2, { at: k * 0.045, dur: 0.25, gain: 0.015 });
-  });
-  const chord = big ? [N.C4, N.E4, N.G4, N.C5] : [N.C4, N.G4, N.E5];
-  chord.forEach((f) => note(f, { at: 0.02, dur: big ? 1.6 : 1.1, gain: 0.045, type: 'triangle' }));
-  noise({ at: 0.05, dur: big ? 0.9 : 0.6, gain: 0.05, from: 9000, to: 5000 });
-}
-
-// A sad trombone: four falling notes with a wobble on the last.
-function sadTrombone(at = 0) {
-  const ac = audio();
-  if (!ac) return;
-  const notes = [311.13, 293.66, 277.18, 261.63];
-  notes.forEach((freq, k) => {
-    const t = ac.currentTime + at + k * 0.32;
-    const len = k === 3 ? 0.9 : 0.3;
-    const o = ac.createOscillator();
-    const f = ac.createBiquadFilter();
-    const g = ac.createGain();
-    o.type = 'sawtooth';
-    o.frequency.setValueAtTime(freq / 2, t);
-    if (k === 3) {
-      const vib = ac.createOscillator();
-      const vg = ac.createGain();
-      vib.frequency.value = 6;
-      vg.gain.value = 4;
-      vib.connect(vg).connect(o.frequency);
-      vib.start(t + 0.15);
-      vib.stop(t + len);
-      o.frequency.linearRampToValueAtTime(freq / 2 - 8, t + len);
-    }
-    f.type = 'lowpass';
-    f.frequency.value = 900;
-    f.Q.value = 2;
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(0.14, t + 0.04);
-    g.gain.setValueAtTime(0.12, t + len - 0.08);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + len);
-    o.connect(f).connect(g).connect(master);
-    o.start(t);
-    o.stop(t + len + 0.05);
-  });
-}
 
 const N = { C4: 261.63, E4: 329.63, G4: 392, A4: 440, C5: 523.25, D5: 587.33, E5: 659.25, G5: 783.99, A5: 880, C6: 1046.5, E6: 1318.5 };
 
+// Recorded effects in src/assets/sfx/, decoded once into Web Audio buffers so
+// they play instantly and mix with the synthesised ones.
+const SAMPLES = {};
+function loadSample(name) {
+  const ac = audio();
+  if (!ac) return null;
+  if (!SAMPLES[name]) {
+    SAMPLES[name] = fetch(new URL(`../assets/sfx/${name}.mp3`, import.meta.url))
+      .then((r) => r.arrayBuffer())
+      .then((b) => new Promise((ok, no) => ac.decodeAudioData(b, ok, no)))
+      .catch(() => null);
+  }
+  return SAMPLES[name];
+}
+function sample(name, gain = 0.8) {
+  const p = loadSample(name);
+  p?.then((buf) => {
+    if (!buf) return;
+    const src = ctx.createBufferSource();
+    const g = ctx.createGain();
+    g.gain.value = gain;
+    src.buffer = buf;
+    src.connect(g).connect(master);
+    src.start();
+  });
+}
+// Decodes the given effects ahead of time (after the first tap).
+export function preloadSfx(names) {
+  if (unlocked) names.forEach(loadSample);
+  else pendingPreload.push(...names);
+}
+const pendingPreload = [];
+
 const SFX = {
-  tap: () => note(N.A5, { dur: 0.06, gain: 0.05, type: 'triangle' }),
+  tap: () => sample('sfx-click', 0.5),
   // Ticking a cross: a crisp chalk click with a little wooden knock.
   cross: () => {
     noise({ dur: 0.035, gain: 0.28, from: 7000, to: 2500 });
@@ -142,64 +129,34 @@ const SFX = {
     noise({ dur: 0.025, gain: 0.12, from: 4000, to: 1500 });
     knock(560, 380, 0.07, 0.1);
   },
-  find: () => {
-    note(N.E5, { dur: 0.35, gain: 0.14 });
-    note(N.A5, { at: 0.07, dur: 0.45, gain: 0.12 });
-    note(N.E6, { at: 0.14, dur: 0.6, gain: 0.07 });
-  },
-  rare: () => [N.C5, N.E5, N.G5, N.C6, N.E6].forEach((f, k) => note(f, { at: k * 0.06, dur: 0.7, gain: 0.1 })),
+  find: () => sample('sfx-dig', 0.8),
+  rare: () => sample('sfx-dig', 0.9),
   wrong: () => {
     note(140, { dur: 0.25, gain: 0.22, type: 'triangle' });
     noise({ dur: 0.18, gain: 0.12, from: 600, to: 100 });
   },
-  hint: () => [N.G4, N.D5].forEach((f, k) => note(f, { at: k * 0.08, dur: 0.4, gain: 0.08 })),
-  coin: () => [N.E6, N.A5].forEach((f, k) => note(f * 1.5, { at: k * 0.05, dur: 0.18, gain: 0.06, type: 'triangle' })),
-  blast: () => {
-    note(55, { dur: 0.8, gain: 0.5 });
-    noise({ dur: 0.9, gain: 0.6, from: 2400, to: 80 });
-  },
-  win: () => [N.C5, N.E5, N.G5, N.C6].forEach((f, k) => note(f, { at: k * 0.11, dur: 0.6, gain: 0.11 })),
+  hint: () => sample('sfx-compass', 0.7),
+  coin: () => sample('sfx-coin', 0.6),
+  blast: () => sample('sfx-blast', 1),
+  win: () => sample('sfx-win', 0.8),
   // Behind the commentator: a bright rising sparkle with a warm chord.
-  sting: () => sparkle(),
+  sting: () => sample('sfx-find', 0.85),
   // Level start: a deep drum hit, a cymbal shimmer and a rising chord.
-  levelStart: () => {
-    note(55, { dur: 0.7, gain: 0.5 });
-    note(82, { at: 0.02, dur: 0.4, gain: 0.25, type: 'triangle' });
-    noise({ dur: 1.1, gain: 0.12, from: 9000, to: 3000 });
-    [N.C4, N.G4, N.C5, N.E5, N.G5].forEach((f, k) => note(f, { at: 0.12 + k * 0.07, dur: 0.9, gain: 0.07 }));
-  },
-  bigSting: () => sparkle({ big: true }),
-  sad: () => sadTrombone(0.15),
+  levelStart: () => sample('sfx-level', 0.85),
+  bigSting: () => sample('sfx-find-big', 0.9),
+  sad: () => sample('sfx-wrong', 0.85),
   // A cart rumbling along the rails, then braking.
-  roll: () => {
-    noise({ at: 0.3, dur: 3.2, gain: 0.18, from: 380, to: 140 });
-    [0.6, 1.1, 1.55, 1.95, 2.3, 2.6].forEach((at) => note(70, { at, dur: 0.09, gain: 0.12, type: 'triangle' })); // rail joints
-    note(1900, { at: 2.9, dur: 0.5, gain: 0.025, type: 'sawtooth' }); // brake squeal
-  },
-  heartbreak: () => {
-    noise({ dur: 0.12, gain: 0.25, from: 4000, to: 800 }); // the crack
-    note(220, { at: 0.02, dur: 0.25, gain: 0.12, type: 'triangle' });
-  },
+  roll: () => sample('sfx-cart', 0.6),
+  heartbreak: () => sample('sfx-heart', 0.75),
   // Old paper unrolling.
-  paper: () => {
-    [0, 0.07, 0.15, 0.22].forEach((at, k) => noise({ at, dur: 0.09, gain: 0.09 - k * 0.012, from: 5200, to: 2400 }));
-  },
+  paper: () => sample('sfx-map', 0.6),
   // An ink stamp thudding onto the map.
-  stamp: () => {
-    note(110, { dur: 0.18, gain: 0.22, type: 'triangle' });
-    noise({ dur: 0.07, gain: 0.18, from: 1800, to: 300 });
-  },
+  stamp: () => sample('sfx-stamp', 0.7),
   // A lost heart: a glassy crack, crystal shards tinkling, then a whoosh as it flies off.
-  heartfly: () => {
-    noise({ dur: 0.08, gain: 0.3, from: 6000, to: 1500 });
-    [2637, 3136, 2349, 3520, 2093].forEach((f, k) => note(f, { at: 0.03 + k * 0.045, dur: 0.22, gain: 0.035, type: 'triangle' }));
-    note(330, { at: 0.02, dur: 0.35, gain: 0.1, type: 'triangle' });
-    note(247, { at: 0.12, dur: 0.45, gain: 0.08, type: 'triangle' });
-    noise({ at: 0.22, dur: 0.55, gain: 0.14, from: 500, to: 3200 });
-  },
+  heartfly: () => sample('sfx-heart', 0.75),
   // a warm little 'nice one' for a smart cross
   nice: () => [N.E5, N.A5].forEach((f, k) => note(f, { at: k * 0.09, dur: 0.32, gain: 0.07, type: 'triangle' })),
-  reward: () => [N.G5, N.C6, N.E6].forEach((f, k) => note(f, { at: k * 0.08, dur: 0.35, gain: 0.07, type: 'triangle' })),
+  reward: () => sample('sfx-reward', 0.6),
 };
 
 // Lowers the music for a moment so a cheer can be heard.
@@ -270,6 +227,7 @@ export function initSound() {
   const unlock = () => {
     unlocked = true;
     audio();
+    pendingPreload.splice(0).forEach(loadSample);
     syncMusic();
     window.removeEventListener('pointerdown', unlock);
     window.removeEventListener('keydown', unlock);

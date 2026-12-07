@@ -524,7 +524,6 @@ async function shopBuy(id) {
 async function shopEquip(id) {
   if (!equip(player, id)) return;
   await save();
-  play('tap');
   if (document.body.classList.contains('on-landing')) mountMine();
   openShop(shopTab);
 }
@@ -1758,6 +1757,13 @@ async function onAction(action, target) {
       return paintBoard();
   }
 }
+
+// Every button gives a soft wooden click (board cells and Play have their own sounds).
+document.addEventListener('pointerdown', (e) => {
+  const b = e.target.closest('button, [role="button"], summary, input.switch');
+  if (!b || b.disabled || b.matches('[data-cell], #play-button')) return;
+  play('tap');
+});
 
 document.addEventListener('click', (e) => {
   const target = e.target.closest('[data-action], [data-play]');
