@@ -4868,3 +4868,18 @@ body.on-landing .topbar {
   text-align: center;
   text-decoration: none;
 }
+
+/* The landing is pinned to the screen itself, so nothing (the browser bar
+   showing or hiding, a focus jump) can slide it up and hide the top bar. */
+body.on-landing .landing {
+  position: fixed;
+  inset: 0;
+  height: auto;
+}
+body.on-landing .topbar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 3;
+}
