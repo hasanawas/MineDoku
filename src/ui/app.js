@@ -33,7 +33,7 @@ import { getCurrentUser } from '../services/auth.js';
 import { adsEnabled, showRewarded, showInterstitial, mountBanner } from '../services/ads.js';
 import { play, initSound } from '../services/sound.js';
 import { getSetting, setSetting } from '../services/settings.js';
-import { commentate, stopNarration, preloadVoice } from '../services/voice.js';
+import { commentate, preloadVoice } from '../services/voice.js';
 import { howToHtml, mountWalkthrough } from './tutorial.js';
 import { cover, reveal, transition, curtainNote, curtainCovered } from './curtain.js';
 
@@ -421,7 +421,7 @@ function openSettings() {
     <div class="settings">
       ${row('sound', 'Sound effects', 'Digs, finds and blasts')}
       ${row('music', 'Music', 'Quiet background music')}
-      ${row('voice', 'Voice', 'Cheers like "Impressive" and "Fantastic" when you find a treasure')}
+      ${row('voice', 'Voice', 'The commentator cheers every treasure you find')}
       ${row('autoCross', 'Auto-cross around finds', 'Crosses out the row, column, colour and 8 boxes around each find')}
     </div>
     ${window.Capacitor ? '' : `<a class="apk-link" href="${TEST_APK_URL}" download>Download the Android test app (APK)</a>`}
@@ -865,12 +865,11 @@ function celebrate(i) {
   play(rare ? 'rare' : 'find');
   const found = game.solution.filter((j) => session.marks[j] === DUG).length;
   const last = found === game.size;
-  // The win sequence has its own cheer once the dynamite blows.
-  if (last) return;
   const now = performance.now();
   const quick = now - lastFindAt < 7000 && found > 1;
   lastFindAt = now;
-  const kind = rare ? 'rare' : found === game.size - 1 ? 'almost' : quick ? 'streak' : 'find';
+  // Every treasure gets a cheer, the last one included.
+  const kind = last ? 'last' : rare ? 'rare' : found === game.size - 1 ? 'almost' : quick ? 'streak' : 'find';
   const word = commentate(kind);
 
   document.querySelector('.find-burst')?.remove();
@@ -895,7 +894,6 @@ function celebrate(i) {
 
 function wrongDig(i) {
   play('sad');
-  commentate('miss');
   session.lives--;
   session.history = session.history.filter((step) => !step.some(([j]) => j === i));
   session.marks[i] = RUBBLE;
@@ -1406,7 +1404,6 @@ async function checkWin() {
       ${!wasReplay && adsEnabled() && left.doubleGold > 0 ? `<button class="rw-ad" data-action="ad-double" id="ad-double"><span class="rw-ad-tag">AD</span><span>Double your gold</span><b>×2</b></button>` : ''}`,
     after: blastDone.then(() => {
       play('win');
-      commentate('last');
     }),
   });
   await shown;
@@ -1805,7 +1802,6 @@ async function openHowTo() {
 
 howto.addEventListener('close', () => {
   walkthrough?.stop();
-  stopNarration();
   localStorage.setItem(SEEN_HOWTO, '1');
   if (player.isNew) {
     player.isNew = false;
