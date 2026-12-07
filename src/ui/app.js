@@ -268,6 +268,7 @@ function renderHomeNow() {
   session?.stopTimer?.();
   session = null;
   document.body.classList.add('on-landing');
+  window.scrollTo(0, 0);
   document.body.classList.remove('in-game');
   const level = player.level;
 
