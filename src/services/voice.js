@@ -8,17 +8,19 @@
 import { getSetting } from './settings.js';
 import { play, duck } from './sound.js';
 
-// Cheers recorded with Kokoro (Apache-2.0), voice am_michael, the same natural
-// voice as How to play: one drawn-out word or short phrase each. The word shown
-// on screen and the word spoken always come from the same pick.
+// Cheers in Hasan's commentator voice. "Fantastic", "Superb", "Oh, that is
+// absolutely fantastic" and "What a way to finish" are cut from his own
+// Higgsfield recording; the rest were voiced from that recording with the
+// open-source Chatterbox model (MIT). The text shown on screen and the clip
+// spoken always come from the same pick.
 const CHEERS = {
-  find: ['Impressive', 'Fantastic', 'Brilliant', 'Magnificent', 'Superb', 'Outstanding', 'Wonderful', 'Amazing', 'Spectacular', 'Beautiful', 'Excellent', 'Marvellous', 'Terrific', 'Splendid', 'Glorious', 'Awesome', 'Stunning', 'Fabulous', 'Remarkable', 'Tremendous', 'Well spotted', 'Great find', 'Spot on', 'Nice dig', 'Sharp eyes', 'Nailed it'],
-  rare: ['Unbelievable', 'Incredible', 'Sensational', 'Extraordinary', 'Breathtaking', 'Jackpot'],
-  streak: ['On fire', 'Unstoppable', 'What a streak', 'Keep it going'],
-  almost: ['One more to go', 'Almost there', 'Nearly there'],
-  last: ['Champion', 'Phenomenal', 'Legendary', 'Masterful'],
+  find: ['Fantastic', 'Superb', 'Absolutely brilliant', 'Oh, what a find', 'That is magnificent', 'Simply wonderful', "Oh, that's amazing", 'Well spotted there', 'Oh, look at that', 'Spectacular stuff', 'Marvellous work', 'That is terrific', 'Beautiful digging', 'Oh, pure class', 'What a beauty', 'Simply outstanding'],
+  rare: ['That is unbelievable', 'Absolutely incredible', 'What a treasure', 'Sensational stuff'],
+  streak: ["You're on fire", 'Simply unstoppable', 'And another one'],
+  almost: ['Just one more to go', 'Almost there now'],
+  last: ['Oh, that is absolutely fantastic', 'What a way to finish', 'Absolutely phenomenal', 'A true champion'],
 };
-const slug = (w) => w.toLowerCase().replace(/[^a-z]+/g, '-');
+const slug = (w) => w.toLowerCase().replace(/[^a-z]+/g, '-').replace(/^-|-$/g, '');
 const clipOf = (kind, word) => `${kind}-${slug(word)}.mp3`;
 const MISS_CLIPS = ['miss-01.mp3', 'miss-02.mp3', 'miss-03.mp3', 'miss-04.mp3'];
 const MISS_LINES = ['Oh no! So close!', 'Ooh, that is unlucky!', 'Oh, that hurts!', 'Not this time!'];

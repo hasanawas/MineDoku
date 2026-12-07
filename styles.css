@@ -5142,3 +5142,11 @@ body.on-landing .topbar {
 @keyframes boot-grow {
   to { transform: scale(1.12); }
 }
+
+/* Cheers are short phrases now ("Spectacular stuff"): keep them on screen. */
+.find-burst .word {
+  max-width: 90vw;
+  text-align: center;
+  line-height: 1.05;
+  text-wrap: balance;
+}
