@@ -3,6 +3,8 @@
 import * as THREE from 'three';
 import { timberTexture } from './textures.js';
 import { RoundedBoxGeometry } from '../vendor/three/RoundedBoxGeometry.js';
+import { stone, platinum } from './gems.js';
+import { ancientChest, pharaohMask, dragonEgg, mountainCrown } from './mythicals.js';
 
 // Small deterministic noise so rocks and nuggets look the same every time.
 function hash(x, y, z) {
@@ -616,12 +618,18 @@ export const BUILDERS = {
   dynamite,
   gold,
   silver,
-  torch,
-  pickaxe,
-  crystal,
   fossil,
-  ruby,
-  diamond,
+  ruby: () => stone('ruby'),
+  diamond: () => stone('diamond'),
+  emerald: () => stone('emerald'),
+  sapphire: () => stone('sapphire'),
+  garnet: () => stone('garnet'),
+  topaz: () => stone('topaz'),
+  platinum,
+  'ancient-chest': ancientChest,
+  'pharaoh-mask': pharaohMask,
+  'dragon-egg': dragonEgg,
+  'mountain-crown': mountainCrown,
   compass,
   map: treasureMap,
   heart,

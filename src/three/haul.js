@@ -6,6 +6,7 @@ import { RoomEnvironment } from '../vendor/three/RoomEnvironment.js';
 import { rockTexture, gravelTexture, timberTexture } from './textures.js';
 import { BUILDERS } from './models.js';
 import * as T from './treasure.js';
+import { gemCubes, applyGemEnv } from './gems.js';
 
 export function createHaul(canvas, { gold = 0, gems = 0, finds = [], reduceMotion = false, bottomInset = () => 0 } = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
@@ -121,6 +122,7 @@ export function createHaul(canvas, { gold = 0, gems = 0, finds = [], reduceMotio
 
   // The level's treasures in an arc in front of the chest.
   const shown = [];
+  const cubes = gemCubes(renderer);
   finds.forEach((id, k) => {
     const build = BUILDERS[id];
     if (!build) return;
@@ -136,6 +138,7 @@ export function createHaul(canvas, { gold = 0, gems = 0, finds = [], reduceMotio
     holder.userData = { baseY: 0.45, phase: k * 0.7, delay: 0.3 + k * 0.12 };
     holder.scale.setScalar(0.001);
     holder.traverse((o) => o.isMesh && (o.castShadow = true));
+    applyGemEnv(holder, cubes);
     scene.add(holder);
     shown.push(holder);
   });
@@ -349,6 +352,7 @@ export function createHaul(canvas, { gold = 0, gems = 0, finds = [], reduceMotio
         });
       });
       env.dispose();
+      cubes.dispose();
       pmrem.dispose();
       renderer.dispose();
       renderer.forceContextLoss();

@@ -329,7 +329,7 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
     const frame = timberFrame(4.4, 3.2);
     g.add(frame);
     const state = lv < level ? 'cleared' : lv === level ? 'current' : 'locked';
-    const tex = keep(signTexture(lv, state, lv === level ? 'Your level' : state === 'cleared' ? `Level ${lv}` : 'Unexplored'));
+    const tex = keep(signTexture(lv, state, lv === level ? 'Your level' : `Level ${lv}`));
     const sign = new THREE.Mesh(keep(new THREE.BoxGeometry(1.5, 0.75, 0.06)), [
       railMat,
       railMat,

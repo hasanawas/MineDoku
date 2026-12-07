@@ -49,7 +49,7 @@ test('daily chest streak continues on consecutive days and resets after a gap', 
 test('rewarded ads are capped per day', () => {
   const p = newPlayer();
   for (let i = 0; i < AD_LIMITS.compassPerDay; i++) assert.ok(rewardAdWatched(p, '2026-12-01', 'compass'));
-  assert.equal(rewardAdWatched(p, '2026-12-01', 'compass'), false);
+  assert.ok(!rewardAdWatched(p, '2026-12-01', 'compass'));
   assert.equal(adsLeft(p, '2026-12-02').compass, AD_LIMITS.compassPerDay);
 });
 
@@ -113,4 +113,40 @@ test('shop: power-ups stack, cosmetics are bought once and equipped', async () =
   assert.ok(equip(p, 'helmet-classic') && p.equipped.helmet === 'classic');
   assert.equal(buyShopItem(p, 'cart-golden'), false, 'too expensive');
   assert.equal(equip(p, 'cart-golden'), false, 'not owned');
+});
+
+test('free gold and diamond ads pay out, ease after level 20, and have daily limits', () => {
+  const p = newPlayer();
+  const day = '2026-12-01';
+  assert.deepEqual(rewardAdWatched(p, day, 'freeGold'), { gold: 100 });
+  assert.equal(p.gold, 100);
+  assert.deepEqual(rewardAdWatched(p, day, 'freeDiamond'), { diamonds: 1 });
+  assert.equal(p.diamonds, 1);
+  p.level = 25;
+  assert.deepEqual(rewardAdWatched(p, day, 'freeGold'), { gold: 70 });
+  for (let i = 2; i < AD_LIMITS.freeGoldPerDay; i++) rewardAdWatched(p, day, 'freeGold');
+  assert.equal(adsLeft(p, day).freeGold, 0);
+  assert.ok(!rewardAdWatched(p, day, 'freeGold'));
+  assert.equal(adsLeft(p, '2026-12-02').freeGold, AD_LIMITS.freeGoldPerDay);
+});
+
+test('a Mythical in the mine pays its gold and diamonds once', () => {
+  const p = newPlayer();
+  p.level = 50;
+  const { reward } = completeLevel(p, { level: 50, time: 60, usedPowerUps: true, items: ['gold', 'ancient-chest'] });
+  assert.equal(reward.mythical.id, 'ancient-chest');
+  assert.ok(reward.gold >= 300 && reward.diamonds >= 5);
+  const again = completeLevel(p, { level: 50, time: 60, usedPowerUps: true, items: ['gold', 'ancient-chest'] });
+  assert.equal(again.reward.mythical, undefined);
+});
+
+test('the daily chest can be doubled by an ad only after it is opened', () => {
+  const p = newPlayer();
+  const day = '2026-12-01';
+  assert.equal(adsLeft(p, day).doubleDaily, 0);
+  claimDaily(p, day);
+  const before = p.gold;
+  assert.ok(rewardAdWatched(p, day, 'doubleDaily'));
+  assert.equal(p.gold, before + 20);
+  assert.ok(!rewardAdWatched(p, day, 'doubleDaily'));
 });

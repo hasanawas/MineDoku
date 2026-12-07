@@ -1,4 +1,4 @@
-import { DIFFICULTIES, UNLOCK_AT, levelInfo, firstLevelOfSize } from '../core/schedule.js';
+import { DIFFICULTIES, UNLOCK_AT, levelInfo } from '../core/schedule.js';
 import { EMPTY, RUBBLE, DUG, loadLevel, findConflicts, isSolved, hintFor, treasureOfVein, isSmartCross } from '../core/game.js';
 import {
   PRICES,
@@ -19,6 +19,7 @@ import {
   buyShopItem,
   equip,
   describeReward,
+  freeGoldFor,
   blastLoot,
   lootValue,
   addReward,
@@ -27,7 +28,7 @@ import {
 } from '../core/economy.js';
 import { ITEMS, ITEM_BY_ID, VEIN_COLOURS, RUBBLE_ICON, COMPASS_ICON, MAP_ICON, UI } from './items.js';
 import { MINER_SCENE } from './miner.js';
-import { RARE_BY_SIZE } from '../core/treasures.js';
+import { newAt, isRare, isMythical, TREASURE_BY_ID } from '../core/treasures.js';
 import { loadPlayer, savePlayer } from '../services/progress.js';
 import { getCurrentUser } from '../services/auth.js';
 import { adsEnabled, showRewarded, showInterstitial, mountBanner } from '../services/ads.js';
@@ -53,7 +54,7 @@ let threeOk = true;
 // The 3D pictures of every treasure, power-up and shop item are rendered ahead
 // of time (scripts/render-art.cjs) into src/assets/art, so the phone never has
 // to draw them while the game loads.
-const ART_IDS = ['dynamite', 'gold', 'silver', 'torch', 'pickaxe', 'crystal', 'fossil', 'ruby', 'diamond', 'compass', 'map', 'heart', 'chest', 'pack', 'helmet-classic', 'helmet-ember', 'helmet-cobalt', 'helmet-frost', 'helmet-golden', 'cart-timber', 'cart-iron', 'cart-copper', 'cart-golden'];
+const ART_IDS = ['dynamite', 'silver', 'gold', 'garnet', 'topaz', 'fossil', 'platinum', 'emerald', 'sapphire', 'ruby', 'diamond', 'ancient-chest', 'pharaoh-mask', 'dragon-egg', 'mountain-crown', 'compass', 'map', 'heart', 'chest', 'pack', 'helmet-classic', 'helmet-ember', 'helmet-cobalt', 'helmet-frost', 'helmet-golden', 'cart-timber', 'cart-iron', 'cart-copper', 'cart-golden'];
 const artUrl = (id) => `src/assets/art/${id}.webp`;
 async function ensureArt(ids) {
   for (const id of ids) if (!ART[id] && ART_IDS.includes(id)) ART[id] = artUrl(id);
@@ -83,24 +84,13 @@ async function loadArt() {
 let player = null;
 let session = null; // the level being played
 
-// A treasure takes the colour of the vein it was found in (a purple vein gives a
-// purple crystal), so it's clear at a glance which colour it belongs to. The
-// picture keeps its own light and shading; only its colour changes.
-function veinTint(hex) {
-  const n = parseInt(hex.slice(1), 16);
-  let r = (n >> 16) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
-  const max = Math.max(r, g, b), min = Math.min(r, g, b);
-  let h = 0;
-  const d = max - min;
-  if (d) h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
-  h = Math.round(h * 60 + 360) % 360;
-  const sat = d ? Math.min(95, Math.round((d / (1 - Math.abs(max + min - 1))) * 100) + 20) : 0;
-  return `hsl(${h} ${sat}% 58%)`;
-}
+// A found treasure keeps its real colour (a ruby stays red), with a soft glow
+// in its vein's colour behind it, so it's clear at a glance which colour it
+// belongs to.
 function tintedIcon(item, veinHex) {
   const src = ART[item.id];
   if (!src || !veinHex) return item.icon;
-  return `<img src="${src}" alt="" draggable="false" /><i class="tint" style="--tint:${veinTint(veinHex)};-webkit-mask-image:url(${src});mask-image:url(${src})"></i>`;
+  return `<i class="vglow" style="--glow:${veinHex}"></i><img src="${src}" alt="" draggable="false" />`;
 }
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -422,7 +412,6 @@ function openSettings() {
       ${row('sound', 'Sound effects', 'Digs, finds and blasts')}
       ${row('music', 'Music', 'Quiet background music')}
       ${row('voice', 'Voice', 'The commentator cheers every treasure you find')}
-      ${row('autoCross', 'Auto-cross around finds', 'Crosses out the row, column, colour and 8 boxes around each find')}
     </div>
     ${window.Capacitor ? '' : `<a class="apk-link" href="${TEST_APK_URL}" download>Download the Android test app (APK)</a>`}
     <p class="muted credits">Miner's face: "Infinite" head scan by Lee Perry-Smith, CC BY 3.0</p>
@@ -455,11 +444,12 @@ function welcome() {
 // ---------- Shop ----------
 
 const SHOP_TABS = [
+  { id: 'free', name: 'Free' },
   { id: 'powerup', name: 'Power-ups' },
   { id: 'helmet', name: 'Helmets' },
   { id: 'cart', name: 'Carts' },
 ];
-let shopTab = 'powerup';
+let shopTab = 'free';
 
 function priceHtml(price) {
   return Object.entries(price)
@@ -467,8 +457,47 @@ function priceHtml(price) {
     .join('');
 }
 
+// The Free tab: rewarded ads for gold, a diamond, a Compass, and doubling
+// today's daily chest. Shown first while any are left today.
+function freeCards() {
+  const left = adsLeft(player, today());
+  const cards = [
+    { kind: 'freeGold', art: 'gold', name: `${freeGoldFor(player.level)} gold`, note: 'Watch a short ad', left: left.freeGold },
+    { kind: 'freeDiamond', art: 'diamond', name: '1 diamond', note: 'Watch a short ad', left: left.freeDiamond },
+    { kind: 'compass', art: 'compass', name: 'A Compass', note: 'Watch a short ad', left: left.compass },
+    { kind: 'doubleDaily', art: 'chest', name: 'Daily chest ×2', note: "Get today's chest again", left: left.doubleDaily },
+  ].filter((c) => c.left > 0);
+  if (!adsEnabled() || !cards.length) return '<p class="muted small shop-empty">No more free rewards today. Come back tomorrow!</p>';
+  return `<ul class="shop-grid">${cards
+    .map(
+      (c) => `<li class="shop-card free">
+        <div class="shop-art">${ART[c.art] ? `<img src="${ART[c.art]}" alt="" />` : ''}</div>
+        <strong>${esc(c.name)}</strong>
+        <span class="muted small">${esc(c.note)} · ${c.left} left today</span>
+        <button class="small primary ad-btn" data-action="ad-free" data-kind="${c.kind}"><span class="rw-ad-tag">AD</span>Free</button>
+      </li>`
+    )
+    .join('')}</ul>`;
+}
+
 async function openShop(tab = shopTab) {
   shopTab = tab;
+  if (tab === 'free') {
+    await ensureArt(['gold', 'diamond', 'compass', 'chest']);
+    openModal(`
+    <div class="shop">
+      <header class="shop-head">
+        <h2>Shop</h2>
+        ${walletHtml().replace('data-action="shop"', 'data-action="none" tabindex="-1"')}
+      </header>
+      <nav class="shop-tabs" role="tablist">
+        ${SHOP_TABS.map((t) => `<button role="tab" class="${t.id === tab ? 'active' : ''}" aria-selected="${t.id === tab}" data-action="shop-tab" data-tab="${t.id}">${t.name}</button>`).join('')}
+      </nav>
+      ${freeCards()}
+      <div class="win-actions"><button class="primary" data-action="close-modal">Done</button></div>
+    </div>`);
+    return;
+  }
   const items = SHOP.filter((x) => x.kind === tab);
   const ids = items.map((x) => x.id);
   if (tab !== 'powerup') ids.push(`${tab}-${tab === 'helmet' ? 'classic' : 'timber'}`);
@@ -642,7 +671,8 @@ async function startLevel(levelNumber) {
 
 function renderGame() {
   const { levelNumber, info, game } = session;
-  const newFind = RARE_BY_SIZE[game.size] && firstLevelOfSize(game.size, levelNumber) === levelNumber ? ITEM_BY_ID[RARE_BY_SIZE[game.size]] : null;
+  // A treasure or Mythical that unlocks on this level is always buried in it.
+  const newFind = newAt(levelNumber) && game.veinItems.includes(newAt(levelNumber).id);
 
   app.innerHTML = `
     <section class="game">
@@ -817,24 +847,6 @@ function setMarks(changes) {
 
 const cycle = (m) => (m === EMPTY ? RUBBLE : m === RUBBLE ? DUG : EMPTY);
 
-// When a treasure is found, its row, column, colour and the 8 boxes around it can be crossed out.
-function crossAround(i) {
-  const { game, marks } = session;
-  const { size, regions } = game;
-  const r = Math.floor(i / size);
-  const c = i % size;
-  const changes = [];
-  for (let j = 0; j < size * size; j++) {
-    if (j === i || marks[j] !== EMPTY) continue;
-    const rr = Math.floor(j / size);
-    const cc = j % size;
-    if (rr === r || cc === c || regions[j] === regions[i] || (Math.abs(rr - r) <= 1 && Math.abs(cc - c) <= 1)) {
-      changes.push([j, RUBBLE]);
-    }
-  }
-  return changes;
-}
-
 function livesHtml() {
   const lives = session?.lives ?? LIVES_PER_LEVEL;
   return Array.from({ length: LIVES_PER_LEVEL }, (_, k) => `<span class="heart ${k < lives ? '' : 'lost'}">${HEART}</span>`).join('');
@@ -862,8 +874,10 @@ function celebrate(i) {
   const { game } = session;
   const id = game.veinItems[game.regions[i]];
   const item = ITEM_BY_ID[id];
-  const rare = id === 'diamond' || id === 'ruby' || id === 'fossil';
+  const rare = isRare(id);
+  const mythical = isMythical(id);
   play(rare ? 'rare' : 'find');
+  if (mythical) play('bigSting');
   const found = game.solution.filter((j) => session.marks[j] === DUG).length;
   const last = found === game.size;
   const now = performance.now();
@@ -893,10 +907,14 @@ function celebrate(i) {
       <span class="rays"></span><span class="glow"></span>${sparks}
       ${ART[id] ? `<span class="item-icon tinted burst-art">${tintedIcon(item, VEIN_COLOURS[game.veinColours[game.regions[i]]].fill)}</span>` : `<span class="item-icon big-icon">${item.icon}</span>`}
       <span class="word">${esc(word)}</span>
-      <span class="sub">${rare ? `Rare find: ${esc(item.name)}` : `You found the ${esc(item.name)}`}</span>
+      <span class="sub">${mythical ? `${esc(item.name)}: +${TREASURE_BY_ID[id].pay.gold} gold, +${TREASURE_BY_ID[id].pay.diamonds} diamonds` : rare ? `${esc(TREASURE_BY_ID[id]?.rarity || 'Rare')} find: ${esc(item.name)}` : `You found the ${esc(item.name)}`}</span>
     </div>`;
+  if (mythical) {
+    burst.classList.add('mythical');
+    burst.querySelector('.stage').insertAdjacentHTML('afterbegin', '<span class="myth-tag">MYTHICAL!</span>');
+  }
   document.body.appendChild(burst);
-  setTimeout(() => burst.remove(), 1800);
+  setTimeout(() => burst.remove(), mythical ? 2600 : 1800);
 }
 
 function wrongDig(i) {
@@ -982,7 +1000,6 @@ function addLife() {
 
 function changesFor(i, next) {
   const changes = [[i, next]];
-  if (next === DUG && getSetting('autoCross')) changes.push(...crossAround(i));
   return changes;
 }
 
@@ -1313,7 +1330,7 @@ function useMapOn(i) {
     session.mapMode = false;
     session.revealed.add(spot);
     session.hint = null;
-    setMarks([[spot, DUG], ...(getSetting('autoCross') ? crossAround(spot) : [])]);
+    setMarks([[spot, DUG]]);
     celebrate(spot);
     showHint();
     paintBoard();
@@ -1357,10 +1374,10 @@ function applyHint() {
 // Victory: gold, gems and confetti rain down the screen with a VICTORY plaque
 // and the commentator's line, then the dynamite blows. Transform and opacity
 // only, so it stays smooth on phones.
-const RAIN_ITEMS = ['gold', 'gold', 'gold', 'diamond', 'ruby', 'crystal', 'silver', 'gold', 'diamond'];
+const RAIN_ITEMS = ['gold', 'gold', 'gold', 'diamond', 'ruby', 'emerald', 'silver', 'gold', 'sapphire', 'topaz'];
 const RAIN_COLOURS = ['#ffd84a', '#ff7fa8', '#7fe0b0', '#a98bff', '#7fc8ff', '#ffffff'];
 const RAIN_MS = 2700;
-function victoryRain(word) {
+function victoryRain(word, mythical = null) {
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const el = document.createElement('div');
   el.className = 'victory';
@@ -1368,8 +1385,10 @@ function victoryRain(word) {
   const rnd = (a, b) => a + Math.random() * (b - a);
   let drops = '';
   if (!reduce) {
-    for (let k = 0; k < 34; k++) {
-      const id = RAIN_ITEMS[k % RAIN_ITEMS.length];
+    // A mine with a Mythical gets a bigger rain, with the Mythical in it.
+    const count = mythical ? 52 : 34;
+    for (let k = 0; k < count; k++) {
+      const id = mythical && k % 5 === 0 ? mythical : RAIN_ITEMS[k % RAIN_ITEMS.length];
       drops += `<img class="v-drop" src="${artUrl(id)}" alt="" style="--x:${rnd(-4, 96).toFixed(1)}vw;--s:${rnd(30, 58).toFixed(0)}px;--d:${rnd(0, 1.1).toFixed(2)}s;--t:${rnd(1.2, 1.7).toFixed(2)}s;--r:${rnd(-540, 540).toFixed(0)}deg" />`;
     }
     for (let k = 0; k < 56; k++) {
@@ -1377,7 +1396,7 @@ function victoryRain(word) {
     }
   }
   el.innerHTML = `<div class="v-dim"></div>${drops}
-    <div class="v-plaque"><span>VICTORY!</span></div>
+    <div class="v-plaque${mythical ? ' myth' : ''}"><span>VICTORY!</span></div>
     ${word ? `<div class="v-say">${esc(word)}</div>` : ''}`;
   document.body.appendChild(el);
   play('win');
@@ -1390,6 +1409,12 @@ function victoryRain(word) {
       resolve();
     }, RAIN_MS);
   });
+}
+
+function blastCell(game) {
+  const mid = (game.size - 1) / 2;
+  const d = (i) => Math.hypot(Math.floor(i / game.size) - mid, (i % game.size) - mid);
+  return game.solution.reduce((best, i) => (d(i) < d(best) ? i : best), game.solution[0]);
 }
 
 async function checkWin() {
@@ -1411,15 +1436,16 @@ async function checkWin() {
     usedPowerUps: usedPowerUps > 0,
     items: finds.map((f) => f.id),
   });
-  // The Dynamite blows up and collects any loose gold or gems in the 8 boxes around it.
-  const dynamiteCell = game.solution.find((i) => game.veinItems[game.regions[i]] === 'dynamite');
+  // Dynamite is set at the treasure nearest the middle of the mine; it blows up
+  // and collects any loose gold or gems in the 8 boxes around it.
+  const dynamiteCell = blastCell(game);
   const loot = wasReplay ? [] : blastLoot(levelNumber, game.size, dynamiteCell, player.mineKey);
   const lootTotal = lootValue(loot);
   addReward(player, lootTotal);
   await save();
   refreshWallet();
   session.reward = reward;
-  await victoryRain(session.victoryWord);
+  await victoryRain(session.victoryWord, finds.map((f) => f.id).find(isMythical) || null);
   const blastDone = playDynamite(dynamiteCell, loot);
 
   const nextNumber = levelNumber + 1;
@@ -1441,13 +1467,15 @@ async function checkWin() {
       reward.perfect ? '<span class="rw-badge gold">★ No power-ups bonus</span>' : '',
       gift ? '<span class="rw-badge gift">Level gift added</span>' : '',
       newLayer ? `<span class="rw-badge layer">New layer: ${esc(newLayer.name)}</span>` : '',
+      reward.mythical ? `<span class="rw-badge myth">Mythical: ${esc(TREASURE_BY_ID[reward.mythical.id].name)}</span>` : '',
     ].filter(Boolean),
     actions: `
-      <div class="rw-row">
-        <button class="rw-home" data-action="home" aria-label="Home"><span class="ui-icon">${HOME_ICON}</span></button>
-        <button class="primary blast-button" data-action="next"><span class="item-icon">${ITEM_BY_ID.dynamite.icon}</span><span>${wasReplay ? `Back to level ${player.level}` : `Blast to level ${nextNumber}`}</span></button>
-      </div>
-      ${!wasReplay && adsEnabled() && left.doubleGold > 0 ? `<button class="rw-ad" data-action="ad-double" id="ad-double"><span class="rw-ad-tag">AD</span><span>Double your gold</span><b>×2</b></button>` : ''}`,
+      <button class="primary blast-button" data-action="next"><span class="item-icon">${ITEM_BY_ID.dynamite.icon}</span><span>${wasReplay ? `Back to level ${player.level}` : `Blast to level ${nextNumber}`}</span></button>
+      <div class="rw-chips">
+        <button class="rw-chip" data-action="home"><span class="ui-icon">${HOME_ICON}</span>Home</button>
+        ${!wasReplay && adsEnabled() && left.doubleGold > 0 ? `<button class="rw-chip ad" data-action="ad-double" id="ad-double"><span class="rw-ad-tag">AD</span>Gold ×2</button>` : ''}
+        ${reward.mythical && adsEnabled() && left.doubleMythical > 0 ? `<button class="rw-chip ad myth" data-action="ad-double-mythical" id="ad-double-mythical"><span class="rw-ad-tag">AD</span>Mythical ×2</button>` : ''}
+      </div>`,
     after: blastDone.then(() => {
       play('reward');
     }),
@@ -1739,7 +1767,8 @@ async function onAction(action, target) {
     }
     case 'ad-double': {
       target.disabled = true;
-      const amount = session?.reward?.gold || 0;
+      // The Mythical's payout has its own ×2 ad, so it isn't doubled here.
+      const amount = (session?.reward?.gold || 0) - (session?.reward?.mythical?.gold || 0);
       const watched = await showRewarded('doubleGold');
       if (watched && rewardAdWatched(player, today(), 'doubleGold', amount)) {
         await save();
@@ -1749,6 +1778,32 @@ async function onAction(action, target) {
         document.getElementById('ad-double')?.remove();
       } else target.disabled = false;
       return;
+    }
+    case 'ad-double-mythical': {
+      target.disabled = true;
+      const m = session?.reward?.mythical;
+      const watched = m && (await showRewarded('doubleMythical'));
+      if (watched && rewardAdWatched(player, today(), 'doubleMythical', { gold: m.gold, diamonds: m.diamonds })) {
+        await save();
+        refreshWallet();
+        play('reward');
+        toast(`Mythical doubled: +${m.gold} gold, +${m.diamonds} diamonds`);
+        target.remove();
+      } else target.disabled = false;
+      return;
+    }
+    case 'ad-free': {
+      const kind = target.dataset.kind;
+      if (modal.open) modal.close(); // the ad shows over the game, not under the shop
+      const watched = await showRewarded(kind);
+      const given = watched && rewardAdWatched(player, today(), kind);
+      if (given) {
+        await save();
+        refreshWallet();
+        play('reward');
+        toast(`${describeReward(given)} added`);
+      }
+      return openShop('free');
     }
     case 'next':
       return goNext();

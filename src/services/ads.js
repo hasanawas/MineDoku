@@ -1,7 +1,8 @@
 // Ads. The game asks this module for three kinds of ad:
 //
 //   showRewarded(kind)  the player chose to watch an ad for a reward
-//                       (a free Compass, one more life, or double gold).
+//                       (free gold, a diamond, a Compass, one more life, or a
+//                       double payout; see AD_LIMITS in src/core/economy.js).
 //                       Resolves true only if the ad was watched to the end.
 //   showInterstitial()  a full-screen ad between levels (never for new players;
 //                       see INTERSTITIAL in src/core/economy.js).
@@ -72,7 +73,15 @@ function mockAd({ title, seconds, skippable, kind = '' }) {
 
 export async function showRewarded(kind) {
   if (!adsEnabled()) return false;
-  const title = { compass: 'Watch to earn a free Compass', life: 'Watch to get one more life', doubleGold: 'Watch to double your gold' }[kind];
+  const title = {
+    compass: 'Watch to earn a free Compass',
+    life: 'Watch to get one more life',
+    doubleGold: 'Watch to double your gold',
+    freeGold: 'Watch to get free gold',
+    freeDiamond: 'Watch to get a free diamond',
+    doubleDaily: 'Watch to open your daily chest again',
+    doubleMythical: 'Watch to double your Mythical treasure',
+  }[kind];
   return mockAd({ title, seconds: 5, skippable: false });
 }
 

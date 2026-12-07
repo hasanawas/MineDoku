@@ -6,6 +6,16 @@
 const svg = (body, view = '0 0 32 32') =>
   `<svg viewBox="${view}" aria-hidden="true" focusable="false">${body}</svg>`;
 
+const gemIcon = (light, mid, dark) =>
+  svg(
+    `<path d="M4 12.5 L9 6 H23 L28 12.5 L16 28 Z" fill="${mid}"/>
+     <path d="M9 6 H23 L20 12.5 H12 Z" fill="${light}"/>
+     <path d="M28 12.5 H20 L16 28 Z" fill="${dark}"/>
+     <path d="M12 12.5 H20 L16 28 Z" fill="${light}" opacity=".55"/>`
+  );
+const coinIcon = (light, dark) =>
+  svg(`<circle cx="16" cy="16" r="11" fill="${light}" stroke="${dark}" stroke-width="1.6"/><circle cx="16" cy="16" r="6.5" fill="none" stroke="${dark}" stroke-width="1"/>`);
+
 export const ITEMS = [
   {
     id: 'dynamite',
@@ -39,39 +49,6 @@ export const ITEMS = [
        <path d="M4.5 23 L9 13 H23 L27.5 23 Z" fill="url(#si-g)" stroke="#6B7580" stroke-width=".8" stroke-linejoin="round"/>
        <path d="M9 13 L11 17.5 H21 L23 13 Z" fill="#F7F9FA" stroke="#8B95A0" stroke-width=".6" stroke-linejoin="round"/>
        <path d="M4.5 23 L11 17.5 V23 Z M27.5 23 L21 17.5 V23 Z" fill="#8B95A0" opacity=".35"/>`
-    ),
-  },
-  {
-    id: 'torch',
-    name: 'Torch',
-    icon: svg(
-      `<defs><radialGradient id="to-f" cx=".5" cy=".7" r=".6"><stop offset="0" stop-color="#FFE7A3"/><stop offset=".6" stop-color="#F2A93B"/><stop offset="1" stop-color="#D9692B"/></radialGradient></defs>
-       <path d="M14.2 15 H17.8 L17 28 H15 Z" fill="#8A6545" stroke="#5E4330" stroke-width=".7" stroke-linejoin="round"/>
-       <rect x="13.2" y="13.5" width="5.6" height="2.4" rx=".6" fill="#5E4330"/>
-       <path d="M16 3.5 C19.5 7.5 20.5 10 19 12.5 C18 14 14 14 13 12.5 C11.5 10 12.5 7.5 16 3.5 Z" fill="url(#to-f)"/>`
-    ),
-  },
-  {
-    id: 'pickaxe',
-    name: 'Pickaxe',
-    icon: svg(
-      `<defs><linearGradient id="pi-h" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#C9D0D6"/><stop offset="1" stop-color="#7E8891"/></linearGradient></defs>
-       <path d="M10 27 L21 12" stroke="#8A6545" stroke-width="2.6" stroke-linecap="round"/>
-       <path d="M5 10.5 C11 4.5 21 4 28 9.5 C22.5 8 15.5 8.5 9.5 12 Z" fill="url(#pi-h)" stroke="#5F6870" stroke-width=".8" stroke-linejoin="round"/>
-       <rect x="18.6" y="7.2" width="4" height="4.6" rx=".8" transform="rotate(36 20.6 9.5)" fill="#5F6870"/>`
-    ),
-  },
-  {
-    id: 'crystal',
-    name: 'Crystal',
-    icon: svg(
-      `<path d="M13 27 L10.5 13 L14 5 L17.5 13 L16.5 27 Z" fill="#B9A6F0"/>
-       <path d="M14 5 L17.5 13 L16.5 27 L14 27 Z" fill="#9580DD"/>
-       <path d="M17 27 L19 16.5 L22.5 11.5 L25.5 17 L23 27 Z" fill="#CFC2F6"/>
-       <path d="M22.5 11.5 L25.5 17 L23 27 L21.5 27 Z" fill="#A894E6"/>
-       <path d="M7.5 27 L6.5 19.5 L9 16.5 L11.5 20.5 L11.5 27 Z" fill="#A894E6"/>
-       <path d="M10.5 13 L14 5 L14 13 Z" fill="#E4DCFB"/>
-       <path d="M6 27.2 H26" stroke="#6F5AB8" stroke-width=".8" stroke-linecap="round"/>`
     ),
   },
   {
@@ -110,6 +87,15 @@ export const ITEMS = [
        <path d="M28.5 12 L23 5.5 L20 12 Z" fill="#86C4DF"/>`
     ),
   },
+  { id: 'garnet', name: 'Garnet', icon: gemIcon('#D24A63', '#8A0420', '#4E0212') },
+  { id: 'topaz', name: 'Topaz', icon: gemIcon('#FFD27A', '#FF8A10', '#B85A00') },
+  { id: 'platinum', name: 'Platinum', icon: svg(`<rect x="4" y="10" width="24" height="12" rx="2" fill="#E7E8EA" stroke="#8D9096" stroke-width="1"/><rect x="7" y="13" width="18" height="6" rx="1" fill="none" stroke="#A3A6AC" stroke-width=".8"/>`) },
+  { id: 'emerald', name: 'Emerald', icon: gemIcon('#7CF0B4', '#0FC060', '#056B33') },
+  { id: 'sapphire', name: 'Sapphire', icon: gemIcon('#8FB0FF', '#1F4DFF', '#0A1F9E') },
+  { id: 'ancient-chest', name: 'Ancient Treasure Chest', icon: coinIcon('#FFC23D', '#8C6014') },
+  { id: 'pharaoh-mask', name: 'Golden Pharaoh Mask', icon: coinIcon('#FFC23D', '#1B3A8C') },
+  { id: 'dragon-egg', name: 'Dragon Egg', icon: coinIcon('#E0502A', '#5A1206') },
+  { id: 'mountain-crown', name: 'Crown of the Mountain King', icon: coinIcon('#FFC23D', '#8C0F22') },
 ];
 
 // Pastel vein colours, one per vein. Tiles are separate, so these are picked to
