@@ -78,7 +78,7 @@ async function loadArt() {
       for (const [k, id] of missing.entries()) {
         const url = r.render(id);
         if (url) ART[id] = url;
-        bootProgress(0.25 + (0.6 * (k + 1)) / missing.length);
+        bootProgress(0.7 + (0.25 * (k + 1)) / missing.length);
         await new Promise((res) => setTimeout(res, 16));
       }
       r.dispose();
@@ -1130,26 +1130,40 @@ function closeMap() {
   paintBoard();
 }
 
-// While the map is out the board turns into an old parchment map: a scroll
-// banner on top shows the map and a tapping finger, and a close button.
+// While the map is out the board turns into an old parchment map. The scroll
+// with the tapping finger and the close button sits in the tool bar under the
+// board (its buttons aren't needed then), so it never covers a box.
 function syncMapSheet() {
   const area = document.querySelector('.board-area');
+  const tools = document.querySelector('.tool-row');
   if (!area) return;
   const sheet = area.querySelector('.map-sheet');
   if (session.mapMode && !sheet) {
     const el = document.createElement('div');
     el.className = 'map-sheet';
-    el.innerHTML = `
-      <div class="map-frame" aria-hidden="true">${MAP_ROSE}</div>
-      <div class="map-scroll" role="status" aria-label="Tap any box to reveal the treasure of its colour">
+    el.innerHTML = `<div class="map-frame" aria-hidden="true">${MAP_ROSE}</div>`;
+    area.appendChild(el);
+    if (tools) {
+      const scroll = document.createElement('div');
+      scroll.className = 'map-scroll';
+      scroll.setAttribute('role', 'status');
+      scroll.setAttribute('aria-label', 'Tap any box to reveal the treasure of its colour');
+      scroll.innerHTML = `
         <span class="map-scroll-art">${MAP}</span>
         <span class="map-scroll-hint" aria-hidden="true">${TAP_ICON}<span class="map-x">✕</span></span>
-        <button class="map-close" data-action="map-cancel" aria-label="Put the map away">✕</button>
-      </div>`;
-    area.appendChild(el);
+        <button class="map-close" data-action="map-cancel" aria-label="Put the map away">✕</button>`;
+      tools.classList.add('map-on');
+      tools.appendChild(scroll);
+    }
   } else if (!session.mapMode && sheet && !sheet.classList.contains('leaving')) {
     sheet.classList.add('leaving');
-    setTimeout(() => sheet.remove(), 300);
+    const scroll = tools?.querySelector('.map-scroll');
+    scroll?.classList.add('leaving');
+    setTimeout(() => {
+      sheet.remove();
+      scroll?.remove();
+      tools?.classList.remove('map-on');
+    }, 300);
   }
 }
 
@@ -1672,10 +1686,11 @@ howto.addEventListener('close', () => {
 });
 
 // The loading screen: the logo gets dug out (tiles drop in, a pickaxe cracks
-// the rock, the diamond bursts out, the name lands). It is all CSS, so it runs
-// smoothly while the game loads, and it lasts about 3.3 seconds.
+// the rock, the diamond bursts out, the name lands). It is all CSS. Nothing
+// heavy runs while it plays: the 3D mine and item pictures are built only once
+// the logo has landed and holds still, so the animation never stutters.
 const boot = document.getElementById('boot');
-const BOOT_MIN = 3300;
+const BOOT_MIN = 3600;
 const BOOT_FADE = 550;
 const bootStart = performance.now();
 function bootProgress(k) {
@@ -1686,38 +1701,43 @@ function bootLeft() {
   if (!boot?.isConnected || boot.classList.contains('out')) return 0;
   return Math.max(0, BOOT_MIN - (performance.now() - bootStart)) + BOOT_FADE;
 }
-async function hideBoot() {
+const calmBoot = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+function bootPlayed() {
+  const left = calmBoot() ? 300 : BOOT_MIN - (performance.now() - bootStart);
+  return new Promise((r) => setTimeout(r, Math.max(0, left)));
+}
+const twoFrames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+function hideBoot() {
   if (!boot) return;
-  bootProgress(1);
-  const calmBoot = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const left = calmBoot ? 300 : BOOT_MIN - (performance.now() - bootStart);
-  if (left > 0) await new Promise((r) => setTimeout(r, left));
   boot.classList.add('out');
   setTimeout(() => boot.remove(), BOOT_FADE + 100);
 }
 
 async function init() {
   initSound();
-  // Everything that can load side by side does: the player, the first mine,
-  // the 3D landing code and the item pictures.
+  // Light work runs while the logo plays: the player, the first mine (built in
+  // a worker, off the main thread) and fetching the 3D code.
   bootProgress(0.05);
   const playerReady = loadPlayer().then(async (p) => {
     player = p;
     await save(); // also stores the mine key for players from before it existed
     pruneLevelCache();
-    bootProgress(0.2);
-    // Start building the mine straight away.
+    bootProgress(0.3);
     return fetchLevel(player.level).catch(() => {});
   });
   const landingCode = import('../three/mine.js').catch(() => {});
-  await new Promise((r) => requestAnimationFrame(() => r()));
+  await Promise.all([playerReady, landingCode, bootPlayed()]);
+  // The logo has landed: hold it still and do the heavy work behind it.
+  boot?.classList.add('hold');
+  bootProgress(0.7);
+  await twoFrames();
   await loadArt();
-  await playerReady;
-  await landingCode;
-  bootProgress(0.9);
   document.getElementById('player-name').textContent = getCurrentUser().username;
   renderHome();
-  await hideBoot();
+  bootProgress(1);
+  // Let the mine draw its first frames before the loader fades away.
+  await twoFrames();
+  hideBoot();
   if (!localStorage.getItem(SEEN_HOWTO)) openHowTo();
   else if (player.isNew) {
     player.isNew = false;

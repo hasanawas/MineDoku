@@ -3323,11 +3323,23 @@ body.in-game .banner-slot {
   transform: rotate(-12deg);
 }
 /* The scroll banner on top of the board. */
+/* The map scroll takes the tool bar's place under the board. */
+.tool-row {
+  position: relative;
+}
+.tool-row.map-on > :not(.map-scroll) {
+  visibility: hidden;
+}
+.map-scroll.leaving {
+  animation: map-out 0.28s ease forwards;
+}
 .map-scroll {
   position: absolute;
-  top: 2px;
+  top: 50%;
   left: 50%;
-  transform: translateX(-50%);
+  translate: -50% -50%;
+  z-index: 5;
+  white-space: nowrap;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -3854,6 +3866,13 @@ dialog button.ghost:hover {
   transition: opacity 0.55s cubic-bezier(0.4, 0, 0.2, 1);
   --s: min(64vw, 40vh, 300px);
 }
+/* While the mine is built behind it, the finished logo holds perfectly still,
+   so there is nothing left to stutter. */
+.boot.hold *,
+.boot.hold *::before,
+.boot.hold *::after {
+  animation-play-state: paused !important;
+}
 .boot.out {
   opacity: 0;
   pointer-events: none;
@@ -3955,9 +3974,9 @@ dialog button.ghost:hover {
     rock-break 0.28s cubic-bezier(0.3, 0, 0.6, 1) 1.6s forwards;
 }
 @keyframes rock-hit {
-  0%, 18%, 60%, 80%, 100% { transform: none; filter: none; }
-  5% { transform: scale(0.9) rotate(-4deg); filter: brightness(1.5); }
-  65% { transform: scale(0.86) rotate(5deg); filter: brightness(1.7); }
+  0%, 18%, 60%, 80%, 100% { transform: none; }
+  5% { transform: scale(0.9) rotate(-4deg); }
+  65% { transform: scale(0.86) rotate(5deg); }
 }
 @keyframes rock-break {
   to { transform: scale(1.5); opacity: 0; }
