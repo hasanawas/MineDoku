@@ -1811,29 +1811,29 @@ function bootPlayed() {
   return new Promise((r) => setTimeout(r, Math.max(0, left)));
 }
 const twoFrames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+// The number ticks from wherever it is up to 100%, one crisp step at a time.
+function rollTo100(strip) {
+  const shown = Math.round((-new DOMMatrix(getComputedStyle(strip).transform).m42 / strip.offsetHeight) * 101);
+  const from = Math.max(0, Math.min(100, shown));
+  const line = (k) => `translateY(${-k / 1.01}%)`;
+  const frames = [];
+  for (let k = from; k <= 100; k++) frames.push({ transform: line(k), offset: from === 100 ? 1 : (k - from) / (100 - from), easing: 'steps(1, end)' });
+  if (frames.length === 1) frames.unshift({ transform: line(100), offset: 0 });
+  return frames;
+}
 function finishBootBar() {
   const fill = boot?.querySelector('.boot-fill');
   const cart = boot?.querySelector('.boot-cartpos');
-  const load = boot?.querySelector('.boot-load');
+  const strip = boot?.querySelector('.pct-strip');
   if (!fill || calmBoot()) return Promise.resolve();
   const opts = { duration: 380, easing: 'cubic-bezier(0.3, 0.7, 0.4, 1)', fill: 'forwards' };
   const from = (el) => getComputedStyle(el).transform;
-  const pct = Math.max(60, parseInt(getComputedStyle(load).getPropertyValue('--pct'), 10) || 90);
+  // everything glides from where it is to full, the number rolling up to 100%
   const anims = [
     fill.animate([{ transform: from(fill) }, { transform: 'translateX(0)' }], opts),
     cart.animate([{ transform: from(cart) }, { transform: 'translateX(100%)' }], opts),
+    strip.animate(rollTo100(strip), opts),
   ];
-  // the number counts up alongside
-  // hold the current number while the CSS count is swapped for this one (no 0% flash)
-  load.style.setProperty('--pct', String(pct));
-  load.style.animation = 'rays-in 0s both';
-  const t0 = performance.now();
-  const tick = () => {
-    const k = Math.min(1, (performance.now() - t0) / 380);
-    load.style.setProperty('--pct', String(Math.round(pct + (100 - pct) * (1 - Math.pow(1 - k, 3)))));
-    if (k < 1) requestAnimationFrame(tick);
-  };
-  requestAnimationFrame(tick);
   return Promise.all(anims.map((a) => a.finished.catch(() => {}))).then(() => new Promise((r) => setTimeout(r, 120)));
 }
 function hideBoot() {
