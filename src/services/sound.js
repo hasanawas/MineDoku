@@ -197,6 +197,8 @@ const SFX = {
     note(247, { at: 0.12, dur: 0.45, gain: 0.08, type: 'triangle' });
     noise({ at: 0.22, dur: 0.55, gain: 0.14, from: 500, to: 3200 });
   },
+  // a warm little 'nice one' for a smart cross
+  nice: () => [N.E5, N.A5].forEach((f, k) => note(f, { at: k * 0.09, dur: 0.32, gain: 0.07, type: 'triangle' })),
   reward: () => [N.G5, N.C6, N.E6].forEach((f, k) => note(f, { at: k * 0.08, dur: 0.35, gain: 0.07, type: 'triangle' })),
 };
 

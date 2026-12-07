@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildLevel } from '../src/core/build-level.js';
 import { countSolutions, solveLogically } from '../src/core/solver.js';
-import { loadLevel, hintFor, isSolved, findConflicts, treasureOfVein, EMPTY, RUBBLE, DUG } from '../src/core/game.js';
+import { loadLevel, hintFor, isSolved, findConflicts, treasureOfVein, isSmartCross, EMPTY, RUBBLE, DUG } from '../src/core/game.js';
 import { levelInfo } from '../src/core/schedule.js';
 
 // The first levels of every layer, plus a few later ones.
@@ -88,5 +88,22 @@ test('every player gets their own mine for the same level', async () => {
       const regions = data.veins.join('').split('').map(Number);
       assert.ok(solveLogically({ size: data.size, regions }, 4).solved, 'still solvable by logic alone');
     }
+  }
+});
+
+test('a smart cross is a logical, correct cross and never a treasure or a trivial one', () => {
+  for (const data of built.values()) {
+    const game = loadLevel(data);
+    const marks = new Array(game.size * game.size).fill(EMPTY);
+    // the very first deduction's crosses count as smart
+    const h = hintFor(game, marks);
+    for (const i of h.clear) assert.ok(isSmartCross(game, marks, i), `level ${data.id}: cell ${i}`);
+    // a treasure box is never a smart cross
+    for (const i of game.solution) assert.equal(isSmartCross(game, marks, i), false);
+    // once a treasure is dug, the boxes around it are too easy to praise
+    const t = game.solution[0];
+    marks[t] = DUG;
+    const r = Math.floor(t / game.size);
+    for (let c = 0; c < game.size; c++) if (r * game.size + c !== t) assert.equal(isSmartCross(game, marks, r * game.size + c), false);
   }
 });
