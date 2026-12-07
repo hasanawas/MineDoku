@@ -7,7 +7,7 @@ import { rockTexture, gravelTexture, timberTexture } from './textures.js';
 import { BUILDERS } from './models.js';
 import * as T from './treasure.js';
 
-export function createHaul(canvas, { gold = 0, gems = 0, finds = [], reduceMotion = false } = {}) {
+export function createHaul(canvas, { gold = 0, gems = 0, finds = [], reduceMotion = false, bottomInset = () => 0 } = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
   renderer.toneMappingExposure = 1.1;
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -226,11 +226,16 @@ export function createHaul(canvas, { gold = 0, gems = 0, finds = [], reduceMotio
 
   function resize() {
     const w = canvas.clientWidth || 1;
-    const h = canvas.clientHeight || 1;
-    renderer.setSize(w, h, false);
+    const full = canvas.clientHeight || 1;
+    renderer.setSize(w, full, false);
+    // When the scene runs behind the panel too, frame the chest in the part
+    // above the panel and let the mine carry on underneath it.
+    const h = Math.max(1, full - (bottomInset() || 0));
     camera.aspect = w / h;
     camera.fov = w / h < 0.9 ? 40 : 34;
-    camera.position.set(0, w / h < 0.9 ? 4.6 : 3.4, w / h < 0.9 ? 10.5 : 7.2);
+    camera.position.set(0, w / h < 0.9 ? 4.6 : 3.6, w / h < 0.9 ? 10.5 : 7.9);
+    if (h < full) camera.setViewOffset(w, h, 0, 0, w, full);
+    else camera.clearViewOffset();
     camera.updateProjectionMatrix();
   }
   const ro = new ResizeObserver(resize);

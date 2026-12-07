@@ -17,12 +17,25 @@ export const MODE = 'placeholder';
 
 export const adsEnabled = () => MODE !== 'off';
 
-function mockAd({ title, seconds, skippable }) {
+// Between mines the miner downs tools for a break, named the way miners do.
+const BREAKS = ['Tea break', 'Crib break', 'Snap break', 'Bait break'];
+const MUG = `<svg class="ad-mug" viewBox="0 0 64 64" aria-hidden="true"><path d="M24 14c-3-4 3-6 0-10M34 14c-3-4 3-6 0-10" fill="none" stroke="#f3e6c8" stroke-width="2.6" stroke-linecap="round" opacity=".75"/><path d="M12 20h36v24a10 10 0 0 1-10 10H22a10 10 0 0 1-10-10z" fill="#c8662e" stroke="#3a2412" stroke-width="3"/><path d="M48 26h3a7 7 0 0 1 0 14h-3" fill="none" stroke="#3a2412" stroke-width="5"/><path d="M48 26h3a7 7 0 0 1 0 14h-3" fill="none" stroke="#c8662e" stroke-width="2"/><path d="M12 20h36v5H12z" fill="#5a2c12"/><path d="M18 30v14" stroke="#e88a4a" stroke-width="3" stroke-linecap="round"/></svg>`;
+function nextBreak() {
+  let n = 0;
+  try {
+    n = (Number(localStorage.getItem('minedoku.breakCount')) || 0) + 1;
+    localStorage.setItem('minedoku.breakCount', String(n));
+  } catch {}
+  return BREAKS[n % BREAKS.length];
+}
+
+function mockAd({ title, seconds, skippable, kind = '' }) {
   return new Promise((resolve) => {
     const overlay = document.createElement('div');
     overlay.className = 'ad-overlay';
     overlay.innerHTML = `
-      <div class="ad-card" role="dialog" aria-label="Advertisement">
+      <div class="ad-card ${kind}" role="dialog" aria-label="Advertisement">
+        ${kind === 'break' ? MUG : ''}
         <span class="ad-tag">Ad</span>
         <p class="ad-title">${title}</p>
         <p class="ad-note">Your ad network's video will play here.</p>
@@ -47,7 +60,7 @@ function mockAd({ title, seconds, skippable }) {
         clearInterval(timer);
         const finish = document.createElement('button');
         finish.className = 'primary small';
-        finish.textContent = skippable ? 'Continue' : 'Collect reward';
+        finish.textContent = kind === 'break' ? 'Back to digging' : skippable ? 'Continue' : 'Collect reward';
         finish.addEventListener('click', () => done(true));
         overlay.querySelector('.ad-actions').replaceChildren(finish);
         finish.focus();
@@ -65,7 +78,7 @@ export async function showRewarded(kind) {
 
 export async function showInterstitial() {
   if (!adsEnabled()) return;
-  await mockAd({ title: 'A short break between mines', seconds: 3, skippable: true });
+  await mockAd({ title: nextBreak(), seconds: 3, skippable: true, kind: 'break' });
 }
 
 export function mountBanner(el) {
