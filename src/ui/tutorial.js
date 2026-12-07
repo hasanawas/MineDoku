@@ -368,7 +368,6 @@ export function mountWalkthrough(root, art) {
   root.addEventListener('click', (e) => {
     const b = e.target.closest('[data-wt]');
     if (!b) return;
-    play('tap');
     switch (b.dataset.wt) {
       case 'toggle':
         if (playing) {
