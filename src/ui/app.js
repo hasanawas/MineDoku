@@ -1340,7 +1340,9 @@ async function openReward({ title, meta, finds, gold, gems, notes, actions }) {
     if (!threeOk) throw new Error('no WebGL');
     const { createHaul } = await import('../three/haul.js');
     if (!el.isConnected) return;
-    reward3d = createHaul(el.querySelector('canvas'), { gold, gems, finds, reduceMotion: matchMedia('(prefers-reduced-motion: reduce)').matches });
+    el.classList.add('full');
+    const panel = el.querySelector('.reward-panel');
+    reward3d = createHaul(el.querySelector('canvas'), { gold, gems, finds, reduceMotion: matchMedia('(prefers-reduced-motion: reduce)').matches, bottomInset: () => panel.offsetHeight });
     let lastClink = 0;
     reward3d.onLand((gem) => {
       const now = performance.now();
