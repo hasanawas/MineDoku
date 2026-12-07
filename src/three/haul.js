@@ -300,7 +300,13 @@ export function createHaul(canvas, { gold = 0, gems = 0, finds = [], reduceMotio
     camera.lookAt(0, 0.95, -0.2);
     renderer.render(scene, camera);
   }
-  raf = requestAnimationFrame(frame);
+  // Compile shaders first (in the background where supported) so the chest
+  // doesn't hitch on its first frames.
+  const go = () => {
+    clock.start();
+    if (running) raf = requestAnimationFrame(frame);
+  };
+  (renderer.compileAsync ? renderer.compileAsync(scene, camera) : Promise.resolve()).then(go, go);
 
   return {
     onLand(fn) {

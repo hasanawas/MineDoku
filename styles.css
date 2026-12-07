@@ -4174,7 +4174,7 @@ dialog button.ghost:hover {
   justify-items: center;
   gap: calc(var(--s) * 0.06);
   margin-top: calc(var(--s) * 0.04);
-  animation: rays-in 0.5s ease 0.2s both, pct-run 3.35s cubic-bezier(0.3, 0.1, 0.3, 1) 0.25s both;
+  animation: rays-in 0.5s ease 0.2s both, pct-run 3.35s linear 0.25s both, pct-creep 12s linear 3.6s forwards;
 }
 .boot-bar {
   position: relative;
@@ -4201,7 +4201,7 @@ dialog button.ghost:hover {
     linear-gradient(180deg, #ffe48a, #f0a020 60%, #c77a10);
   box-shadow: 0 0 14px rgba(255, 190, 60, 0.5);
   will-change: transform;
-  animation: bar-fill 3.35s cubic-bezier(0.3, 0.1, 0.3, 1) 0.25s both;
+  animation: bar-fill 3.35s linear 0.25s both, bar-creep 12s linear 3.6s forwards;
 }
 .boot-cartpos {
   position: absolute;
@@ -4210,7 +4210,7 @@ dialog button.ghost:hover {
   bottom: 100%;
   height: calc(var(--s) * 0.19);
   will-change: transform;
-  animation: cart-ride 3.35s cubic-bezier(0.3, 0.1, 0.3, 1) 0.25s both;
+  animation: cart-ride 3.35s linear 0.25s both, cart-creep 12s linear 3.6s forwards;
 }
 .boot-cart {
   position: absolute;
@@ -4224,7 +4224,7 @@ dialog button.ghost:hover {
   position: absolute;
   inset: 0 0 calc(var(--s) * 0.035) 0;
   will-change: transform;
-  animation: cart-bob 0.32s ease-in-out 0.25s 10 alternate;
+  animation: cart-bob 0.32s ease-in-out 0.25s infinite alternate;
 }
 .cart-bob svg {
   display: block;
@@ -4243,7 +4243,7 @@ dialog button.ghost:hover {
   border: 3px solid #2a2f35;
   box-sizing: border-box;
   will-change: transform;
-  animation: wheel-spin 3.35s cubic-bezier(0.3, 0.1, 0.3, 1) 0.25s both;
+  animation: wheel-spin 3.35s linear 0.25s both, wheel-creep 12s ease-out 3.6s forwards;
 }
 .boot-pct {
   font-family: 'Lilita One', system-ui, sans-serif;
@@ -4265,40 +4265,65 @@ dialog button.ghost:hover {
   content: counter(pct) '%';
 }
 @keyframes bar-fill {
-  from { transform: translateX(-100%); }
-  to { transform: translateX(-8%); }
+  0% { transform: translateX(-100.0%); animation-timing-function: ease-out; }
+  30% { transform: translateX(-80.0%); animation-timing-function: ease-in-out; }
+  38% { transform: translateX(-79.0%); animation-timing-function: ease-in-out; }
+  62% { transform: translateX(-53.0%); animation-timing-function: ease-out; }
+  69% { transform: translateX(-52.0%); animation-timing-function: ease-in-out; }
+  100% { transform: translateX(-26.0%); animation-timing-function: linear; }
+}
+@keyframes bar-creep {
+  0% { transform: translateX(-26.0%); animation-timing-function: ease-out; }
+  28% { transform: translateX(-16.0%); animation-timing-function: ease-in-out; }
+  34% { transform: translateX(-15.5%); animation-timing-function: ease-out; }
+  70% { transform: translateX(-8.0%); animation-timing-function: ease-in-out; }
+  76% { transform: translateX(-7.7%); animation-timing-function: ease-out; }
+  100% { transform: translateX(-4.0%); animation-timing-function: linear; }
 }
 @keyframes cart-ride {
-  from { transform: translateX(0); }
-  to { transform: translateX(92%); }
+  0% { transform: translateX(0.0%); animation-timing-function: ease-out; }
+  30% { transform: translateX(20.0%); animation-timing-function: ease-in-out; }
+  38% { transform: translateX(21.0%); animation-timing-function: ease-in-out; }
+  62% { transform: translateX(47.0%); animation-timing-function: ease-out; }
+  69% { transform: translateX(48.0%); animation-timing-function: ease-in-out; }
+  100% { transform: translateX(74.0%); animation-timing-function: linear; }
+}
+@keyframes cart-creep {
+  0% { transform: translateX(74.0%); animation-timing-function: ease-out; }
+  28% { transform: translateX(84.0%); animation-timing-function: ease-in-out; }
+  34% { transform: translateX(84.5%); animation-timing-function: ease-out; }
+  70% { transform: translateX(92.0%); animation-timing-function: ease-in-out; }
+  76% { transform: translateX(92.3%); animation-timing-function: ease-out; }
+  100% { transform: translateX(96.0%); animation-timing-function: linear; }
 }
 @keyframes pct-run {
-  from { --pct: 0; }
-  to { --pct: 92; }
+  0% { --pct: 0; animation-timing-function: ease-out; }
+  30% { --pct: 20; animation-timing-function: ease-in-out; }
+  38% { --pct: 21; animation-timing-function: ease-in-out; }
+  62% { --pct: 47; animation-timing-function: ease-out; }
+  69% { --pct: 48; animation-timing-function: ease-in-out; }
+  100% { --pct: 74; animation-timing-function: linear; }
+}
+@keyframes pct-creep {
+  0% { --pct: 74; animation-timing-function: ease-out; }
+  28% { --pct: 84; animation-timing-function: ease-in-out; }
+  34% { --pct: 84; animation-timing-function: ease-out; }
+  70% { --pct: 92; animation-timing-function: ease-in-out; }
+  76% { --pct: 92; animation-timing-function: ease-out; }
+  100% { --pct: 96; animation-timing-function: linear; }
 }
 @keyframes wheel-spin {
   to { transform: rotate(1500deg); }
+}
+@keyframes wheel-creep {
+  from { transform: rotate(1500deg); }
+  to { transform: rotate(2100deg); }
 }
 @keyframes cart-bob {
   from { transform: translateY(0); }
   to { transform: translateY(calc(var(--s) * -0.008)); }
 }
-/* the game is ready: the last stretch fills quickly */
-.boot.done .boot-fill { animation: bar-end 0.3s ease-out both; }
-.boot.done .boot-cartpos { animation: cart-end 0.3s ease-out both; }
-.boot.done .boot-load { animation: pct-end 0.3s ease-out both; }
-@keyframes bar-end {
-  from { transform: translateX(-8%); }
-  to { transform: translateX(0); }
-}
-@keyframes cart-end {
-  from { transform: translateX(92%); }
-  to { transform: translateX(100%); }
-}
-@keyframes pct-end {
-  from { --pct: 92; }
-  to { --pct: 100; }
-}
+/* the game is ready: app.js finishes the bar from wherever it is */
 /* the bar keeps moving while everything else holds still */
 .boot.hold .boot-load,
 .boot.hold .boot-load * {

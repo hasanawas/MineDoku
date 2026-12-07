@@ -330,6 +330,14 @@ async function startSelected() {
 async function mountMine() {
   let canvas = document.getElementById('mine');
   if (!canvas) return;
+  const key = mineKeyNow();
+  if (mine && mine.key === key && mine.canvas) {
+    // Coming back home: the mine was kept, paused, so it is back instantly.
+    canvas.replaceWith(mine.canvas);
+    mine.focus(player.level);
+    mine.resume();
+    return;
+  }
   if (mine) {
     // A canvas can't be reused once its 3D context is released, so swap in a fresh one.
     disposeMine();
@@ -353,6 +361,7 @@ async function mountMine() {
       introDelay: bootLeft() / 1000,
       onDoubleTap: startSelected,
     });
+    mine.key = key;
     if (!introPlayed) setTimeout(() => play('roll'), bootLeft());
     introPlayed = true;
   } catch (err) {
@@ -362,6 +371,11 @@ async function mountMine() {
   }
 }
 
+const mineKeyNow = () => `${player.level}|${player.equipped?.helmet}|${player.equipped?.cart}`;
+// Leaving home: keep the mine, just stop drawing it.
+function parkMine() {
+  mine?.pause();
+}
 function disposeMine() {
   mine?.dispose();
   mine = null;
@@ -590,7 +604,7 @@ async function startLevel(levelNumber) {
     if (el) el.textContent = formatTime(session.elapsed);
   }, 1000);
   session.stopTimer = () => clearInterval(timer);
-  disposeMine();
+  parkMine();
   document.body.classList.remove('on-landing');
   document.body.classList.add('in-game');
   renderGame();
@@ -1490,10 +1504,20 @@ async function rideToNext(from, to, bonus) {
     ${levelPlaque(to, info)}${haul}`;
   document.body.appendChild(overlay);
   let ride = null;
+  let reused = false;
   try {
     if (!threeOk) throw new Error('no WebGL');
     const { createMine, RIDE_SECONDS } = await import('../three/mine.js');
-    ride = createMine(overlay.querySelector('canvas'), {
+    // Reuse the mine from the home screen when it is at this station: no
+    // building, no shader compiling, so the ride starts without a hitch.
+    if (mine?.canvas && mine.key?.startsWith(`${from}|`)) {
+      reused = true;
+      ride = mine;
+      mine.key = null; // its signs now show the old level, so home rebuilds it later
+      overlay.querySelector('canvas').replaceWith(mine.canvas);
+      mine.setInteractive(false);
+      mine.resume();
+    } else ride = createMine(overlay.querySelector('canvas'), {
       level: from,
       layerOf: (lv) => DIFFICULTIES.indexOf(levelInfo(Math.min(lv, to)).difficulty),
       interactive: false,
@@ -1517,7 +1541,8 @@ async function rideToNext(from, to, bonus) {
   }
   overlay.classList.add('out');
   await new Promise((r) => setTimeout(r, 300));
-  ride?.dispose();
+  if (reused) ride.pause();
+  else ride?.dispose();
   overlay.remove();
 }
 
@@ -1734,6 +1759,29 @@ function bootPlayed() {
   return new Promise((r) => setTimeout(r, Math.max(0, left)));
 }
 const twoFrames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+function finishBootBar() {
+  const fill = boot?.querySelector('.boot-fill');
+  const cart = boot?.querySelector('.boot-cartpos');
+  const load = boot?.querySelector('.boot-load');
+  if (!fill || calmBoot()) return Promise.resolve();
+  const opts = { duration: 380, easing: 'cubic-bezier(0.3, 0.7, 0.4, 1)', fill: 'forwards' };
+  const from = (el) => getComputedStyle(el).transform;
+  const pct = parseInt(getComputedStyle(load).getPropertyValue('--pct'), 10) || 90;
+  const anims = [
+    fill.animate([{ transform: from(fill) }, { transform: 'translateX(0)' }], opts),
+    cart.animate([{ transform: from(cart) }, { transform: 'translateX(100%)' }], opts),
+  ];
+  // the number counts up alongside
+  load.style.animation = 'rays-in 0s both';
+  const t0 = performance.now();
+  const tick = () => {
+    const k = Math.min(1, (performance.now() - t0) / 380);
+    load.style.setProperty('--pct', String(Math.round(pct + (100 - pct) * (1 - Math.pow(1 - k, 3)))));
+    if (k < 1) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+  return Promise.all(anims.map((a) => a.finished.catch(() => {}))).then(() => new Promise((r) => setTimeout(r, 120)));
+}
 function hideBoot() {
   if (!boot) return;
   boot.classList.add('out');
@@ -1765,9 +1813,8 @@ async function init() {
   document.getElementById('player-name').textContent = getCurrentUser().username;
   renderHome();
   bootProgress(1);
-  // The loading bar fills its last stretch, then the loader fades.
-  boot?.classList.add('done');
-  await new Promise((r) => setTimeout(r, calmBoot() ? 0 : 320));
+  // The loading bar glides from wherever it is to full, then the loader fades.
+  await finishBootBar();
   // Let the mine draw its first frames before the loader fades away.
   await twoFrames();
   hideBoot();

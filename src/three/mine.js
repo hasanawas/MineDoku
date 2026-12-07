@@ -169,7 +169,9 @@ export const RIDE_SECONDS = 3.6;
 
 export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = false, interactive = true, helmet = 'classic', cartStyle = 'timber', intro = false, introDelay = 0, onDoubleTap } = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+  // Sharpness adapts to the phone: it starts high and steps down if frames run slow.
+  let dpr = Math.min(window.devicePixelRatio || 1, 1.75);
+  renderer.setPixelRatio(dpr);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.15;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -493,9 +495,26 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
   ro.observe(canvas);
   resize();
 
-  function frame() {
+  let slowFrames = 0;
+  let frameCount = 0;
+  let lastNow = 0;
+  function frame(now) {
     if (!running) return;
     raf = requestAnimationFrame(frame);
+    // Silky beats sharp: if most recent frames miss ~45 fps, render fewer pixels.
+    if (lastNow && dpr > 1) {
+      if (now - lastNow > 22) slowFrames++;
+      if (++frameCount >= 45) {
+        if (slowFrames > 25) {
+          dpr = Math.max(1, dpr - 0.25);
+          renderer.setPixelRatio(dpr);
+          resize();
+        }
+        slowFrames = 0;
+        frameCount = 0;
+      }
+    }
+    lastNow = now;
     const dt = Math.min(clock.getDelta(), 0.05);
     const time = clock.elapsedTime;
 
@@ -702,9 +721,34 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
     ride = { from: cartT, to: level - 0.35, start: 0.35 + introDelay, duration: 3.2, target: null, easeOut: true, resolve: null };
   }
 
-  raf = requestAnimationFrame(frame);
+  // Compile the shaders before the first frame (in the background where the
+  // phone supports it), so the first frames don't hitch.
+  const start = () => {
+    if (running && !paused) raf = requestAnimationFrame(frame);
+  };
+  let paused = false;
+  (renderer.compileAsync ? renderer.compileAsync(scene, camera) : Promise.resolve()).then(start, start);
 
   return {
+    canvas,
+    // Stop drawing while another screen is showing, and carry on when it returns.
+    pause() {
+      if (paused) return;
+      paused = true;
+      cancelAnimationFrame(raf);
+    },
+    resume() {
+      if (!paused || !running) return;
+      paused = false;
+      busy = false;
+      clock.getDelta(); // no jump after the pause
+      lastNow = 0;
+      resize();
+      raf = requestAnimationFrame(frame);
+    },
+    setInteractive(on) {
+      busy = !on;
+    },
     focus(lv) {
       focusT = Math.max(minT, Math.min(maxT, lv));
     },
