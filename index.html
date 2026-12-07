@@ -71,6 +71,21 @@
         </div>
       </div>
     </div>
+    <script>
+      // Loading sound: pickaxe clinks and a diamond sparkle, in time with the logo.
+      // Browsers may refuse sound before the first tap (it plays in the app).
+      try {
+        var st = JSON.parse(localStorage.getItem('minedoku.settings.v1') || '{}');
+        if (st.sound !== false) {
+          var bootSfx = new Audio('src/assets/sfx/loading.mp3');
+          bootSfx.volume = 0.7;
+          bootSfx.addEventListener('loadedmetadata', function () {
+            bootSfx.currentTime = Math.max(0, performance.now() / 1000 - 0.1);
+          }, { once: true });
+          bootSfx.play().catch(function () {});
+        }
+      } catch (e) {}
+    </script>
     <main id="app"></main>
 
     <dialog id="howto" class="sheet howto-sheet" aria-label="How to play"></dialog>

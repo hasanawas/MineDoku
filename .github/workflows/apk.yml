@@ -1,0 +1,65 @@
+# Builds a test Android app (APK) that wraps the game, for trying it on a phone.
+# Temporary: remove this file and the Settings link before launch.
+# On main it is published to the "test-apk" release, so the download link
+# in Settings always gets the newest build. On a pull request it is only
+# built, to check it still works.
+name: Test APK
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Wrap the game in an Android app
+        run: |
+          mkdir -p apk/www
+          cp -r index.html styles.css favicon.svg src apk/www/
+          cd apk
+          npm init -y > /dev/null
+          npm install --no-audit --no-fund @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
+          cat > capacitor.config.json <<'JSON'
+          {
+            "appId": "io.github.hasanawas.minedoku",
+            "appName": "MineDoku",
+            "webDir": "www",
+            "android": { "backgroundColor": "#0f0c0a" }
+          }
+          JSON
+          npx cap add android
+          npx cap sync android
+      - name: Build the APK
+        working-directory: apk/android
+        run: ./gradlew assembleDebug --no-daemon -q
+      - name: Name it
+        run: cp apk/android/app/build/outputs/apk/debug/app-debug.apk MineDoku-test.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MineDoku-test-apk
+          path: MineDoku-test.apk
+      - name: Publish to the test-apk release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view test-apk > /dev/null 2>&1 || gh release create test-apk --prerelease --title "Test APK" --notes "Newest test build of MineDoku for Android. Install it from your phone's Downloads (allow installing unknown apps when asked)."
+          gh release upload test-apk MineDoku-test.apk --clobber
