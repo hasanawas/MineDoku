@@ -559,6 +559,8 @@ document.addEventListener('visibilitychange', () => document.hidden && saveSessi
 async function startLevel(levelNumber) {
   // Cleared mines can't be played again: it's always the player's own level.
   levelNumber = player.level;
+  // fetch the cleared-mine scene's code while the player thinks, so it's ready at the end
+  setTimeout(() => threeOk && import('../three/haul.js').catch(() => {}), 2500);
   thumbs = { count: 0, at: -1e9 };
   lastMoveAt = performance.now();
   saveSession();
@@ -1379,10 +1381,9 @@ async function checkWin() {
   const left = adsLeft(player, today());
 
   session.earned = wasReplay ? null : { gold: reward.gold + lootTotal.gold, diamonds: (reward.diamonds || 0) + lootTotal.diamonds };
-  await blastDone;
-  play('win');
-  commentate('last');
-  openReward({
+  // The cleared-mine screen is built (hidden) while the dynamite goes off, so
+  // the chest and the banner appear together when it opens.
+  const shown = openReward({
     title: wasReplay ? 'Replay done!' : 'Mine cleared!',
     meta: `<span class="rw-chip rw-level">Level ${levelNumber}</span>${showsLayer(DIFFICULTIES.indexOf(info.difficulty)) ? `<span class="rw-chip rw-layer li-tier-${DIFFICULTIES.indexOf(info.difficulty)}">${esc(info.difficulty.name)}</span>` : ''}<span class="rw-chip rw-time"><span class="ui-icon">${CLOCK_ICON}</span>${formatTime(elapsed)}</span>`,
     finds: finds.map((f) => f.id),
@@ -1400,15 +1401,20 @@ async function checkWin() {
         <button class="primary blast-button" data-action="next"><span class="item-icon">${ITEM_BY_ID.dynamite.icon}</span><span>${wasReplay ? `Back to level ${player.level}` : `Blast to level ${nextNumber}`}</span></button>
       </div>
       ${!wasReplay && adsEnabled() && left.doubleGold > 0 ? `<button class="rw-ad" data-action="ad-double" id="ad-double"><span class="rw-ad-tag">AD</span><span>Double your gold</span><b>×2</b></button>` : ''}`,
+    after: blastDone.then(() => {
+      play('win');
+      commentate('last');
+    }),
   });
+  await shown;
 }
 
 // The cleared-mine screen: a 3D chest fills with what was earned.
 let reward3d = null;
-async function openReward({ title, meta, finds, gold, gems, notes, actions }) {
+async function openReward({ title, meta, finds, gold, gems, notes, actions, after = Promise.resolve() }) {
   closeReward();
   const el = document.createElement('div');
-  el.className = 'reward';
+  el.className = 'reward preparing';
   el.id = 'reward';
   el.innerHTML = `
     <canvas class="reward-canvas"></canvas>
@@ -1419,16 +1425,17 @@ async function openReward({ title, meta, finds, gold, gems, notes, actions }) {
       <div class="rw-actions">${actions}</div>
     </div>`;
   document.body.appendChild(el);
-  el.querySelector('.blast-button')?.focus();
+  let scene = null;
   try {
     if (!threeOk) throw new Error('no WebGL');
     const { createHaul } = await import('../three/haul.js');
     if (!el.isConnected) return;
     el.classList.add('full');
     const panel = el.querySelector('.reward-panel');
-    reward3d = createHaul(el.querySelector('canvas'), { gold, gems, finds, reduceMotion: matchMedia('(prefers-reduced-motion: reduce)').matches, bottomInset: () => panel.offsetHeight });
+    scene = createHaul(el.querySelector('canvas'), { gold, gems, finds, reduceMotion: matchMedia('(prefers-reduced-motion: reduce)').matches, bottomInset: () => panel.offsetHeight });
+    reward3d = scene;
     let lastClink = 0;
-    reward3d.onLand((gem) => {
+    scene.onLand((gem) => {
       const now = performance.now();
       if (now - lastClink < 70) return;
       lastClink = now;
@@ -1438,6 +1445,14 @@ async function openReward({ title, meta, finds, gold, gems, notes, actions }) {
     // No WebGL: show the treasures as pictures instead.
     el.querySelector('canvas').outerHTML = `<ul class="finds reward-fallback">${finds.map((id) => `<li><span class="item-icon">${ITEM_BY_ID[id].icon}</span></li>`).join('')}</ul>`;
   }
+  // Show it all at once: when the blast is over and the chest is ready to draw
+  // (never more than 3 s past the blast, even on a very slow phone).
+  await after;
+  if (scene) await Promise.race([scene.ready, new Promise((r) => setTimeout(r, 3000))]);
+  if (!el.isConnected) return;
+  el.classList.remove('preparing');
+  scene?.play();
+  el.querySelector('.blast-button')?.focus();
 }
 
 // What the player collects from the blast: big game numbers that pop in and
