@@ -1402,6 +1402,15 @@ function playDynamite(cell, loot) {
   });
 }
 
+// The next level's name on a wooden plaque, in the game's chunky lettering.
+function levelPlaque(n, info) {
+  const tier = DIFFICULTIES.indexOf(info.difficulty);
+  return `<div class="blast-title li-tier-${tier}">
+    ${showsLayer(tier) ? `<span class="bt-layer">${esc(info.difficulty.name)}</span>` : ''}
+    <span class="bt-kicker">Level</span><strong>${n}</strong>
+  </div>`;
+}
+
 // Dynamite blast that opens the way to the next level: a flash of light,
 // a shake, dust settling, then the next level's name.
 function blast(levelNumber) {
@@ -1418,10 +1427,7 @@ function blast(levelNumber) {
     overlay.innerHTML = `
       <div class="flash"></div>
       ${dust}
-      <div class="blast-title">
-        ${showsLayer(DIFFICULTIES.indexOf(info.difficulty)) ? `<span class="muted-light">${esc(info.difficulty.name)}</span>` : ''}
-        <strong>Level ${levelNumber}</strong>
-      </div>`;
+      ${levelPlaque(levelNumber, info)}`;
     document.body.appendChild(overlay);
     document.querySelector('main')?.classList.add('shake');
     setTimeout(() => document.querySelector('main')?.classList.remove('shake'), 500);
@@ -1443,7 +1449,7 @@ async function rideToNext(from, to, bonus) {
   const info = levelInfo(to);
   const haul = bonus && (bonus.gold || bonus.diamonds) ? tallyHtml(bonus) : '';
   overlay.innerHTML = `<canvas></canvas>
-    <div class="blast-title">${showsLayer(DIFFICULTIES.indexOf(info.difficulty)) ? `<span class="muted-light">${esc(info.difficulty.name)}</span>` : ''}<strong>Level ${to}</strong></div>${haul}`;
+    ${levelPlaque(to, info)}${haul}`;
   document.body.appendChild(overlay);
   let ride = null;
   try {
@@ -1662,26 +1668,41 @@ howto.addEventListener('close', () => {
   }
 });
 
-// The loading screen: the logo gets dug out (tiles drop in, a pickaxe cracks
-// the rock, the diamond bursts out, the name lands). It is all CSS, so it runs
-// smoothly while the game loads, and it lasts about 3.3 seconds.
+// The loading screen: a short pre-rendered 3D film (see src/assets/loader),
+// then the logo lands on its last frame. A video plays on the phone's decoder,
+// so it stays smooth while the game loads. It lasts about 4 seconds.
 const boot = document.getElementById('boot');
-const BOOT_MIN = 3300;
-const BOOT_FADE = 550;
-const bootStart = performance.now();
+const film = boot?.querySelector('video');
+const FILM_END = 3.6; // seconds of film
+const CARD_HOLD = 700; // the logo stays this long after the film ends
+const BOOT_FADE = 500;
+let cardAt = 0;
+function showCard() {
+  if (!boot || cardAt) return;
+  cardAt = performance.now();
+  boot.classList.add('card');
+}
+film?.addEventListener('ended', showCard);
+film?.addEventListener('error', showCard, true);
+// If the phone won't autoplay the film, the poster and the logo show instead.
+setTimeout(() => film && film.paused && film.currentTime === 0 && showCard(), 1200);
 function bootProgress(k) {
   boot?.style.setProperty('--p', k.toFixed(3));
 }
 // Roughly how long until the loader is gone, so the mine's own intro waits for it.
 function bootLeft() {
   if (!boot?.isConnected || boot.classList.contains('out')) return 0;
-  return Math.max(0, BOOT_MIN - (performance.now() - bootStart)) + BOOT_FADE;
+  const filmLeft = cardAt ? 0 : film && !film.paused ? Math.max(0, (FILM_END - film.currentTime) * 1000) : 1200;
+  const cardLeft = cardAt ? Math.max(0, CARD_HOLD - (performance.now() - cardAt)) : CARD_HOLD;
+  return filmLeft + cardLeft + BOOT_FADE;
 }
 async function hideBoot() {
   if (!boot) return;
   bootProgress(1);
-  const calmBoot = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const left = calmBoot ? 300 : BOOT_MIN - (performance.now() - bootStart);
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) showCard();
+  // Let the film play out, then hold the logo for a moment.
+  while (!cardAt) await new Promise((r) => setTimeout(r, 50));
+  const left = CARD_HOLD - (performance.now() - cardAt);
   if (left > 0) await new Promise((r) => setTimeout(r, left));
   boot.classList.add('out');
   setTimeout(() => boot.remove(), BOOT_FADE + 100);
