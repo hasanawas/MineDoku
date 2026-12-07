@@ -1,12 +1,10 @@
-// "How to play": a full-screen, narrated walkthrough on a real mine. A finger
+// "How to play": a full-screen walkthrough on a real mine. A finger
 // shows every tap and double tap, each step has a short headline, and the
 // player can go back, skip ahead, pause or mute. No reading needed.
 import { buildLevel } from '../core/build-level.js';
 import { loadLevel, RUBBLE, DUG, EMPTY } from '../core/game.js';
 import { VEIN_COLOURS, ITEM_BY_ID, RUBBLE_ICON, UI } from './items.js';
-import { narrate, stopNarration } from '../services/voice.js';
 import { play } from '../services/sound.js';
-import { getSetting } from '../services/settings.js';
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -17,8 +15,6 @@ const ICONS = {
   play: '<svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>',
   pause: '<svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/></svg>',
   replay: '<svg viewBox="0 0 24 24"><path d="M5 12a7 7 0 1 0 2.1-5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M5 4v4h4" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-  voiceOn: '<svg viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
-  voiceOff: '<svg viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M16 9.5l5 5M21 9.5l-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
   finger: '<svg viewBox="0 0 32 32"><path d="M13 4.5a2.5 2.5 0 0 1 5 0V14l5.6 1.2a3 3 0 0 1 2.3 3.4l-1.2 7.6A3 3 0 0 1 21.7 29h-7.2a3 3 0 0 1-2.4-1.2L6.6 20.6a2.2 2.2 0 0 1 3.2-3l3.2 2.6z" fill="#fff4dd" stroke="#3a2412" stroke-width="2" stroke-linejoin="round"/></svg>',
 };
 
@@ -27,7 +23,7 @@ export function howToHtml(art) {
   return `
     <div class="ht" tabindex="-1" autofocus>
       <header class="ht-top">
-        <button class="ht-round ht-small" data-wt="voice" id="ht-voice" aria-label="Voice"></button>
+        <span class="ht-round ht-small" style="visibility:hidden" aria-hidden="true"></span>
         <ol class="ht-segs" id="ht-segs" aria-hidden="true"></ol>
         <button class="ht-round ht-small ht-close" data-action="close-howto" aria-label="Close">${ICONS.close}</button>
       </header>
@@ -77,11 +73,9 @@ export function mountWalkthrough(root, art) {
   const goBtn = root.querySelector('.ht-go');
   const extras = root.querySelector('#wt-extras');
   const toggleBtn = root.querySelector('#ht-toggle');
-  const voiceBtn = root.querySelector('#ht-voice');
   const heartsEl = root.querySelector('#wt-hearts');
   board.style.setProperty('--n', size);
   const marks = new Array(size * size).fill(EMPTY);
-  let voice = getSetting('voice') !== false;
 
   // Build the cells once and only toggle classes, so nothing flickers.
   board.innerHTML = marks.map((_, i) => `<span class="cell" style="--vein:${VEIN_COLOURS[game.veinColours[regions[i]]].fill}"></span>`).join('');
@@ -147,7 +141,6 @@ export function mountWalkthrough(root, art) {
   const steps = [
     {
       kicker: 'Rule 1',
-      clips: [1],
       head: 'One per colour',
       sub: 'Each colour hides exactly one treasure',
       say: 'Welcome to MineDoku. Every mine is a grid of coloured boxes, and each colour hides exactly one treasure.',
@@ -165,7 +158,6 @@ export function mountWalkthrough(root, art) {
       head: 'One per row and column',
       sub: 'Every row and every column holds one',
       say: ['Each row holds exactly one treasure.', 'And so does each column.'],
-      clips: [2, 3],
       run: async (alive) => {
         await lineSweep(rowOf)(alive);
         await lineSweep(colOf)(alive);
@@ -173,7 +165,6 @@ export function mountWalkthrough(root, art) {
     },
     {
       kicker: 'Rule 3',
-      clips: [4],
       head: 'Never touching',
       sub: 'Not even at the corners',
       say: 'Treasures never touch each other, not even at the corners.',
@@ -181,7 +172,6 @@ export function mountWalkthrough(root, art) {
     },
     {
       kicker: 'Tap',
-      clips: [6],
       head: 'Tap to cross',
       sub: 'Mark a box you know is empty',
       say: "Tap a box to tick it with a cross when you're sure nothing is buried there. Tap it again to untick it.",
@@ -199,7 +189,6 @@ export function mountWalkthrough(root, art) {
     },
     {
       kicker: 'Double tap',
-      clips: [7],
       head: 'Double tap to dig',
       sub: 'Dig where the treasure must be',
       say: 'Double tap to dig. Find a treasure, and get ready to celebrate!',
@@ -214,7 +203,6 @@ export function mountWalkthrough(root, art) {
     },
     {
       kicker: 'Then',
-      clips: [8],
       head: 'Clear around it',
       sub: 'Its row, column, colour and 8 neighbours',
       say: 'Once you find one, cross out its row, its column, its colour, and the eight boxes around it. Nothing else can be there.',
@@ -231,7 +219,6 @@ export function mountWalkthrough(root, art) {
     },
     {
       kicker: 'Careful',
-      clips: [9],
       head: 'Three hearts',
       sub: 'A wrong dig costs a heart',
       say: 'Be careful. Digging an empty box costs a heart, and you only have three.',
@@ -245,7 +232,6 @@ export function mountWalkthrough(root, art) {
     },
     {
       kicker: 'Stuck?',
-      clips: [10],
       head: 'Compass and Map',
       sub: 'A hint, or one treasure revealed',
       say: "Stuck? A Compass shows your next move, and a Treasure Map reveals where one colour's treasure is hiding.",
@@ -253,7 +239,6 @@ export function mountWalkthrough(root, art) {
     },
     {
       kicker: 'Goal',
-      clips: [11],
       head: 'Clear the mine',
       sub: 'Find them all, then blast to the next level',
       say: 'Keep going until every treasure is found. Then the dynamite blasts you through to the next level. Good luck, miner!',
@@ -315,7 +300,6 @@ export function mountWalkthrough(root, art) {
   async function runFrom(k) {
     const my = ++token;
     const alive = () => my === token;
-    stopNarration();
     playing = true;
     syncToggle();
     for (current = k; current < steps.length; current++) {
@@ -332,15 +316,7 @@ export function mountWalkthrough(root, art) {
         bar.style.transition = `transform ${est}ms linear`;
         bar.style.transform = 'scaleX(1)';
       });
-      await Promise.all([
-        (async () => {
-          for (let j = 0; j < lines.length && alive(); j++) {
-            await narrate(lines[j], { enabled: voice, clip: `tut-${String(step.clips[j]).padStart(2, '0')}.mp3` });
-          }
-        })(),
-        step.run(alive),
-        voice ? null : wait(est),
-      ]);
+      await Promise.all([step.run(alive), wait(est)]);
       if (!alive()) return;
       bar.style.transition = 'transform 0.2s ease';
       bar.style.transform = 'scaleX(1)';
@@ -355,14 +331,11 @@ export function mountWalkthrough(root, art) {
   function stop() {
     token++;
     playing = false;
-    stopNarration();
   }
 
   function syncToggle(ended = false) {
     toggleBtn.innerHTML = playing ? ICONS.pause : ended ? ICONS.replay : ICONS.play;
     toggleBtn.setAttribute('aria-label', playing ? 'Pause' : ended ? 'Watch again' : 'Play');
-    voiceBtn.innerHTML = voice ? ICONS.voiceOn : ICONS.voiceOff;
-    voiceBtn.setAttribute('aria-pressed', String(voice));
   }
 
   root.addEventListener('click', (e) => {
@@ -384,11 +357,6 @@ export function mountWalkthrough(root, art) {
       case 'next':
         if (current >= steps.length - 1) return;
         return runFrom(current + 1);
-      case 'voice':
-        voice = !voice;
-        if (!voice) stopNarration();
-        syncToggle(!playing && current === steps.length - 1);
-        return;
     }
   });
 

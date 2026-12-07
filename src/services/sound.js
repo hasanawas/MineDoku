@@ -110,6 +110,37 @@ function sample(name, gain = 0.8) {
     src.start();
   });
 }
+// The commentator's clips use the same decoded-buffer path, on their own gain,
+// so a cheer plays reliably on phones even when it starts a moment after the tap.
+const VOICES = {};
+let voiceBus = null;
+export function loadVoice(url) {
+  const ac = audio();
+  if (!ac) return null;
+  if (!VOICES[url]) {
+    VOICES[url] = fetch(url)
+      .then((r) => r.arrayBuffer())
+      .then((b) => new Promise((ok, no) => ac.decodeAudioData(b, ok, no)))
+      .catch(() => null);
+  }
+  return VOICES[url];
+}
+export function playVoice(url, delay = 0) {
+  const p = loadVoice(url);
+  p?.then((buf) => {
+    if (!buf) return;
+    if (!voiceBus) {
+      voiceBus = ctx.createGain();
+      voiceBus.gain.value = 1;
+      voiceBus.connect(ctx.destination);
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.connect(voiceBus);
+    src.start(ctx.currentTime + delay);
+  });
+}
+
 // Decodes the given effects ahead of time (after the first tap).
 export function preloadSfx(names) {
   if (unlocked) names.forEach(loadSample);
@@ -138,7 +169,9 @@ const SFX = {
   hint: () => sample('sfx-compass', 0.7),
   coin: () => sample('sfx-coin', 0.6),
   blast: () => sample('sfx-blast', 1),
-  win: () => sample('sfx-win', 0.8),
+  win: () => sample('sfx-win', 0.7),
+  // Coins and gems pouring down in the victory treasure rain.
+  rain: () => sample('sfx-rain', 0.75),
   // Behind the commentator: a bright rising sparkle with a warm chord.
   sting: () => sample('sfx-find', 0.85),
   // Level start: a deep drum hit, a cymbal shimmer and a rising chord.
