@@ -1795,7 +1795,10 @@ howto.addEventListener('close', () => {
 const boot = document.getElementById('boot');
 const BOOT_MIN = 2400; // the logo plays at 1.5x speed (see index.html)
 const BOOT_FADE = 550;
-const BAR_FINISH = 500; // the bar glides to full once the mine is on screen
+// The bar runs at one steady speed and is full about 4 s after the start (Hasan's
+// pick). Once the mine is on screen it carries on at that same speed to 100%.
+const BAR_TOTAL = 4000;
+const barLeft = () => Math.max(150, BAR_TOTAL - (performance.now() - bootStart));
 const bootStart = performance.now();
 function bootProgress(k) {
   boot?.style.setProperty('--p', k.toFixed(3));
@@ -1803,7 +1806,7 @@ function bootProgress(k) {
 // Roughly how long until the loader is gone, so the mine's own intro waits for it.
 function bootLeft() {
   if (!boot?.isConnected || boot.classList.contains('out')) return 0;
-  return Math.max(0, BOOT_MIN - (performance.now() - bootStart)) + BAR_FINISH + BOOT_FADE;
+  return barLeft() + 420 + BOOT_FADE;
 }
 const calmBoot = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 function bootPlayed() {
@@ -1811,30 +1814,58 @@ function bootPlayed() {
   return new Promise((r) => setTimeout(r, Math.max(0, left)));
 }
 const twoFrames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-// The number ticks from wherever it is up to 100%, one crisp step at a time.
-function rollTo100(strip) {
-  const shown = Math.round((-new DOMMatrix(getComputedStyle(strip).transform).m42 / strip.offsetHeight) * 101);
-  const from = Math.max(0, Math.min(100, shown));
-  const line = (k) => `translateY(${-k / 1.01}%)`;
-  const frames = [];
-  for (let k = from; k <= 100; k++) frames.push({ transform: line(k), offset: from === 100 ? 1 : (k - from) / (100 - from), easing: 'steps(1, end)' });
-  if (frames.length === 1) frames.unshift({ transform: line(100), offset: 0 });
-  return frames;
+// Where the bar is on screen right now. Worked out from the clock with the same
+// curve as the CSS (bar-go in styles.css), because while the phone is busy the
+// page's own copy of the animation lags behind the screen; reading it made the
+// bar jump back a little at the finish.
+const TAIL_AT = 0.376; // bar-go reaches 94% here, then eases on with this curve
+function bezierY(x1, y1, x2, y2, x) {
+  let lo = 0;
+  let hi = 1;
+  let t = x;
+  for (let i = 0; i < 30; i++) {
+    t = (lo + hi) / 2;
+    const bx = 3 * (1 - t) ** 2 * t * x1 + 3 * (1 - t) * t * t * x2 + t ** 3;
+    if (bx < x) lo = t;
+    else hi = t;
+  }
+  return 3 * (1 - t) ** 2 * t * y1 + 3 * (1 - t) * t * t * y2 + t ** 3;
+}
+function barNow() {
+  const anim = boot.querySelector('.boot-fill').getAnimations().find((a) => a.animationName === 'bar-go');
+  const ms = anim?.startTime != null ? (performance.now() - anim.startTime) * anim.playbackRate : ((performance.now() - bootStart) * 1.5);
+  const x = Math.max(0, ms - 250) / 15000;
+  if (x >= 1) return 99;
+  if (x <= TAIL_AT) return (94 * x) / TAIL_AT;
+  return 94 + 5 * bezierY(0.03, 0.936, 0.4, 1, (x - TAIL_AT) / (1 - TAIL_AT));
 }
 function finishBootBar() {
   const fill = boot?.querySelector('.boot-fill');
   const cart = boot?.querySelector('.boot-cartpos');
   const strip = boot?.querySelector('.pct-strip');
   if (!fill || calmBoot()) return Promise.resolve();
-  const opts = { duration: 380, easing: 'cubic-bezier(0.3, 0.7, 0.4, 1)', fill: 'forwards' };
-  const from = (el) => getComputedStyle(el).transform;
-  // everything glides from where it is to full, the number rolling up to 100%
+  const p = barNow();
+  // carry on at the same steady speed (1% per 40 ms) up to 100%
+  const opts = { duration: Math.max(150, ((100 - p) / 100) * BAR_TOTAL), easing: 'linear', fill: 'forwards' };
+  const from = Math.floor(p);
+  const numbers = [];
+  for (let k = from; k <= 100; k++) {
+    numbers.push({ transform: `translateY(${-k / 1.01}%)`, offset: from === 100 ? 1 : (k - from) / (100 - from), easing: 'steps(1, end)' });
+  }
+  if (numbers.length === 1) numbers.unshift({ ...numbers[0], offset: 0 });
   const anims = [
-    fill.animate([{ transform: from(fill) }, { transform: 'translateX(0)' }], opts),
-    cart.animate([{ transform: from(cart) }, { transform: 'translateX(100%)' }], opts),
-    strip.animate(rollTo100(strip), opts),
+    fill.animate([{ transform: `translateX(${p - 100}%)` }, { transform: 'translateX(0)' }], opts),
+    cart.animate([{ transform: `translateX(${p}%)` }, { transform: 'translateX(100%)' }], opts),
+    strip.animate(numbers, opts),
   ];
-  return Promise.all(anims.map((a) => a.finished.catch(() => {}))).then(() => new Promise((r) => setTimeout(r, 120)));
+  return Promise.all(anims.map((a) => a.finished.catch(() => {}))).then(() => {
+    // 100%: a quick gold sparkle and a chime, then the loader fades
+    boot.querySelector('.boot-load')?.classList.add('done');
+    try {
+      window.bootReadySfx?.play().catch(() => {});
+    } catch {}
+    return new Promise((r) => setTimeout(r, 420));
+  });
 }
 function hideBoot() {
   if (!boot) return;
@@ -1870,6 +1901,8 @@ async function init() {
   // fills up once the mine is actually on screen, so it never sits at 100%.
   await Promise.race([mineShown, new Promise((r) => setTimeout(r, 8000))]);
   bootProgress(1);
+  // let the mine's first heavy frames pass, so the bar's finish starts cleanly
+  await twoFrames();
   await finishBootBar();
   hideBoot();
   if (!localStorage.getItem(SEEN_HOWTO)) openHowTo();
