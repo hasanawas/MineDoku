@@ -4,7 +4,7 @@ import { buildLevel } from '../src/core/build-level.js';
 import { countSolutions, solveLogically } from '../src/core/solver.js';
 import { loadLevel, hintFor, isSolved, findConflicts, treasureOfVein, isSmartCross, EMPTY, RUBBLE, DUG } from '../src/core/game.js';
 import { levelInfo } from '../src/core/schedule.js';
-import { TREASURES, MYTHICALS, TREASURE_BY_ID, MAX_SAME, isMythical, pickTreasures } from '../src/core/treasures.js';
+import { TREASURES, MYTHICALS, TREASURE_BY_ID, MAX_SAME, isMythical, isFragment, pickTreasures, lightLamp } from '../src/core/treasures.js';
 import { createRng } from '../src/core/rng.js';
 
 // The first levels of every layer, plus a few later ones.
@@ -50,7 +50,7 @@ test('every mine fills each colour with an unlocked treasure, none more than twi
       assert.ok(t && t.unlock <= data.id, `${id} at level ${data.id}`);
       assert.ok(game.veinItems.filter((x) => x === id).length <= MAX_SAME);
     }
-    assert.ok(game.veinItems.filter(isMythical).length <= 1);
+    assert.ok(game.veinItems.filter((id) => isMythical(id) || isFragment(id)).length <= 1);
     assert.equal(new Set(game.veinColours).size, game.size);
   }
 });
@@ -63,10 +63,34 @@ test('a newly unlocked treasure or Mythical is always in its first mine', () => 
   }
 });
 
-test('Mythicals come up about one mine in eight once unlocked', () => {
-  let hits = 0;
-  for (let l = 200; l < 1800; l++) if (pickTreasures(7, createRng(l * 13), l).some(isMythical)) hits++;
-  assert.ok(hits > 140 && hits < 260, String(hits));
+test('once unlocked, about 1 mine in 3 has a Mythical fragment and 1 in 15 a whole one', () => {
+  let whole = 0;
+  let pieces = 0;
+  for (let l = 200; l < 2600; l++) {
+    const items = pickTreasures(7, createRng(l * 13), l);
+    whole += items.filter(isMythical).length;
+    pieces += items.filter(isFragment).length;
+    assert.ok(items.filter((id) => isMythical(id) || isFragment(id)).length <= 1);
+  }
+  assert.ok(whole > 110 && whole < 220, `whole ${whole}`);
+  assert.ok(pieces > 680 && pieces < 920, `pieces ${pieces}`);
+});
+
+test('the Mythical in season drops more fragments', () => {
+  const count = (season) => {
+    let n = 0;
+    for (let l = 200; l < 2200; l++) n += pickTreasures(7, createRng(l * 7), l, { season }).filter((id) => id === 'dragon-egg-piece').length;
+    return n;
+  };
+  assert.ok(count('dragon-egg') > count(null) * 1.8);
+});
+
+test('a Lucky lamp turns an unfound vein into a fragment, once', () => {
+  const items = ['gold', 'silver', 'topaz', 'garnet', 'fossil'];
+  const v = lightLamp(items, new Set([0, 1]), 60, createRng(3), 'ancient-chest');
+  assert.ok(v >= 2);
+  assert.equal(items[v], 'ancient-chest-piece');
+  assert.equal(lightLamp(items, new Set(), 60, createRng(4)), -1);
 });
 
 test('a Treasure Map points at the right spot', () => {

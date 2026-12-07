@@ -22,7 +22,7 @@ export const EMPTY = 0;
 export const RUBBLE = 1;
 export const DUG = 2;
 
-export function loadLevel(level) {
+export function loadLevel(level, { season = null } = {}) {
   const size = level.size;
   const regions = level.veins.join('').split('').map(Number);
   const puzzle = { size, regions };
@@ -33,7 +33,7 @@ export function loadLevel(level) {
   // Which treasure each vein hides, shuffled per level so it never gives away a row.
   const rng = createRng((level.id * 31 + 7 + (level.key || 0)) >>> 0);
   // veinItems[v] is the treasure id in vein v; veinColours[v] is its palette index.
-  const veinItems = rng.shuffle(pickTreasures(size, rng, level.id));
+  const veinItems = rng.shuffle(pickTreasures(size, rng, level.id, { season }));
   const veinColours = rng.shuffle([...Array(COLOUR_COUNT).keys()]).slice(0, size);
   return { ...puzzle, id: level.id, tier: level.tier, solution, veinItems, veinColours, units: buildUnits(size, regions) };
 }

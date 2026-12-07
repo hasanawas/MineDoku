@@ -10,7 +10,7 @@
 
 import { levelInfo } from './schedule.js';
 import { createRng } from './rng.js';
-import { MYTHICALS } from './treasures.js';
+import { MYTHICALS, TREASURE_IDS, MYTHICAL_IDS, FRAGMENTS_TO_COMPLETE, isMythical, isFragment, mythicalOf } from './treasures.js';
 
 export const PRICES = {
   compass: { gold: 40 },
@@ -75,6 +75,7 @@ export const AD_LIMITS = {
   freeDiamondPerDay: 5,
   doubleDailyPerDay: 1,
   doubleMythicalPerDay: 5,
+  luckyLampPerDay: 3,
 };
 export const AD_REWARDS = { freeGold: 100, freeGoldLater: 70, freeDiamond: 1, easeAfter: 20 };
 
@@ -109,6 +110,8 @@ export function newPlayer() {
     levelTimes: {}, // level -> best time in seconds
     spareHearts: 0,
     owned: { 'helmet-classic': true, 'cart-timber': true },
+    mythicals: {}, // id -> { found, frags }
+    sets: {},
     equipped: { helmet: 'classic', cart: 'timber' },
   };
 }
@@ -145,10 +148,78 @@ export function clearReward(level, { usedPowerUps }) {
   return { gold, diamonds, perfect };
 }
 
-// What a Mythical treasure in the mine pays when it is found.
-export function mythicalPay(items) {
-  const m = MYTHICALS.find((t) => items.includes(t.id));
-  return m ? { id: m.id, ...m.pay } : null;
+// ---- Mythicals ----
+// Each Mythical is completed by finding it whole or by its fifth fragment.
+// Completing it again earns stars: Bronze on the 1st, Silver on the 3rd and
+// Gold on the 6th. Each star held adds 25% to its payout.
+export const STAR_AT = [1, 3, 6];
+export const STAR_NAMES = ['Bronze', 'Silver', 'Gold'];
+export const STAR_BONUS = 0.25;
+export const FRAGMENT_PAY = { gold: 25 };
+export const starsFor = (found) => STAR_AT.filter((n) => found >= n).length;
+
+export function mythicalState(state, id) {
+  state.mythicals ??= {};
+  return (state.mythicals[id] ??= { found: 0, frags: 0 });
+}
+
+// What completing a Mythical pays now, with the stars already held.
+export function mythicalPayFor(state, id) {
+  const base = MYTHICALS.find((t) => t.id === id).pay;
+  const k = 1 + STAR_BONUS * starsFor(mythicalState(state, id).found);
+  return { gold: Math.round(base.gold * k), diamonds: Math.round(base.diamonds * k) };
+}
+
+// Records the Mythical (or fragment) found in a mine. Returns what happened:
+// { id, fragment, frags, completed, firstTime, stars, pay } or null.
+export function collectMythical(state, items) {
+  const item = items.find((x) => isMythical(x) || isFragment(x));
+  if (!item) return null;
+  const id = mythicalOf(item);
+  const m = mythicalState(state, id);
+  const out = { id, fragment: isFragment(item), completed: false, firstTime: false, pay: { gold: 0, diamonds: 0 } };
+  if (out.fragment) {
+    m.frags++;
+    out.pay = { ...FRAGMENT_PAY, diamonds: 0 };
+  }
+  if (!out.fragment || m.frags >= FRAGMENTS_TO_COMPLETE) {
+    if (out.fragment) m.frags -= FRAGMENTS_TO_COMPLETE;
+    const pay = mythicalPayFor(state, id);
+    out.pay = { gold: out.pay.gold + pay.gold, diamonds: pay.diamonds };
+    out.completed = true;
+    m.found++;
+    out.firstTime = m.found === 1;
+  }
+  out.frags = m.frags;
+  out.stars = starsFor(m.found);
+  out.newStar = out.completed && STAR_AT.includes(m.found);
+  return out;
+}
+
+// ---- Collection sets ----
+// Finding every normal treasure, and completing every Mythical, each pay a
+// one-off bonus and a special item for the miner.
+export const SETS = [
+  { id: 'gems', name: 'Treasure collection', note: 'Find all 10 treasures', item: 'helmet-gemstone', pay: { gold: 1000, diamonds: 20 } },
+  { id: 'mythic', name: 'Mythical collection', note: 'Complete all 4 Mythicals', item: 'cart-mythic', pay: { gold: 3000, diamonds: 50 } },
+];
+export function setProgress(state, id) {
+  if (id === 'gems') return { have: TREASURE_IDS.filter((t) => state.finds?.[t] > 0).length, need: TREASURE_IDS.length };
+  return { have: MYTHICAL_IDS.filter((t) => state.mythicals?.[t]?.found > 0).length, need: MYTHICAL_IDS.length };
+}
+// Pays any set just completed. Returns the sets earned now.
+export function claimSets(state) {
+  state.sets ??= {};
+  const earned = [];
+  for (const set of SETS) {
+    const { have, need } = setProgress(state, set.id);
+    if (have < need || state.sets[set.id]) continue;
+    state.sets[set.id] = true;
+    addReward(state, set.pay);
+    state.owned = { ...state.owned, [set.item]: true };
+    earned.push(set);
+  }
+  return earned;
 }
 
 // Records a cleared level and pays out. Returns what was earned.
@@ -157,11 +228,13 @@ export function mythicalPay(items) {
 export function completeLevel(state, { level, time, usedPowerUps, items }) {
   const replay = level < state.level;
   const reward = replay ? { gold: 0, diamonds: 0, replay: true } : clearReward(level, { usedPowerUps });
-  const mythical = replay ? null : mythicalPay(items);
-  if (mythical) {
-    reward.gold += mythical.gold;
-    reward.diamonds += mythical.diamonds;
-    reward.mythical = mythical;
+  const found = replay ? null : collectMythical(state, items);
+  if (found) {
+    reward.gold += found.pay.gold;
+    reward.diamonds += found.pay.diamonds;
+    reward.found = found;
+    // Only a completed Mythical can be doubled by an ad.
+    if (found.completed) reward.mythical = { id: found.id, ...found.pay };
   }
   addReward(state, reward);
   const gift = replay ? null : milestoneGift(level);
@@ -175,6 +248,7 @@ export function completeLevel(state, { level, time, usedPowerUps, items }) {
     state.cleared++;
   }
   for (const id of items) state.finds[id] = (state.finds[id] || 0) + 1;
+  reward.sets = claimSets(state);
   const { difficulty } = levelInfo(level);
   const best = state.bestTimes[difficulty.id];
   state.bestTimes[difficulty.id] = best ? Math.min(best, time) : time;
@@ -223,7 +297,7 @@ export function claimDaily(state, today) {
 
 // ---- Ads ----
 
-const AD_KINDS = { compass: 'compassPerDay', doubleGold: 'doubleGoldPerDay', life: 'lifePerDay', freeGold: 'freeGoldPerDay', freeDiamond: 'freeDiamondPerDay', doubleDaily: 'doubleDailyPerDay', doubleMythical: 'doubleMythicalPerDay' };
+const AD_KINDS = { compass: 'compassPerDay', doubleGold: 'doubleGoldPerDay', life: 'lifePerDay', freeGold: 'freeGoldPerDay', freeDiamond: 'freeDiamondPerDay', doubleDaily: 'doubleDailyPerDay', doubleMythical: 'doubleMythicalPerDay', luckyLamp: 'luckyLampPerDay' };
 
 function adDay(state, today) {
   if (!state.ads || state.ads.day !== today) state.ads = { day: today };
@@ -254,6 +328,7 @@ export function rewardAdWatched(state, today, kind, amount = 0) {
   else if (kind === 'freeDiamond') given = { diamonds: AD_REWARDS.freeDiamond };
   else if (kind === 'doubleDaily') given = DAILY_CHEST[(state.daily.streak || 1) - 1];
   else if (kind === 'doubleMythical') given = amount || {};
+  else if (kind === 'luckyLamp') given = {};
   ads[kind]++;
   addReward(state, given);
   return given;
@@ -346,6 +421,9 @@ export const SHOP = [
   { id: 'cart-iron', kind: 'cart', style: 'iron', name: 'Iron cart', note: 'Riveted steel', price: { gold: 200 } },
   { id: 'cart-copper', kind: 'cart', style: 'copper', name: 'Copper cart', note: 'Warm and shiny', price: { gold: 400 } },
   { id: 'cart-golden', kind: 'cart', style: 'golden', name: 'Golden cart', note: 'For the richest miners', price: { diamonds: 12 } },
+  // Earned in the Treasure Book, never sold.
+  { id: 'helmet-gemstone', kind: 'helmet', style: 'gemstone', name: 'Gemstone helmet', note: 'Find all 10 treasures', reward: 'gems' },
+  { id: 'cart-mythic', kind: 'cart', style: 'mythic', name: 'Mythic cart', note: 'Complete all 4 Mythicals', reward: 'mythic' },
 ];
 export const SHOP_BY_ID = Object.fromEntries(SHOP.map((x) => [x.id, x]));
 
@@ -355,6 +433,7 @@ export function canBuy(state, id) {
   const item = SHOP_BY_ID[id];
   if (!item) return false;
   if (item.kind !== 'powerup' && state.owned?.[id]) return false;
+  if (!item.price) return false;
   return affordable(state, item.price);
 }
 

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   newPlayer, completeLevel, buy, canAfford, usePowerUp, claimDaily, dailyStatus,
   rewardAdWatched, adsLeft, shouldShowInterstitial, AD_LIMITS, PRICES, STARTER_PACK,
+  collectMythical, starsFor, claimSets,
 } from '../src/core/economy.js';
 
 test('new players start with a starter pack', () => {
@@ -149,4 +150,38 @@ test('the daily chest can be doubled by an ad only after it is opened', () => {
   assert.ok(rewardAdWatched(p, day, 'doubleDaily'));
   assert.equal(p.gold, before + 20);
   assert.ok(!rewardAdWatched(p, day, 'doubleDaily'));
+});
+
+test('five fragments complete a Mythical, and stars raise its payout', () => {
+  const p = newPlayer();
+  for (let i = 0; i < 4; i++) {
+    const got = collectMythical(p, ['gold', 'dragon-egg-piece']);
+    assert.equal(got.completed, false);
+    assert.equal(got.frags, i + 1);
+    assert.deepEqual(got.pay, { gold: 25, diamonds: 0 });
+  }
+  const fifth = collectMythical(p, ['dragon-egg-piece']);
+  assert.ok(fifth.completed && fifth.firstTime);
+  assert.equal(fifth.frags, 0);
+  assert.deepEqual(fifth.pay, { gold: 525, diamonds: 10 }); // 25 for the piece + 500 base
+  assert.equal(fifth.stars, 1);
+  // With a Bronze star the next whole one pays 25% more.
+  const whole = collectMythical(p, ['dragon-egg']);
+  assert.deepEqual(whole.pay, { gold: 625, diamonds: 13 });
+  assert.equal(whole.firstTime, false);
+  collectMythical(p, ['dragon-egg']);
+  assert.equal(starsFor(p.mythicals['dragon-egg'].found), 2);
+});
+
+test('finding every treasure pays the collection set once, with the Gemstone helmet', () => {
+  const p = newPlayer();
+  for (const id of ['silver', 'gold', 'garnet', 'topaz', 'fossil', 'platinum', 'emerald', 'sapphire', 'ruby']) p.finds[id] = 1;
+  assert.equal(claimSets(p).length, 0);
+  p.finds.diamond = 1;
+  const gold = p.gold;
+  const got = claimSets(p);
+  assert.equal(got[0].id, 'gems');
+  assert.equal(p.gold, gold + 1000);
+  assert.ok(p.owned['helmet-gemstone']);
+  assert.equal(claimSets(p).length, 0);
 });
