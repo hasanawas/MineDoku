@@ -4276,123 +4276,126 @@ dialog button.ghost:hover {
   height: 1.2em;
   font-style: normal;
 }
-/* one unbroken glide: steady while the logo plays, then easing towards full
-   without ever stopping (no plateaus, so it never looks stuck) */
+/* one steady speed from 0 to 100%, full about 4 s after the start, whatever the phone is doing */
 @keyframes bar-go {
-  0% { transform: translateX(-100%); animation-timing-function: cubic-bezier(0.3, 0, 0.7, 0.7); }
-  22% { transform: translateX(-25%); animation-timing-function: cubic-bezier(0.05, 0.59, 0.3, 1); }
-  100% { transform: translateX(-3%); }
+  0% { transform: translateX(-100%); animation-timing-function: linear; }
+  40.000% { transform: translateX(0%); }
+  100% { transform: translateX(0%); }
 }
 @keyframes cart-go {
-  0% { transform: translateX(0%); animation-timing-function: cubic-bezier(0.3, 0, 0.7, 0.7); }
-  22% { transform: translateX(75%); animation-timing-function: cubic-bezier(0.05, 0.59, 0.3, 1); }
-  100% { transform: translateX(97%); }
+  0% { transform: translateX(0%); animation-timing-function: linear; }
+  40.000% { transform: translateX(100%); }
+  100% { transform: translateX(100%); }
 }
 @keyframes pct-go {
-  /* one keyframe per number, so it ticks up crisply (generated from the bar's curve) */
+  /* one keyframe per number, so it ticks up crisply at the bar's speed */
   0.000% { transform: translateY(0.0000%); }
-  1.655% { transform: translateY(-0.9901%); }
-  2.385% { transform: translateY(-1.9802%); }
-  2.965% { transform: translateY(-2.9703%); }
-  3.470% { transform: translateY(-3.9604%); }
-  3.920% { transform: translateY(-4.9505%); }
-  4.340% { transform: translateY(-5.9406%); }
-  4.730% { transform: translateY(-6.9307%); }
-  5.100% { transform: translateY(-7.9208%); }
-  5.450% { transform: translateY(-8.9109%); }
-  5.790% { transform: translateY(-9.9010%); }
-  6.115% { transform: translateY(-10.8911%); }
-  6.435% { transform: translateY(-11.8812%); }
-  6.740% { transform: translateY(-12.8713%); }
-  7.040% { transform: translateY(-13.8614%); }
-  7.335% { transform: translateY(-14.8515%); }
-  7.620% { transform: translateY(-15.8416%); }
-  7.905% { transform: translateY(-16.8317%); }
-  8.180% { transform: translateY(-17.8218%); }
-  8.450% { transform: translateY(-18.8119%); }
-  8.720% { transform: translateY(-19.8020%); }
-  8.980% { transform: translateY(-20.7921%); }
-  9.240% { transform: translateY(-21.7822%); }
-  9.500% { transform: translateY(-22.7723%); }
-  9.755% { transform: translateY(-23.7624%); }
-  10.005% { transform: translateY(-24.7525%); }
-  10.255% { transform: translateY(-25.7426%); }
-  10.500% { transform: translateY(-26.7327%); }
-  10.745% { transform: translateY(-27.7228%); }
-  10.985% { transform: translateY(-28.7129%); }
-  11.230% { transform: translateY(-29.7030%); }
-  11.465% { transform: translateY(-30.6931%); }
-  11.705% { transform: translateY(-31.6832%); }
-  11.940% { transform: translateY(-32.6733%); }
-  12.175% { transform: translateY(-33.6634%); }
-  12.410% { transform: translateY(-34.6535%); }
-  12.645% { transform: translateY(-35.6436%); }
-  12.875% { transform: translateY(-36.6337%); }
-  13.105% { transform: translateY(-37.6238%); }
-  13.335% { transform: translateY(-38.6139%); }
-  13.565% { transform: translateY(-39.6040%); }
-  13.795% { transform: translateY(-40.5941%); }
-  14.025% { transform: translateY(-41.5842%); }
-  14.250% { transform: translateY(-42.5743%); }
-  14.480% { transform: translateY(-43.5644%); }
-  14.705% { transform: translateY(-44.5545%); }
-  14.935% { transform: translateY(-45.5446%); }
-  15.160% { transform: translateY(-46.5347%); }
-  15.390% { transform: translateY(-47.5248%); }
-  15.615% { transform: translateY(-48.5149%); }
-  15.845% { transform: translateY(-49.5050%); }
-  16.070% { transform: translateY(-50.4950%); }
-  16.300% { transform: translateY(-51.4851%); }
-  16.530% { transform: translateY(-52.4752%); }
-  16.755% { transform: translateY(-53.4653%); }
-  16.985% { transform: translateY(-54.4554%); }
-  17.220% { transform: translateY(-55.4455%); }
-  17.450% { transform: translateY(-56.4356%); }
-  17.685% { transform: translateY(-57.4257%); }
-  17.915% { transform: translateY(-58.4158%); }
-  18.150% { transform: translateY(-59.4059%); }
-  18.390% { transform: translateY(-60.3960%); }
-  18.630% { transform: translateY(-61.3861%); }
-  18.870% { transform: translateY(-62.3762%); }
-  19.110% { transform: translateY(-63.3663%); }
-  19.355% { transform: translateY(-64.3564%); }
-  19.600% { transform: translateY(-65.3465%); }
-  19.850% { transform: translateY(-66.3366%); }
-  20.105% { transform: translateY(-67.3267%); }
-  20.360% { transform: translateY(-68.3168%); }
-  20.620% { transform: translateY(-69.3069%); }
-  20.885% { transform: translateY(-70.2970%); }
-  21.155% { transform: translateY(-71.2871%); }
-  21.430% { transform: translateY(-72.2772%); }
-  21.715% { transform: translateY(-73.2673%); }
-  22.000% { transform: translateY(-74.2574%); }
-  22.335% { transform: translateY(-75.2475%); }
-  22.745% { transform: translateY(-76.2376%); }
-  23.230% { transform: translateY(-77.2277%); }
-  23.800% { transform: translateY(-78.2178%); }
-  24.465% { transform: translateY(-79.2079%); }
-  25.230% { transform: translateY(-80.1980%); }
-  26.110% { transform: translateY(-81.1881%); }
-  27.115% { transform: translateY(-82.1782%); }
-  28.260% { transform: translateY(-83.1683%); }
-  29.570% { transform: translateY(-84.1584%); }
-  31.055% { transform: translateY(-85.1485%); }
-  32.745% { transform: translateY(-86.1386%); }
-  34.675% { transform: translateY(-87.1287%); }
-  36.890% { transform: translateY(-88.1188%); }
-  39.440% { transform: translateY(-89.1089%); }
-  42.410% { transform: translateY(-90.0990%); }
-  45.910% { transform: translateY(-91.0891%); }
-  50.110% { transform: translateY(-92.0792%); }
-  55.300% { transform: translateY(-93.0693%); }
-  62.050% { transform: translateY(-94.0594%); }
-  71.815% { transform: translateY(-95.0495%); }
-  100.000% { transform: translateY(-96.0396%); }
+  0.400% { transform: translateY(-0.9901%); }
+  0.800% { transform: translateY(-1.9802%); }
+  1.200% { transform: translateY(-2.9703%); }
+  1.600% { transform: translateY(-3.9604%); }
+  2.000% { transform: translateY(-4.9505%); }
+  2.400% { transform: translateY(-5.9406%); }
+  2.800% { transform: translateY(-6.9307%); }
+  3.200% { transform: translateY(-7.9208%); }
+  3.600% { transform: translateY(-8.9109%); }
+  4.000% { transform: translateY(-9.9010%); }
+  4.400% { transform: translateY(-10.8911%); }
+  4.800% { transform: translateY(-11.8812%); }
+  5.200% { transform: translateY(-12.8713%); }
+  5.600% { transform: translateY(-13.8614%); }
+  6.000% { transform: translateY(-14.8515%); }
+  6.400% { transform: translateY(-15.8416%); }
+  6.800% { transform: translateY(-16.8317%); }
+  7.200% { transform: translateY(-17.8218%); }
+  7.600% { transform: translateY(-18.8119%); }
+  8.000% { transform: translateY(-19.8020%); }
+  8.400% { transform: translateY(-20.7921%); }
+  8.800% { transform: translateY(-21.7822%); }
+  9.200% { transform: translateY(-22.7723%); }
+  9.600% { transform: translateY(-23.7624%); }
+  10.000% { transform: translateY(-24.7525%); }
+  10.400% { transform: translateY(-25.7426%); }
+  10.800% { transform: translateY(-26.7327%); }
+  11.200% { transform: translateY(-27.7228%); }
+  11.600% { transform: translateY(-28.7129%); }
+  12.000% { transform: translateY(-29.7030%); }
+  12.400% { transform: translateY(-30.6931%); }
+  12.800% { transform: translateY(-31.6832%); }
+  13.200% { transform: translateY(-32.6733%); }
+  13.600% { transform: translateY(-33.6634%); }
+  14.000% { transform: translateY(-34.6535%); }
+  14.400% { transform: translateY(-35.6436%); }
+  14.800% { transform: translateY(-36.6337%); }
+  15.200% { transform: translateY(-37.6238%); }
+  15.600% { transform: translateY(-38.6139%); }
+  16.000% { transform: translateY(-39.6040%); }
+  16.400% { transform: translateY(-40.5941%); }
+  16.800% { transform: translateY(-41.5842%); }
+  17.200% { transform: translateY(-42.5743%); }
+  17.600% { transform: translateY(-43.5644%); }
+  18.000% { transform: translateY(-44.5545%); }
+  18.400% { transform: translateY(-45.5446%); }
+  18.800% { transform: translateY(-46.5347%); }
+  19.200% { transform: translateY(-47.5248%); }
+  19.600% { transform: translateY(-48.5149%); }
+  20.000% { transform: translateY(-49.5050%); }
+  20.400% { transform: translateY(-50.4950%); }
+  20.800% { transform: translateY(-51.4851%); }
+  21.200% { transform: translateY(-52.4752%); }
+  21.600% { transform: translateY(-53.4653%); }
+  22.000% { transform: translateY(-54.4554%); }
+  22.400% { transform: translateY(-55.4455%); }
+  22.800% { transform: translateY(-56.4356%); }
+  23.200% { transform: translateY(-57.4257%); }
+  23.600% { transform: translateY(-58.4158%); }
+  24.000% { transform: translateY(-59.4059%); }
+  24.400% { transform: translateY(-60.3960%); }
+  24.800% { transform: translateY(-61.3861%); }
+  25.200% { transform: translateY(-62.3762%); }
+  25.600% { transform: translateY(-63.3663%); }
+  26.000% { transform: translateY(-64.3564%); }
+  26.400% { transform: translateY(-65.3465%); }
+  26.800% { transform: translateY(-66.3366%); }
+  27.200% { transform: translateY(-67.3267%); }
+  27.600% { transform: translateY(-68.3168%); }
+  28.000% { transform: translateY(-69.3069%); }
+  28.400% { transform: translateY(-70.2970%); }
+  28.800% { transform: translateY(-71.2871%); }
+  29.200% { transform: translateY(-72.2772%); }
+  29.600% { transform: translateY(-73.2673%); }
+  30.000% { transform: translateY(-74.2574%); }
+  30.400% { transform: translateY(-75.2475%); }
+  30.800% { transform: translateY(-76.2376%); }
+  31.200% { transform: translateY(-77.2277%); }
+  31.600% { transform: translateY(-78.2178%); }
+  32.000% { transform: translateY(-79.2079%); }
+  32.400% { transform: translateY(-80.1980%); }
+  32.800% { transform: translateY(-81.1881%); }
+  33.200% { transform: translateY(-82.1782%); }
+  33.600% { transform: translateY(-83.1683%); }
+  34.000% { transform: translateY(-84.1584%); }
+  34.400% { transform: translateY(-85.1485%); }
+  34.800% { transform: translateY(-86.1386%); }
+  35.200% { transform: translateY(-87.1287%); }
+  35.600% { transform: translateY(-88.1188%); }
+  36.000% { transform: translateY(-89.1089%); }
+  36.400% { transform: translateY(-90.0990%); }
+  36.800% { transform: translateY(-91.0891%); }
+  37.200% { transform: translateY(-92.0792%); }
+  37.600% { transform: translateY(-93.0693%); }
+  38.000% { transform: translateY(-94.0594%); }
+  38.400% { transform: translateY(-95.0495%); }
+  38.800% { transform: translateY(-96.0396%); }
+  39.200% { transform: translateY(-97.0297%); }
+  39.600% { transform: translateY(-98.0198%); }
+  40.000% { transform: translateY(-99.0099%); }
+  100% { transform: translateY(-99.0099%); }
 }
 @keyframes wheel-go {
-  0% { transform: rotate(0deg); animation-timing-function: cubic-bezier(0.3, 0, 0.7, 0.7); }
-  22% { transform: rotate(1500deg); animation-timing-function: cubic-bezier(0.05, 0.59, 0.3, 1); }
-  100% { transform: rotate(2300deg); }
+  0% { transform: rotate(0deg); animation-timing-function: linear; }
+  40.000% { transform: rotate(3000deg); }
+  100% { transform: rotate(3000deg); }
 }
 @keyframes cart-bob {
   from { transform: translateY(0); }
@@ -4401,8 +4404,57 @@ dialog button.ghost:hover {
 /* the game is ready: app.js finishes the bar from wherever it is */
 /* the bar keeps moving while everything else holds still */
 .boot.hold .boot-load,
-.boot.hold .boot-load * {
+.boot.hold .boot-load *,
+.boot.hold .boot-load *::after {
   animation-play-state: running !important;
+}
+/* 100%: the bar flashes gold and a few sparkles burst off its end */
+.boot-bar::after {
+  content: '';
+  position: absolute;
+  inset: -6px;
+  border-radius: 99px;
+  box-shadow: 0 0 22px 6px rgba(255, 205, 80, 0.85);
+  opacity: 0;
+  pointer-events: none;
+}
+.boot.armed .boot-bar::after {
+  animation: ready-flash 0.45s ease-out var(--done-in) both !important;
+}
+.boot-spark {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  z-index: 3;
+  width: calc(var(--s) * 0.1);
+  height: calc(var(--s) * 0.1);
+  margin: calc(var(--s) * -0.05);
+  opacity: 0;
+  pointer-events: none;
+  background: #ffe680;
+  clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%);
+}
+.boot.armed .boot-spark {
+  animation: ready-spark 0.5s cubic-bezier(0.2, 0.7, 0.3, 1) var(--done-in) forwards !important;
+}
+.boot.armed .boot-pct .pct-win {
+  transform-origin: 20% 60%;
+  animation: ready-pop 0.35s ease-out var(--done-in) forwards !important;
+}
+@keyframes ready-flash {
+  0% { opacity: 0; }
+  30% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@keyframes ready-spark {
+  0% { opacity: 1; transform: translate(0, 0) scale(0.4) rotate(0deg); }
+  60% { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--x), var(--y)) scale(1.2) rotate(90deg); }
+}
+@keyframes ready-pop {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.25); }
+  100% { transform: scale(1); }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -5060,4 +5112,33 @@ body.on-landing .topbar {
   .thumbs-up {
     animation: fadein 0.2s both;
   }
+}
+
+/* the landing mine fades in on its first frame, in case it's still being
+   built when the loader is done */
+#mine.waking {
+  opacity: 0;
+}
+#mine.woke {
+  opacity: 1;
+  transition: opacity 0.5s var(--ease);
+}
+
+/* Once the game is built, app.js arms the loader with the time left until the
+   bar is full: the sparkle and the fade then run on the graphics chip at that
+   exact moment, even if the phone is still busy drawing the mine. */
+.boot.armed {
+  pointer-events: none;
+  animation: boot-fade 0.5s ease var(--fade-in) both;
+}
+.boot.armed .boot-stage {
+  animation: boot-grow 0.5s ease var(--fade-in) both !important;
+  animation-play-state: running !important;
+}
+@keyframes boot-fade {
+  /* opacity only, so it runs on the graphics chip */
+  to { opacity: 0; }
+}
+@keyframes boot-grow {
+  to { transform: scale(1.12); }
 }

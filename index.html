@@ -58,7 +58,7 @@
         <div class="boot-word" aria-hidden="true"><span style="--i:0">M</span><span style="--i:1">I</span><span style="--i:2">N</span><span style="--i:3">E</span><b style="--i:4">D</b><b style="--i:5">O</b><b style="--i:6">K</b><b style="--i:7">U</b></div>
         <div class="boot-load" aria-hidden="true">
           <div class="boot-bar">
-            <div class="boot-fillbox"><i class="boot-fill"></i></div>
+            <div class="boot-fillbox"><i class="boot-fill"></i></div><i class="boot-spark" style="--x:26px;--y:-30px"></i><i class="boot-spark" style="--x:36px;--y:0px"></i><i class="boot-spark" style="--x:24px;--y:28px"></i><i class="boot-spark" style="--x:-6px;--y:-36px"></i><i class="boot-spark" style="--x:-4px;--y:34px"></i><i class="boot-spark" style="--x:44px;--y:-16px"></i>
             <div class="boot-cartpos">
               <div class="boot-cart">
                 <div class="cart-bob"><svg viewBox="0 0 120 70"><path d="M30 22 q8 -14 20 -6 q6 -12 18 -3 q10 -9 20 4 q6 -2 8 5Z" fill="#e8a524" stroke="#3a2412" stroke-width="3" stroke-linejoin="round"/><path d="M44 16 q4 -3 8 0 M70 12 q4 -3 8 1" stroke="#ffe7a0" stroke-width="2.4" stroke-linecap="round" fill="none"/><path d="M58 4 l7 6 l-7 10 l-7 -10Z" fill="#7fd6ff" stroke="#0d3e6a" stroke-width="2.2" stroke-linejoin="round"/><path d="M10 22 h100 l-10 34 h-80Z" fill="#7a4a28" stroke="#3a2412" stroke-width="3.5" stroke-linejoin="round"/><path d="M14 33 h92 M17 44 h86" stroke="#5a3418" stroke-width="2.4"/><path d="M8 20 h104 v6 h-104Z" fill="#9aa3ab" stroke="#2a2f35" stroke-width="2.6" stroke-linejoin="round"/><circle cx="24" cy="28" r="2" fill="#2a2f35"/><circle cx="96" cy="28" r="2" fill="#2a2f35"/><path d="M14 22 h20" stroke="#fff" stroke-width="1.6" opacity=".5"/></svg></div>
@@ -88,6 +88,10 @@
             bootSfx.currentTime = Math.max(0, (performance.now() / 1000 - 0.1) * 1.5);
           }, { once: true });
           bootSfx.play().catch(function () {});
+          // the chime for when the bar hits 100% (app.js plays it)
+          window.bootReadySfx = new Audio('src/assets/sfx/ready.mp3');
+          window.bootReadySfx.preload = 'auto';
+          window.bootReadySfx.volume = 0.6;
         }
       } catch (e) {}
     </script>

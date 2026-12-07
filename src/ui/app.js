@@ -369,6 +369,10 @@ async function mountMineNow() {
       onDoubleTap: startSelected,
     });
     mine.key = key;
+    if (document.getElementById('boot')?.isConnected) {
+      canvas.classList.add('waking');
+      mine.ready.then(() => requestAnimationFrame(() => canvas.classList.replace('waking', 'woke')));
+    }
     if (!introPlayed) {
       // the cart's roll starts on the mine's first frame, after the loader has gone
       const delay = bootLeft();
@@ -1810,7 +1814,10 @@ howto.addEventListener('close', () => {
 const boot = document.getElementById('boot');
 const BOOT_MIN = 2400; // the logo plays at 1.5x speed (see index.html)
 const BOOT_FADE = 550;
-const BAR_FINISH = 500; // the bar glides to full once the mine is on screen
+// The bar runs at one steady speed and is full about 4 s after the start (Hasan's
+// pick). Once the mine is on screen it carries on at that same speed to 100%.
+const BAR_TOTAL = 4000;
+const barLeft = () => Math.max(150, BAR_TOTAL - (performance.now() - bootStart));
 const bootStart = performance.now();
 function bootProgress(k) {
   boot?.style.setProperty('--p', k.toFixed(3));
@@ -1818,7 +1825,7 @@ function bootProgress(k) {
 // Roughly how long until the loader is gone, so the mine's own intro waits for it.
 function bootLeft() {
   if (!boot?.isConnected || boot.classList.contains('out')) return 0;
-  return Math.max(0, BOOT_MIN - (performance.now() - bootStart)) + BAR_FINISH + BOOT_FADE;
+  return barLeft() + SPARKLE_MS + BOOT_FADE;
 }
 const calmBoot = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 function bootPlayed() {
@@ -1826,35 +1833,28 @@ function bootPlayed() {
   return new Promise((r) => setTimeout(r, Math.max(0, left)));
 }
 const twoFrames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-// The number ticks from wherever it is up to 100%, one crisp step at a time.
-function rollTo100(strip) {
-  const shown = Math.round((-new DOMMatrix(getComputedStyle(strip).transform).m42 / strip.offsetHeight) * 101);
-  const from = Math.max(0, Math.min(100, shown));
-  const line = (k) => `translateY(${-k / 1.01}%)`;
-  const frames = [];
-  for (let k = from; k <= 100; k++) frames.push({ transform: line(k), offset: from === 100 ? 1 : (k - from) / (100 - from), easing: 'steps(1, end)' });
-  if (frames.length === 1) frames.unshift({ transform: line(100), offset: 0 });
-  return frames;
+// The bar fills at one steady speed and is full BAR_TOTAL ms after the start,
+// all on the graphics chip, so it never stalls. Once the game is built this
+// arms the finish: the sparkle (at 100%) and the fade are handed to CSS with
+// their exact start times, so they happen on time even if the phone is busy.
+function msUntilFull() {
+  const anim = boot?.querySelector('.boot-fill')?.getAnimations().find((a) => a.animationName === 'bar-go');
+  if (anim?.startTime == null) return barLeft();
+  return Math.max(0, (250 + BAR_TOTAL * 1.5 - (performance.now() - anim.startTime) * anim.playbackRate) / anim.playbackRate);
 }
+const SPARKLE_MS = 450;
 function finishBootBar() {
-  const fill = boot?.querySelector('.boot-fill');
-  const cart = boot?.querySelector('.boot-cartpos');
-  const strip = boot?.querySelector('.pct-strip');
-  if (!fill || calmBoot()) return Promise.resolve();
-  const opts = { duration: 380, easing: 'cubic-bezier(0.3, 0.7, 0.4, 1)', fill: 'forwards' };
-  const from = (el) => getComputedStyle(el).transform;
-  // everything glides from where it is to full, the number rolling up to 100%
-  const anims = [
-    fill.animate([{ transform: from(fill) }, { transform: 'translateX(0)' }], opts),
-    cart.animate([{ transform: from(cart) }, { transform: 'translateX(100%)' }], opts),
-    strip.animate(rollTo100(strip), opts),
-  ];
-  return Promise.all(anims.map((a) => a.finished.catch(() => {}))).then(() => new Promise((r) => setTimeout(r, 120)));
-}
-function hideBoot() {
-  if (!boot) return;
-  boot.classList.add('out');
-  setTimeout(() => boot.remove(), BOOT_FADE + 100);
+  if (!boot || calmBoot()) return Promise.resolve();
+  const full = msUntilFull();
+  boot.style.setProperty('--done-in', `${Math.round(full)}ms`);
+  boot.style.setProperty('--fade-in', `${Math.round(full + SPARKLE_MS)}ms`);
+  boot.classList.add('armed');
+  setTimeout(() => {
+    try {
+      window.bootReadySfx?.play().catch(() => {});
+    } catch {}
+  }, full);
+  return new Promise((r) => setTimeout(r, full + SPARKLE_MS + BOOT_FADE));
 }
 
 async function init() {
@@ -1881,12 +1881,11 @@ async function init() {
   await twoFrames();
   document.getElementById('player-name').textContent = getCurrentUser().username;
   renderHome();
-  // The bar keeps rolling (on the compositor) while the mine is built; it only
-  // fills up once the mine is actually on screen, so it never sits at 100%.
-  await Promise.race([mineShown, new Promise((r) => setTimeout(r, 8000))]);
-  bootProgress(1);
+  // The bar never waits for anything: it fills at its own steady speed. If the
+  // mine is still being built when it's full, the mine fades in once it's drawn.
   await finishBootBar();
-  hideBoot();
+  bootProgress(1);
+  boot?.remove();
   if (!localStorage.getItem(SEEN_HOWTO)) openHowTo();
   else if (player.isNew) {
     player.isNew = false;
