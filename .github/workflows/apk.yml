@@ -42,7 +42,7 @@ jobs:
             "appId": "io.github.hasanawas.minedoku",
             "appName": "MineDoku",
             "webDir": "www",
-            "android": { "backgroundColor": "#0f0c0a" }
+            "android": { "backgroundColor": "#0f0c0a", "adjustMarginsForEdgeToEdge": "force" }
           }
           JSON
           npx cap add android
