@@ -1,12 +1,11 @@
 // Player settings, saved in the browser.
 const KEY = 'minedoku.settings.v1';
-const DEFAULTS = { sound: true, music: true, voice: true, autoCross: false };
+const DEFAULTS = { sound: true, music: true, voice: true };
 
 let settings = { ...DEFAULTS };
 try {
   settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY)) };
-  // Carry over the older auto-cross switch.
-  if (localStorage.getItem('minedoku.autoClear') === '1') settings.autoCross = true;
+  delete settings.autoCross; // auto-cross was removed
 } catch {}
 
 const listeners = new Set();

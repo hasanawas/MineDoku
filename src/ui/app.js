@@ -422,7 +422,6 @@ function openSettings() {
       ${row('sound', 'Sound effects', 'Digs, finds and blasts')}
       ${row('music', 'Music', 'Quiet background music')}
       ${row('voice', 'Voice', 'The commentator cheers every treasure you find')}
-      ${row('autoCross', 'Auto-cross around finds', 'Crosses out the row, column, colour and 8 boxes around each find')}
     </div>
     ${window.Capacitor ? '' : `<a class="apk-link" href="${TEST_APK_URL}" download>Download the Android test app (APK)</a>`}
     <p class="muted credits">Miner's face: "Infinite" head scan by Lee Perry-Smith, CC BY 3.0</p>
@@ -817,24 +816,6 @@ function setMarks(changes) {
 
 const cycle = (m) => (m === EMPTY ? RUBBLE : m === RUBBLE ? DUG : EMPTY);
 
-// When a treasure is found, its row, column, colour and the 8 boxes around it can be crossed out.
-function crossAround(i) {
-  const { game, marks } = session;
-  const { size, regions } = game;
-  const r = Math.floor(i / size);
-  const c = i % size;
-  const changes = [];
-  for (let j = 0; j < size * size; j++) {
-    if (j === i || marks[j] !== EMPTY) continue;
-    const rr = Math.floor(j / size);
-    const cc = j % size;
-    if (rr === r || cc === c || regions[j] === regions[i] || (Math.abs(rr - r) <= 1 && Math.abs(cc - c) <= 1)) {
-      changes.push([j, RUBBLE]);
-    }
-  }
-  return changes;
-}
-
 function livesHtml() {
   const lives = session?.lives ?? LIVES_PER_LEVEL;
   return Array.from({ length: LIVES_PER_LEVEL }, (_, k) => `<span class="heart ${k < lives ? '' : 'lost'}">${HEART}</span>`).join('');
@@ -982,7 +963,6 @@ function addLife() {
 
 function changesFor(i, next) {
   const changes = [[i, next]];
-  if (next === DUG && getSetting('autoCross')) changes.push(...crossAround(i));
   return changes;
 }
 
@@ -1313,7 +1293,7 @@ function useMapOn(i) {
     session.mapMode = false;
     session.revealed.add(spot);
     session.hint = null;
-    setMarks([[spot, DUG], ...(getSetting('autoCross') ? crossAround(spot) : [])]);
+    setMarks([[spot, DUG]]);
     celebrate(spot);
     showHint();
     paintBoard();
@@ -1443,11 +1423,11 @@ async function checkWin() {
       newLayer ? `<span class="rw-badge layer">New layer: ${esc(newLayer.name)}</span>` : '',
     ].filter(Boolean),
     actions: `
-      <div class="rw-row">
-        <button class="rw-home" data-action="home" aria-label="Home"><span class="ui-icon">${HOME_ICON}</span></button>
-        <button class="primary blast-button" data-action="next"><span class="item-icon">${ITEM_BY_ID.dynamite.icon}</span><span>${wasReplay ? `Back to level ${player.level}` : `Blast to level ${nextNumber}`}</span></button>
-      </div>
-      ${!wasReplay && adsEnabled() && left.doubleGold > 0 ? `<button class="rw-ad" data-action="ad-double" id="ad-double"><span class="rw-ad-tag">AD</span><span>Double your gold</span><b>×2</b></button>` : ''}`,
+      <button class="primary blast-button" data-action="next"><span class="item-icon">${ITEM_BY_ID.dynamite.icon}</span><span>${wasReplay ? `Back to level ${player.level}` : `Blast to level ${nextNumber}`}</span></button>
+      <div class="rw-chips">
+        <button class="rw-chip" data-action="home"><span class="ui-icon">${HOME_ICON}</span>Home</button>
+        ${!wasReplay && adsEnabled() && left.doubleGold > 0 ? `<button class="rw-chip ad" data-action="ad-double" id="ad-double"><span class="rw-ad-tag">AD</span>Gold ×2</button>` : ''}
+      </div>`,
     after: blastDone.then(() => {
       play('reward');
     }),

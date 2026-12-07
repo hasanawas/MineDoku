@@ -3718,27 +3718,6 @@ button {
   display: grid;
   gap: 10px;
 }
-.rw-row {
-  display: flex;
-  gap: 10px;
-}
-.rw-home {
-  flex: none;
-  width: 60px;
-  height: 60px;
-  padding: 0;
-  display: grid;
-  place-items: center;
-  border-radius: 16px;
-  color: #ffe9c4;
-  background: radial-gradient(circle at 50% 30%, #4a3a2e, #2a1f17 75%);
-  border: 3px solid #140b05;
-  box-shadow: 0 5px 0 #140b05, inset 0 2px 0 rgba(255, 255, 255, 0.12);
-}
-.rw-home .ui-icon {
-  width: 26px;
-  height: 26px;
-}
 .reward-panel .blast-button {
   flex: 1;
   height: 60px;
@@ -3768,26 +3747,10 @@ button {
 @keyframes rw-pulse {
   50% { transform: scale(1.035); }
 }
-.rw-home:active,
-.reward-panel .blast-button:active,
-.rw-ad:active {
+.reward-panel .blast-button:active {
   transform: translateY(4px);
   box-shadow: 0 1px 0 #140b05;
   animation: none;
-}
-.rw-ad {
-  height: 48px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  border-radius: 14px;
-  font-family: var(--game);
-  font-size: 1.1rem;
-  color: #fff;
-  background: linear-gradient(180deg, #9a6cff, #6a3ad8);
-  border: 3px solid #26105a;
-  box-shadow: 0 4px 0 #26105a, inset 0 2px 0 rgba(230, 210, 255, 0.5);
 }
 .rw-ad-tag {
   padding: 1px 6px;
@@ -3795,13 +3758,6 @@ button {
   font-size: 0.75rem;
   color: #26105a;
   background: #ffd25a;
-}
-.rw-ad b {
-  font-weight: 400;
-  color: #ffe07a;
-  font-size: 1.3rem;
-  -webkit-text-stroke: 2px #26105a;
-  paint-order: stroke fill;
 }
 @media (prefers-reduced-motion: reduce) {
   .reward-panel .blast-button,
@@ -5249,4 +5205,59 @@ body.on-landing .topbar {
 }
 @keyframes v-say {
   from { opacity: 0; transform: translateY(12px); }
+}
+
+/* Mine cleared (Hasan's option C): Blast is the one big button; Home and the
+   gold ad are small chips under it. */
+.reward-panel .rw-actions {
+  gap: 12px;
+}
+.reward-panel .blast-button {
+  width: 100%;
+  height: 80px;
+  gap: 10px;
+  border-radius: 20px;
+  font-size: 1.75rem;
+  -webkit-text-stroke: 2.5px #6a1a05;
+  text-shadow: 0 3px 0 #6a1a05;
+  background: linear-gradient(180deg, #ffc04a, #f06a1a);
+  border-width: 4px;
+  box-shadow: 0 6px 0 #6a1a05, 0 0 30px rgba(255, 140, 40, 0.55), inset 0 3px 0 rgba(255, 235, 180, 0.7);
+}
+.reward-panel .blast-button .item-icon {
+  width: 44px;
+  height: 44px;
+}
+.rw-chips {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+}
+.rw-chip {
+  height: 38px;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 12px;
+  font-family: var(--game);
+  font-size: 0.95rem;
+  color: #ffe9c4;
+  background: #2a1f17;
+  border: 3px solid #140b05;
+  box-shadow: 0 3px 0 #140b05;
+}
+.rw-chip .ui-icon {
+  width: 20px;
+  height: 20px;
+}
+.rw-chip.ad {
+  color: #fff;
+  background: linear-gradient(180deg, #9a6cff, #6a3ad8);
+  border-color: #26105a;
+  box-shadow: 0 3px 0 #26105a;
+}
+.rw-chip:active {
+  transform: translateY(3px);
+  box-shadow: none;
 }
