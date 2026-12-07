@@ -1,5 +1,5 @@
 import { DIFFICULTIES, UNLOCK_AT, levelInfo, firstLevelOfSize } from '../core/schedule.js';
-import { EMPTY, RUBBLE, DUG, loadLevel, findConflicts, isSolved, hintFor, treasureOfVein } from '../core/game.js';
+import { EMPTY, RUBBLE, DUG, loadLevel, findConflicts, isSolved, hintFor, treasureOfVein, isSmartCross } from '../core/game.js';
 import {
   PRICES,
   STARTER_PACK,
@@ -50,47 +50,27 @@ const ART = {}; // item id -> 3D render (data URL), when WebGL is available
 let mine = null; // the 3D mine on the landing page
 let threeOk = true;
 
-// Renders extra 3D pictures (shop items) the first time they are needed.
+// The 3D pictures of every treasure, power-up and shop item are rendered ahead
+// of time (scripts/render-art.cjs) into src/assets/art, so the phone never has
+// to draw them while the game loads.
+const ART_IDS = ['dynamite', 'gold', 'silver', 'torch', 'pickaxe', 'crystal', 'fossil', 'ruby', 'diamond', 'compass', 'map', 'heart', 'chest', 'pack', 'helmet-classic', 'helmet-ember', 'helmet-cobalt', 'helmet-frost', 'helmet-golden', 'cart-timber', 'cart-iron', 'cart-copper', 'cart-golden'];
+const artUrl = (id) => `src/assets/art/${id}.webp`;
 async function ensureArt(ids) {
-  const missing = ids.filter((id) => !ART[id]);
-  if (!missing.length || !threeOk) return;
-  try {
-    const { renderArt } = await import('../three/art.js');
-    Object.assign(ART, renderArt(missing));
-  } catch {}
+  for (const id of ids) if (!ART[id] && ART_IDS.includes(id)) ART[id] = artUrl(id);
 }
 
-// Renders every treasure as a 3D object and swaps the flat icons for them.
-// The pictures are kept in the browser, so after the first visit this is instant.
-const ART_CACHE = 'minedoku.art.v4';
+// Swaps the flat icons for the 3D pictures, decoding them off the main thread
+// while the loader is still up, so they show at once later.
 async function loadArt() {
+  localStorage.removeItem('minedoku.art.v4'); // the old in-browser renders
   const ids = [...ITEMS.map((i) => i.id), 'compass', 'map', 'heart'];
-  try {
-    const cached = JSON.parse(localStorage.getItem(ART_CACHE) || 'null');
-    if (cached && ids.every((id) => cached[id])) Object.assign(ART, cached);
-  } catch {}
-  try {
-    const missing = ids.filter((id) => !ART[id]);
-    if (missing.length) {
-      // One picture per frame, so the loading miner keeps swinging.
-      const { createArtRenderer } = await import('../three/art.js');
-      const r = createArtRenderer();
-      for (const [k, id] of missing.entries()) {
-        const url = r.render(id);
-        if (url) ART[id] = url;
-        bootProgress(0.7 + (0.25 * (k + 1)) / missing.length);
-        await new Promise((res) => setTimeout(res, 16));
-      }
-      r.dispose();
-      try {
-        localStorage.setItem(ART_CACHE, JSON.stringify(Object.fromEntries(ids.map((id) => [id, ART[id]]))));
-      } catch {}
-    }
-  } catch (err) {
-    threeOk = false;
-    console.warn('3D art unavailable, using flat icons', err);
-    return;
-  }
+  await Promise.all(
+    ids.map((id) => {
+      const im = new Image();
+      im.src = artUrl(id);
+      return im.decode().then(() => (ART[id] = artUrl(id)), () => {});
+    })
+  );
   const img = (id, alt = '') => `<img src="${ART[id]}" alt="${alt}" draggable="false" />`;
   for (const item of ITEMS) if (ART[item.id]) item.icon = img(item.id);
   GOLD_ICON = ITEM_BY_ID.gold.icon;
@@ -347,7 +327,14 @@ async function startSelected() {
   startLevel(player.level);
 }
 
-async function mountMine() {
+// Resolves once the landing mine has drawn its first frame (or given up), so the
+// loader only goes away when there is something to see behind it.
+let mineShown = Promise.resolve();
+function mountMine() {
+  mineShown = mountMineNow().catch(() => {});
+  return mineShown;
+}
+async function mountMineNow() {
   let canvas = document.getElementById('mine');
   if (!canvas) return;
   const key = mineKeyNow();
@@ -382,8 +369,13 @@ async function mountMine() {
       onDoubleTap: startSelected,
     });
     mine.key = key;
-    if (!introPlayed) setTimeout(() => play('roll'), bootLeft());
+    if (!introPlayed) {
+      // the cart's roll starts on the mine's first frame, after the loader has gone
+      const delay = bootLeft();
+      mine.ready.then(() => setTimeout(() => play('roll'), delay));
+    }
     introPlayed = true;
+    await mine.ready;
   } catch (err) {
     console.warn('3D mine unavailable, showing the drawing', err);
     canvas.outerHTML = `<div class="scene">${MINER_SCENE}</div>`;
@@ -567,6 +559,8 @@ document.addEventListener('visibilitychange', () => document.hidden && saveSessi
 async function startLevel(levelNumber) {
   // Cleared mines can't be played again: it's always the player's own level.
   levelNumber = player.level;
+  thumbs = { count: 0, at: -1e9 };
+  lastMoveAt = performance.now();
   saveSession();
   session?.stopTimer?.();
   session = null;
@@ -771,6 +765,38 @@ function paintBoard() {
 }
 
 
+// Now and then, a thumbs up for a box crossed out by real thinking: mostly
+// after the player has been stuck a while, never often, at most 4 a level.
+let thumbs = { count: 0, at: -1e9 };
+let lastMoveAt = 0;
+function maybeThumbsUp(i, before, idle) {
+  const now = performance.now();
+  if (thumbs.count >= 4 || now - thumbs.at < 20000) return;
+  if (!(idle >= 6000 || Math.random() < 0.18)) return;
+  if (!isSmartCross(session.game, before, i)) return;
+  // wait out a possible second tap (a double tap digs instead)
+  setTimeout(() => {
+    if (!session || session.solved || session.marks[i] !== RUBBLE) return;
+    const cell = board.querySelector(`[data-cell="${i}"]`);
+    if (!cell) return;
+    thumbs = { count: thumbs.count + 1, at: performance.now() };
+    showThumbsUp(cell);
+  }, 380);
+}
+function showThumbsUp(cell) {
+  const r = cell.getBoundingClientRect();
+  const el = document.createElement('div');
+  el.className = 'thumbs-up';
+  el.setAttribute('aria-hidden', 'true');
+  el.style.left = `${r.left + r.width / 2}px`;
+  el.style.top = `${r.top}px`;
+  el.innerHTML = THUMB_SVG;
+  document.body.appendChild(el);
+  play('nice');
+  setTimeout(() => el.remove(), 1300);
+}
+const THUMB_SVG = `<svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="29" fill="#8a5a2b" stroke="#3a2412" stroke-width="3"/><circle cx="32" cy="32" r="24" fill="url(#tu-g)"/><defs><radialGradient id="tu-g" cx=".4" cy=".35" r=".75"><stop offset="0" stop-color="#ffe9a0"/><stop offset=".6" stop-color="#f5b52e"/><stop offset="1" stop-color="#c98212"/></radialGradient></defs><path d="M20 30h6v16h-6z" fill="#fff6e2" stroke="#3a2412" stroke-width="2.5" stroke-linejoin="round"/><path d="M26 31c4-3 6-8 6-12 0-3 4-3 5 0 1 3 0 7-1 10h8c3 0 4 3 3 5l-3 10c-1 2-2 3-4 3H26z" fill="#fff6e2" stroke="#3a2412" stroke-width="2.5" stroke-linejoin="round"/><path d="M36 35h8M36 40h7" stroke="#3a2412" stroke-width="2" stroke-linecap="round" opacity=".55"/></svg>`;
+
 function setMarks(changes) {
   const { marks } = session;
   const real = changes.filter(([i, m]) => marks[i] !== m && !(session.revealed.has(i) && m !== DUG));
@@ -811,6 +837,7 @@ function livesHtml() {
 
 // A dig the player makes by hand. Digging where there is no treasure costs a life.
 function dig(i, next) {
+  lastMoveAt = performance.now();
   if (next === DUG && !session.game.solution.includes(i)) return wrongDig(i);
   setMarks(changesFor(i, next));
   if (next === DUG) celebrate(i);
@@ -1012,7 +1039,11 @@ function bindBoard() {
     const { changes } = drag;
     drag = null;
     if (changes.length > 1) lastTap = null; // a drag is never half of a double tap
+    const before = session.marks.slice();
+    const idle = performance.now() - lastMoveAt;
+    lastMoveAt = performance.now();
     setMarks(changes);
+    if (changes.length === 1 && changes[0][1] === RUBBLE) maybeThumbsUp(changes[0][0], before, idle);
     play(changes[0][1] === RUBBLE ? 'cross' : 'tap');
   };
   board.addEventListener('pointerup', finish);
@@ -1762,8 +1793,9 @@ howto.addEventListener('close', () => {
 // heavy runs while it plays: the 3D mine and item pictures are built only once
 // the logo has landed and holds still, so the animation never stutters.
 const boot = document.getElementById('boot');
-const BOOT_MIN = 2900; // the logo plays at 1.25x speed (see index.html)
+const BOOT_MIN = 2400; // the logo plays at 1.5x speed (see index.html)
 const BOOT_FADE = 550;
+const BAR_FINISH = 500; // the bar glides to full once the mine is on screen
 const bootStart = performance.now();
 function bootProgress(k) {
   boot?.style.setProperty('--p', k.toFixed(3));
@@ -1771,7 +1803,7 @@ function bootProgress(k) {
 // Roughly how long until the loader is gone, so the mine's own intro waits for it.
 function bootLeft() {
   if (!boot?.isConnected || boot.classList.contains('out')) return 0;
-  return Math.max(0, BOOT_MIN - (performance.now() - bootStart)) + BOOT_FADE;
+  return Math.max(0, BOOT_MIN - (performance.now() - bootStart)) + BAR_FINISH + BOOT_FADE;
 }
 const calmBoot = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 function bootPlayed() {
@@ -1826,19 +1858,19 @@ async function init() {
     .then(() => import('../three/scan-head.js'))
     .then((m) => m.preloadScanHead())
     .catch(() => {});
-  await Promise.all([playerReady, landingCode, bootPlayed()]);
+  // the pictures decode off the main thread, so they can load while the logo plays
+  await Promise.all([playerReady, landingCode, loadArt(), bootPlayed()]);
   // The logo has landed: hold it still and do the heavy work behind it.
   boot?.classList.add('hold');
   bootProgress(0.7);
   await twoFrames();
-  await loadArt();
   document.getElementById('player-name').textContent = getCurrentUser().username;
   renderHome();
+  // The bar keeps rolling (on the compositor) while the mine is built; it only
+  // fills up once the mine is actually on screen, so it never sits at 100%.
+  await Promise.race([mineShown, new Promise((r) => setTimeout(r, 8000))]);
   bootProgress(1);
-  // The loading bar glides from wherever it is to full, then the loader fades.
   await finishBootBar();
-  // Let the mine draw its first frames before the loader fades away.
-  await twoFrames();
   hideBoot();
   if (!localStorage.getItem(SEEN_HOWTO)) openHowTo();
   else if (player.isNew) {

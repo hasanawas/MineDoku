@@ -495,6 +495,9 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
   ro.observe(canvas);
   resize();
 
+  // Resolves once the first frame is on screen, so the loader can wait for it.
+  let markReady;
+  const ready = new Promise((r) => (markReady = r));
   let slowFrames = 0;
   let frameCount = 0;
   let lastNow = 0;
@@ -625,6 +628,10 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
     }
 
     renderer.render(scene, camera);
+    if (markReady) {
+      markReady();
+      markReady = null;
+    }
   }
 
   function startBlast(target) {
@@ -731,6 +738,7 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
 
   return {
     canvas,
+    ready,
     // Stop drawing while another screen is showing, and carry on when it returns.
     pause() {
       if (paused) return;

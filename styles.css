@@ -4174,7 +4174,7 @@ dialog button.ghost:hover {
   justify-items: center;
   gap: calc(var(--s) * 0.06);
   margin-top: calc(var(--s) * 0.04);
-  animation: rays-in 0.5s ease 0.2s both, pct-run 3.35s linear 0.25s both, pct-creep 12s linear 3.6s forwards;
+  animation: rays-in 0.5s ease 0.2s both, pct-go 15s linear 0.25s both;
 }
 .boot-bar {
   position: relative;
@@ -4201,7 +4201,7 @@ dialog button.ghost:hover {
     linear-gradient(180deg, #ffe48a, #f0a020 60%, #c77a10);
   box-shadow: 0 0 14px rgba(255, 190, 60, 0.5);
   will-change: transform;
-  animation: bar-fill 3.35s linear 0.25s both, bar-creep 12s linear 3.6s forwards;
+  animation: bar-go 15s linear 0.25s both;
 }
 .boot-cartpos {
   position: absolute;
@@ -4210,7 +4210,7 @@ dialog button.ghost:hover {
   bottom: 100%;
   height: calc(var(--s) * 0.19);
   will-change: transform;
-  animation: cart-ride 3.35s linear 0.25s both, cart-creep 12s linear 3.6s forwards;
+  animation: cart-go 15s linear 0.25s both;
 }
 .boot-cart {
   position: absolute;
@@ -4243,7 +4243,7 @@ dialog button.ghost:hover {
   border: 3px solid #2a2f35;
   box-sizing: border-box;
   will-change: transform;
-  animation: wheel-spin 3.35s linear 0.25s both, wheel-creep 12s ease-out 3.6s forwards;
+  animation: wheel-go 15s linear 0.25s both;
 }
 .boot-pct {
   font-family: 'Lilita One', system-ui, sans-serif;
@@ -4264,60 +4264,27 @@ dialog button.ghost:hover {
 .boot-pct b::after {
   content: counter(pct) '%';
 }
-@keyframes bar-fill {
-  0% { transform: translateX(-100.0%); animation-timing-function: ease-out; }
-  30% { transform: translateX(-80.0%); animation-timing-function: ease-in-out; }
-  38% { transform: translateX(-79.0%); animation-timing-function: ease-in-out; }
-  62% { transform: translateX(-53.0%); animation-timing-function: ease-out; }
-  69% { transform: translateX(-52.0%); animation-timing-function: ease-in-out; }
-  100% { transform: translateX(-26.0%); animation-timing-function: linear; }
+/* one unbroken glide: steady while the logo plays, then easing towards full
+   without ever stopping (no plateaus, so it never looks stuck) */
+@keyframes bar-go {
+  0% { transform: translateX(-100%); animation-timing-function: cubic-bezier(0.3, 0, 0.7, 0.7); }
+  22% { transform: translateX(-25%); animation-timing-function: cubic-bezier(0.05, 0.59, 0.3, 1); }
+  100% { transform: translateX(-3%); }
 }
-@keyframes bar-creep {
-  0% { transform: translateX(-26.0%); animation-timing-function: ease-out; }
-  28% { transform: translateX(-16.0%); animation-timing-function: ease-in-out; }
-  34% { transform: translateX(-15.5%); animation-timing-function: ease-out; }
-  70% { transform: translateX(-8.0%); animation-timing-function: ease-in-out; }
-  76% { transform: translateX(-7.7%); animation-timing-function: ease-out; }
-  100% { transform: translateX(-4.0%); animation-timing-function: linear; }
+@keyframes cart-go {
+  0% { transform: translateX(0%); animation-timing-function: cubic-bezier(0.3, 0, 0.7, 0.7); }
+  22% { transform: translateX(75%); animation-timing-function: cubic-bezier(0.05, 0.59, 0.3, 1); }
+  100% { transform: translateX(97%); }
 }
-@keyframes cart-ride {
-  0% { transform: translateX(0.0%); animation-timing-function: ease-out; }
-  30% { transform: translateX(20.0%); animation-timing-function: ease-in-out; }
-  38% { transform: translateX(21.0%); animation-timing-function: ease-in-out; }
-  62% { transform: translateX(47.0%); animation-timing-function: ease-out; }
-  69% { transform: translateX(48.0%); animation-timing-function: ease-in-out; }
-  100% { transform: translateX(74.0%); animation-timing-function: linear; }
+@keyframes pct-go {
+  0% { --pct: 0; animation-timing-function: cubic-bezier(0.3, 0, 0.7, 0.7); }
+  22% { --pct: 75; animation-timing-function: cubic-bezier(0.05, 0.59, 0.3, 1); }
+  100% { --pct: 97; }
 }
-@keyframes cart-creep {
-  0% { transform: translateX(74.0%); animation-timing-function: ease-out; }
-  28% { transform: translateX(84.0%); animation-timing-function: ease-in-out; }
-  34% { transform: translateX(84.5%); animation-timing-function: ease-out; }
-  70% { transform: translateX(92.0%); animation-timing-function: ease-in-out; }
-  76% { transform: translateX(92.3%); animation-timing-function: ease-out; }
-  100% { transform: translateX(96.0%); animation-timing-function: linear; }
-}
-@keyframes pct-run {
-  0% { --pct: 0; animation-timing-function: ease-out; }
-  30% { --pct: 20; animation-timing-function: ease-in-out; }
-  38% { --pct: 21; animation-timing-function: ease-in-out; }
-  62% { --pct: 47; animation-timing-function: ease-out; }
-  69% { --pct: 48; animation-timing-function: ease-in-out; }
-  100% { --pct: 74; animation-timing-function: linear; }
-}
-@keyframes pct-creep {
-  0% { --pct: 74; animation-timing-function: ease-out; }
-  28% { --pct: 84; animation-timing-function: ease-in-out; }
-  34% { --pct: 84; animation-timing-function: ease-out; }
-  70% { --pct: 92; animation-timing-function: ease-in-out; }
-  76% { --pct: 92; animation-timing-function: ease-out; }
-  100% { --pct: 96; animation-timing-function: linear; }
-}
-@keyframes wheel-spin {
-  to { transform: rotate(1500deg); }
-}
-@keyframes wheel-creep {
-  from { transform: rotate(1500deg); }
-  to { transform: rotate(2100deg); }
+@keyframes wheel-go {
+  0% { transform: rotate(0deg); animation-timing-function: cubic-bezier(0.3, 0, 0.7, 0.7); }
+  22% { transform: rotate(1500deg); animation-timing-function: cubic-bezier(0.05, 0.59, 0.3, 1); }
+  100% { transform: rotate(2300deg); }
 }
 @keyframes cart-bob {
   from { transform: translateY(0); }
@@ -4940,4 +4907,33 @@ body.on-landing .topbar {
 .find-burst .burst-art img {
   filter: none;
   animation: none;
+}
+
+/* the occasional thumbs up for a smart cross: pops above the box, floats away */
+.thumbs-up {
+  position: fixed;
+  z-index: 40;
+  width: 52px;
+  height: 52px;
+  margin: -58px 0 0 -26px;
+  pointer-events: none;
+  filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.45));
+  animation: thumbs-pop 1.25s cubic-bezier(0.3, 0.7, 0.4, 1) both;
+}
+.thumbs-up svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+@keyframes thumbs-pop {
+  0% { transform: translateY(14px) scale(0.2) rotate(-20deg); opacity: 0; }
+  22% { transform: translateY(0) scale(1.15) rotate(6deg); opacity: 1; }
+  34% { transform: translateY(0) scale(1) rotate(0deg); }
+  72% { transform: translateY(-10px) scale(1); opacity: 1; }
+  100% { transform: translateY(-34px) scale(0.9); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .thumbs-up {
+    animation: fadein 0.2s both;
+  }
 }

@@ -14,6 +14,8 @@ import {
   nextStep,
   solveLogically,
   findDeadUnit,
+  applyStep,
+  blockedBy,
 } from './solver.js';
 
 export const EMPTY = 0;
@@ -123,6 +125,25 @@ export function hintFor(game, marks) {
     return { kind: 'step', text: 'Dig here.', focus: [next], clear: [], place: [next] };
   }
   return { kind: 'step', text: step.text, focus: step.focus, clear: step.clear, place: step.place, tier: step.tier };
+}
+
+// A "smart" cross: the box really is empty, it isn't simply next to or in line
+// with a treasure already found, and the board's logic (the next few deductions
+// from the marks made before it) rules it out. Used for the occasional thumbs up.
+export function isSmartCross(game, marksBefore, i) {
+  if (game.solution.includes(i) || marksBefore[i] !== EMPTY) return false;
+  if (marksBefore.some((m, j) => m === DUG && blockedBy(game, j).includes(i))) return false;
+  const state = marksBefore.map((m) => (m === DUG ? TREASURE : m === RUBBLE ? CLEARED : UNKNOWN));
+  if (marksBefore.some((m, j) => m === RUBBLE && game.solution.includes(j))) return false;
+  propagate(game, state);
+  for (let n = 0; n < 3; n++) {
+    if (state[i] !== UNKNOWN) return state[i] === CLEARED;
+    const step = nextStep(game, state, 4, game.units);
+    if (!step) return false;
+    if (step.clear.includes(i)) return true;
+    applyStep(game, state, step);
+  }
+  return false;
 }
 
 // Treasure Map: where a vein's treasure is buried.
