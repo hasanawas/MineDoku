@@ -4276,19 +4276,19 @@ dialog button.ghost:hover {
   height: 1.2em;
   font-style: normal;
 }
-/* one steady speed from 0 to 94%, then it eases on (without stopping) until the game is ready */
+/* one steady speed from 0 to 100%, full about 4 s after the start, whatever the phone is doing */
 @keyframes bar-go {
   0% { transform: translateX(-100%); animation-timing-function: linear; }
-  37.600% { transform: translateX(-6%); animation-timing-function: cubic-bezier(0.03, 0.936, 0.4, 1); }
-  100% { transform: translateX(-1%); }
+  40.000% { transform: translateX(0%); }
+  100% { transform: translateX(0%); }
 }
 @keyframes cart-go {
   0% { transform: translateX(0%); animation-timing-function: linear; }
-  37.600% { transform: translateX(94%); animation-timing-function: cubic-bezier(0.03, 0.936, 0.4, 1); }
-  100% { transform: translateX(99%); }
+  40.000% { transform: translateX(100%); }
+  100% { transform: translateX(100%); }
 }
 @keyframes pct-go {
-  /* one keyframe per number, so it ticks up crisply (generated from the bar's curve) */
+  /* one keyframe per number, so it ticks up crisply at the bar's speed */
   0.000% { transform: translateY(0.0000%); }
   0.400% { transform: translateY(-0.9901%); }
   0.800% { transform: translateY(-1.9802%); }
@@ -4384,16 +4384,18 @@ dialog button.ghost:hover {
   36.800% { transform: translateY(-91.0891%); }
   37.200% { transform: translateY(-92.0792%); }
   37.600% { transform: translateY(-93.0693%); }
-  38.400% { transform: translateY(-94.0594%); }
-  40.285% { transform: translateY(-95.0495%); }
-  44.045% { transform: translateY(-96.0396%); }
-  51.935% { transform: translateY(-97.0297%); }
-  100.000% { transform: translateY(-98.0198%); }
+  38.000% { transform: translateY(-94.0594%); }
+  38.400% { transform: translateY(-95.0495%); }
+  38.800% { transform: translateY(-96.0396%); }
+  39.200% { transform: translateY(-97.0297%); }
+  39.600% { transform: translateY(-98.0198%); }
+  40.000% { transform: translateY(-99.0099%); }
+  100% { transform: translateY(-99.0099%); }
 }
 @keyframes wheel-go {
   0% { transform: rotate(0deg); animation-timing-function: linear; }
-  37.600% { transform: rotate(2820deg); animation-timing-function: cubic-bezier(0.03, 0.936, 0.4, 1); }
-  100% { transform: rotate(2970deg); }
+  40.000% { transform: rotate(3000deg); }
+  100% { transform: rotate(3000deg); }
 }
 @keyframes cart-bob {
   from { transform: translateY(0); }
@@ -4416,8 +4418,8 @@ dialog button.ghost:hover {
   opacity: 0;
   pointer-events: none;
 }
-.boot-load.done .boot-bar::after {
-  animation: ready-flash 0.45s ease-out both !important;
+.boot.armed .boot-bar::after {
+  animation: ready-flash 0.45s ease-out var(--done-in) both !important;
 }
 .boot-spark {
   position: absolute;
@@ -4432,12 +4434,12 @@ dialog button.ghost:hover {
   background: #ffe680;
   clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%);
 }
-.boot-load.done .boot-spark {
-  animation: ready-spark 0.5s cubic-bezier(0.2, 0.7, 0.3, 1) both !important;
+.boot.armed .boot-spark {
+  animation: ready-spark 0.5s cubic-bezier(0.2, 0.7, 0.3, 1) var(--done-in) forwards !important;
 }
-.boot-load.done .boot-pct .pct-win {
+.boot.armed .boot-pct .pct-win {
   transform-origin: 20% 60%;
-  animation: ready-pop 0.35s ease-out both !important;
+  animation: ready-pop 0.35s ease-out var(--done-in) forwards !important;
 }
 @keyframes ready-flash {
   0% { opacity: 0; }
@@ -5110,4 +5112,33 @@ body.on-landing .topbar {
   .thumbs-up {
     animation: fadein 0.2s both;
   }
+}
+
+/* the landing mine fades in on its first frame, in case it's still being
+   built when the loader is done */
+#mine.waking {
+  opacity: 0;
+}
+#mine.woke {
+  opacity: 1;
+  transition: opacity 0.5s var(--ease);
+}
+
+/* Once the game is built, app.js arms the loader with the time left until the
+   bar is full: the sparkle and the fade then run on the graphics chip at that
+   exact moment, even if the phone is still busy drawing the mine. */
+.boot.armed {
+  pointer-events: none;
+  animation: boot-fade 0.5s ease var(--fade-in) both;
+}
+.boot.armed .boot-stage {
+  animation: boot-grow 0.5s ease var(--fade-in) both !important;
+  animation-play-state: running !important;
+}
+@keyframes boot-fade {
+  /* opacity only, so it runs on the graphics chip */
+  to { opacity: 0; }
+}
+@keyframes boot-grow {
+  to { transform: scale(1.12); }
 }
