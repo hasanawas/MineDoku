@@ -16,8 +16,13 @@ clear. Every puzzle has one answer you can reach without guessing.
 
 ## Treasures
 
-Dynamite is buried in every mine. Gold, Silver, Torch, Pickaxe and Crystal fill the
-other spots. Bigger mines add rarer finds: Fossil (6×6), Ruby (7×7), Diamond (8×8).
+Ten treasures, from common to rare: Silver, Gold, Garnet, Topaz, Fossil and Platinum
+from level 1, then Emerald (level 9), Sapphire (21), Ruby (31) and Diamond (41). Each
+colour hides one, drawn by rarity, and a treasure is always in the mine on the level
+it unlocks. Mythical treasures unlock at levels 50, 75, 100 and 150 (Ancient Treasure
+Chest, Golden Pharaoh Mask, Dragon Egg, Crown of the Mountain King). About one mine in
+eight holds one, and finding it pays gold and diamonds. When a mine is cleared, dynamite
+blasts the way to the next level. See src/core/treasures.js.
 
 ## Endless levels
 

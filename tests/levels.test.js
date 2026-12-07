@@ -4,6 +4,8 @@ import { buildLevel } from '../src/core/build-level.js';
 import { countSolutions, solveLogically } from '../src/core/solver.js';
 import { loadLevel, hintFor, isSolved, findConflicts, treasureOfVein, isSmartCross, EMPTY, RUBBLE, DUG } from '../src/core/game.js';
 import { levelInfo } from '../src/core/schedule.js';
+import { TREASURES, MYTHICALS, TREASURE_BY_ID, MAX_SAME, isMythical, pickTreasures } from '../src/core/treasures.js';
+import { createRng } from '../src/core/rng.js';
 
 // The first levels of every layer, plus a few later ones.
 const SAMPLE = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 21, 24, 41, 45, 100];
@@ -38,14 +40,33 @@ test('following Compass hints alone always clears a level', () => {
   }
 });
 
-test('every mine has Dynamite and a different treasure per colour', () => {
+test('every mine fills each colour with an unlocked treasure, none more than twice', () => {
   for (const data of built.values()) {
     const game = loadLevel(data);
-    assert.ok(game.veinItems.includes('dynamite'));
-    assert.equal(new Set(game.veinItems).size, game.size);
+    assert.equal(game.veinItems.length, game.size);
+    assert.ok(!game.veinItems.includes('dynamite'));
+    for (const id of game.veinItems) {
+      const t = TREASURE_BY_ID[id];
+      assert.ok(t && t.unlock <= data.id, `${id} at level ${data.id}`);
+      assert.ok(game.veinItems.filter((x) => x === id).length <= MAX_SAME);
+    }
+    assert.ok(game.veinItems.filter(isMythical).length <= 1);
     assert.equal(new Set(game.veinColours).size, game.size);
-    if (game.size === 8) assert.ok(game.veinItems.includes('diamond'));
   }
+});
+
+test('a newly unlocked treasure or Mythical is always in its first mine', () => {
+  for (const t of [...TREASURES, ...MYTHICALS]) {
+    if (t.unlock === 1) continue;
+    const items = pickTreasures(7, createRng(t.unlock), t.unlock);
+    assert.ok(items.includes(t.id), t.id);
+  }
+});
+
+test('Mythicals come up about one mine in eight once unlocked', () => {
+  let hits = 0;
+  for (let l = 200; l < 1800; l++) if (pickTreasures(7, createRng(l * 13), l).some(isMythical)) hits++;
+  assert.ok(hits > 140 && hits < 260, String(hits));
 });
 
 test('a Treasure Map points at the right spot', () => {

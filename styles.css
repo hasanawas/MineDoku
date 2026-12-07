@@ -4993,23 +4993,23 @@ body.on-landing .topbar {
   z-index: 3;
 }
 
-/* A found treasure takes its vein's colour (see tintedIcon in app.js). The
-   tint layer is the picture's own shape, blended in "color" mode, so the
-   treasure keeps its light and shading but turns the vein's colour. */
+/* A found treasure keeps its real colour, with a soft glow in its vein's
+   colour behind it (see tintedIcon in app.js). */
 .item-icon.tinted {
   isolation: isolate;
+  position: relative;
 }
-.item-icon.tinted .tint {
+.item-icon.tinted img {
+  position: relative;
+  z-index: 1;
+}
+.item-icon.tinted .vglow {
   position: absolute;
-  inset: 0;
-  background: var(--tint);
-  -webkit-mask-size: contain;
-  mask-size: contain;
-  -webkit-mask-repeat: no-repeat;
-  mask-repeat: no-repeat;
-  -webkit-mask-position: center;
-  mask-position: center;
-  mix-blend-mode: color;
+  inset: -14%;
+  z-index: 0;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--glow) 95%, white) 0%, color-mix(in srgb, var(--glow) 70%, transparent) 45%, transparent 100%);
+  filter: saturate(1.3);
   pointer-events: none;
 }
 
@@ -5260,4 +5260,88 @@ body.on-landing .topbar {
 .rw-chip:active {
   transform: translateY(3px);
   box-shadow: none;
+}
+
+/* Mythical finds: a fiery MYTHICAL! tag over the find burst, an orange glow
+   behind the treasure, and a bigger victory plaque glow. */
+.find-burst.mythical .glow {
+  background: radial-gradient(circle, rgba(255, 140, 40, 0.9), rgba(255, 70, 20, 0.35) 45%, transparent 70%);
+  transform: scale(1.5);
+}
+.find-burst.mythical .burst-art {
+  transform: scale(1.25);
+}
+.find-burst .myth-tag {
+  position: absolute;
+  left: 50%;
+  top: -64px;
+  transform: translateX(-50%);
+  padding: 6px 18px 8px;
+  border-radius: 12px;
+  font-family: 'Lilita One', system-ui, sans-serif;
+  font-size: 1.7rem;
+  letter-spacing: 0.04em;
+  color: #fff3c4;
+  background: linear-gradient(#ff7a2e, #c8340e);
+  border: 3px solid #4a1204;
+  box-shadow: 0 5px 0 #4a1204, 0 0 34px rgba(255, 120, 40, 0.8);
+  -webkit-text-stroke: 2px #4a1204;
+  paint-order: stroke fill;
+  white-space: nowrap;
+  animation: myth-pop 0.55s cubic-bezier(0.2, 1.6, 0.35, 1) both;
+}
+@keyframes myth-pop {
+  from { opacity: 0; transform: translateX(-50%) scale(0.4); }
+  to { opacity: 1; transform: translateX(-50%) scale(1); }
+}
+.victory .v-plaque.myth span {
+  box-shadow: 0 8px 0 #2a1807, 0 0 70px rgba(255, 120, 40, 0.85);
+}
+.rw-badge.myth {
+  color: #fff3c4;
+  background: linear-gradient(#ff7a2e, #c8340e);
+  border-color: #4a1204;
+}
+.rw-chip.ad.myth {
+  background: linear-gradient(180deg, #ff8a3a, #d0400e);
+  border-color: #4a1204;
+  box-shadow: 0 3px 0 #4a1204;
+}
+
+/* Shop, Free tab: rewarded ads for gold, a diamond, a Compass, chest ×2. */
+.shop-card.free .ad-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: linear-gradient(180deg, #9a6cff, #6a3ad8);
+  border-color: #26105a;
+  color: #fff;
+}
+.shop-card .rw-ad-tag,
+.ad-btn .rw-ad-tag {
+  font-size: 0.7rem;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgba(0, 0, 0, 0.35);
+}
+.shop-empty {
+  text-align: center;
+  padding: 24px 8px;
+}
+
+/* Three chips (Home, Gold ×2, Mythical ×2) still fit on one row. */
+.rw-chips {
+  gap: 8px;
+}
+.rw-chips .rw-chip {
+  white-space: nowrap;
+  padding: 0 10px;
+}
+.rw-chips .rw-chip:nth-child(3) ~ .rw-chip,
+.rw-chips:has(> :nth-child(3)) .rw-chip {
+  font-size: 0.85rem;
+  padding: 0 8px;
+}
+.item-icon.tinted .vglow {
+  inset: -22%;
 }

@@ -10,6 +10,7 @@
 
 import { levelInfo } from './schedule.js';
 import { createRng } from './rng.js';
+import { MYTHICALS } from './treasures.js';
 
 export const PRICES = {
   compass: { gold: 40 },
@@ -63,8 +64,22 @@ export const DAILY_CHEST = [
   { diamonds: 2 },
 ];
 
-// Rewarded ads: how many a day, and what each gives.
-export const AD_LIMITS = { compassPerDay: 3, doubleGoldPerDay: 5, lifePerDay: 5 };
+// Rewarded ads: how many a day, and what each gives. Ads are the game's only
+// income, so they are generous: new players get plenty, and after level 20
+// the free gold eases off a little, but the daily limits stay high.
+export const AD_LIMITS = {
+  compassPerDay: 5,
+  doubleGoldPerDay: 10,
+  lifePerDay: 8,
+  freeGoldPerDay: 10,
+  freeDiamondPerDay: 5,
+  doubleDailyPerDay: 1,
+  doubleMythicalPerDay: 5,
+};
+export const AD_REWARDS = { freeGold: 100, freeGoldLater: 70, freeDiamond: 1, easeAfter: 20 };
+
+// How much gold a "Free gold" ad gives a player on this level.
+export const freeGoldFor = (level) => (level > AD_REWARDS.easeAfter ? AD_REWARDS.freeGoldLater : AD_REWARDS.freeGold);
 
 // Interstitial ads never interrupt new players, and come at most every few levels.
 export const INTERSTITIAL = { firstLevel: 12, every: 3 };
@@ -89,7 +104,7 @@ export function newPlayer() {
     finds: {}, // item id -> count
     bestTimes: {}, // difficulty id -> seconds
     daily: { last: null, streak: 0 },
-    ads: { day: null, compass: 0, doubleGold: 0, life: 0 },
+    ads: { day: null },
     lastInterstitialLevel: 0,
     levelTimes: {}, // level -> best time in seconds
     spareHearts: 0,
@@ -130,12 +145,24 @@ export function clearReward(level, { usedPowerUps }) {
   return { gold, diamonds, perfect };
 }
 
+// What a Mythical treasure in the mine pays when it is found.
+export function mythicalPay(items) {
+  const m = MYTHICALS.find((t) => items.includes(t.id));
+  return m ? { id: m.id, ...m.pay } : null;
+}
+
 // Records a cleared level and pays out. Returns what was earned.
 // Replaying a level that is already cleared is practice: no gold, gems or gifts,
 // so old levels can't be farmed.
 export function completeLevel(state, { level, time, usedPowerUps, items }) {
   const replay = level < state.level;
   const reward = replay ? { gold: 0, diamonds: 0, replay: true } : clearReward(level, { usedPowerUps });
+  const mythical = replay ? null : mythicalPay(items);
+  if (mythical) {
+    reward.gold += mythical.gold;
+    reward.diamonds += mythical.diamonds;
+    reward.mythical = mythical;
+  }
   addReward(state, reward);
   const gift = replay ? null : milestoneGift(level);
   if (gift) addReward(state, gift);
@@ -196,38 +223,40 @@ export function claimDaily(state, today) {
 
 // ---- Ads ----
 
+const AD_KINDS = { compass: 'compassPerDay', doubleGold: 'doubleGoldPerDay', life: 'lifePerDay', freeGold: 'freeGoldPerDay', freeDiamond: 'freeDiamondPerDay', doubleDaily: 'doubleDailyPerDay', doubleMythical: 'doubleMythicalPerDay' };
+
 function adDay(state, today) {
-  if (state.ads.day !== today) state.ads = { day: today, compass: 0, doubleGold: 0, life: 0 };
-  state.ads.life ??= 0;
+  if (!state.ads || state.ads.day !== today) state.ads = { day: today };
+  for (const k of Object.keys(AD_KINDS)) state.ads[k] ??= 0;
   return state.ads;
 }
 
 export function adsLeft(state, today) {
   const ads = adDay(state, today);
-  return {
-    compass: AD_LIMITS.compassPerDay - ads.compass,
-    doubleGold: AD_LIMITS.doubleGoldPerDay - ads.doubleGold,
-    life: AD_LIMITS.lifePerDay - ads.life,
-  };
+  const left = {};
+  for (const [k, limit] of Object.entries(AD_KINDS)) left[k] = AD_LIMITS[limit] - ads[k];
+  // Doubling the daily chest only makes sense once today's chest is open.
+  if (state.daily?.last !== today) left.doubleDaily = 0;
+  return left;
 }
 
+// Pays out a watched rewarded ad. `amount` is the gold for doubleGold, or the
+// reward to pay again for doubleDaily and doubleMythical. Returns what was
+// given, or null if today's limit for that kind is used up.
 export function rewardAdWatched(state, today, kind, amount = 0) {
   const ads = adDay(state, today);
-  if (kind === 'compass' && ads.compass < AD_LIMITS.compassPerDay) {
-    ads.compass++;
-    state.compasses++;
-    return true;
-  }
-  if (kind === 'life' && ads.life < AD_LIMITS.lifePerDay) {
-    ads.life++;
-    return true;
-  }
-  if (kind === 'doubleGold' && ads.doubleGold < AD_LIMITS.doubleGoldPerDay) {
-    ads.doubleGold++;
-    state.gold += amount;
-    return true;
-  }
-  return false;
+  if (!AD_KINDS[kind] || adsLeft(state, today)[kind] <= 0) return null;
+  let given = {};
+  if (kind === 'compass') given = { compasses: 1 };
+  else if (kind === 'life') given = {};
+  else if (kind === 'doubleGold') given = { gold: amount };
+  else if (kind === 'freeGold') given = { gold: freeGoldFor(state.level) };
+  else if (kind === 'freeDiamond') given = { diamonds: AD_REWARDS.freeDiamond };
+  else if (kind === 'doubleDaily') given = DAILY_CHEST[(state.daily.streak || 1) - 1];
+  else if (kind === 'doubleMythical') given = amount || {};
+  ads[kind]++;
+  addReward(state, given);
+  return given;
 }
 
 export function shouldShowInterstitial(state, nextLevel) {
