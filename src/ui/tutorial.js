@@ -23,11 +23,13 @@ const ICONS = {
 };
 
 export function howToHtml(art) {
+  const img = (src, fallback = '') => (src ? `<img src="${src}" alt="" />` : fallback);
   return `
     <div class="ht" tabindex="-1" autofocus>
       <header class="ht-top">
+        <button class="ht-round ht-small" data-wt="voice" id="ht-voice" aria-label="Voice"></button>
         <ol class="ht-segs" id="ht-segs" aria-hidden="true"></ol>
-        <button class="ht-round ht-close" data-action="close-howto" aria-label="Close">${ICONS.close}</button>
+        <button class="ht-round ht-small ht-close" data-action="close-howto" aria-label="Close">${ICONS.close}</button>
       </header>
 
       <div class="ht-title" aria-live="polite">
@@ -43,23 +45,21 @@ export function howToHtml(art) {
         </div>
       </div>
 
-      <div class="ht-extras">
-        <div class="ht-hearts" id="wt-hearts">${[0, 1, 2].map(() => `<span class="heart">${art.heart ? `<img src="${art.heart}" alt="" />` : UI.heart}</span>`).join('')}</div>
-        <div class="ht-tools" id="wt-tools">
-          <span class="ht-tool"><span class="item-icon">${art.compass ? `<img src="${art.compass}" alt="" />` : ''}</span><small>Compass</small></span>
-          <span class="ht-tool"><span class="item-icon">${art.map ? `<img src="${art.map}" alt="" />` : ''}</span><small>Map</small></span>
+      <div class="ht-extras" id="wt-extras">
+        <div class="ht-hearts" id="wt-hearts">${[0, 1, 2].map(() => `<span class="heart">${img(art.heart, UI.heart)}</span>`).join('')}</div>
+        <div class="ht-tools">
+          <span class="ht-tool"><span class="item-icon">${img(art.compass)}</span><small>Compass</small></span>
+          <span class="ht-tool"><span class="item-icon">${img(art.map)}</span><small>Treasure Map</small></span>
         </div>
       </div>
 
       <div class="ht-controls">
-        <button class="ht-round" data-wt="voice" id="ht-voice" aria-label="Voice"></button>
         <button class="ht-round" data-wt="prev" aria-label="Previous step">${ICONS.prev}</button>
         <button class="ht-round ht-big" data-wt="toggle" id="ht-toggle" aria-label="Pause">${ICONS.pause}</button>
         <button class="ht-round" data-wt="next" aria-label="Next step">${ICONS.next}</button>
-        <span class="ht-count" id="ht-count"></span>
       </div>
 
-      <button class="primary ht-go" data-action="close-howto">Start digging</button>
+      <button class="primary ht-go" data-action="close-howto" tabindex="-1">Start digging</button>
     </div>`;
 }
 
@@ -74,11 +74,11 @@ export function mountWalkthrough(root, art) {
   const sub = root.querySelector('#ht-sub');
   const kicker = root.querySelector('#ht-kicker');
   const segs = root.querySelector('#ht-segs');
-  const count = root.querySelector('#ht-count');
+  const goBtn = root.querySelector('.ht-go');
+  const extras = root.querySelector('#wt-extras');
   const toggleBtn = root.querySelector('#ht-toggle');
   const voiceBtn = root.querySelector('#ht-voice');
   const heartsEl = root.querySelector('#wt-hearts');
-  const toolsEl = root.querySelector('#wt-tools');
   board.style.setProperty('--n', size);
   const marks = new Array(size * size).fill(EMPTY);
   let voice = getSetting('voice') !== false;
@@ -86,8 +86,8 @@ export function mountWalkthrough(root, art) {
   // Build the cells once and only toggle classes, so nothing flickers.
   board.innerHTML = marks.map((_, i) => `<span class="cell" style="--vein:${VEIN_COLOURS[game.veinColours[regions[i]]].fill}"></span>`).join('');
   const cellEls = [...board.children];
-  function paint(highlight = new Set(), cls = 'wt-hi') {
-    board.classList.toggle('ht-focus', highlight.size > 0);
+  function paint(highlight = new Set(), cls = 'wt-hi', also = new Set()) {
+    board.classList.toggle('ht-focus', highlight.size + also.size > 0);
     cellEls.forEach((el, i) => {
       const m = marks[i];
       const id = game.veinItems[regions[i]];
@@ -98,7 +98,7 @@ export function mountWalkthrough(root, art) {
         el.classList.toggle('rubble', m === RUBBLE);
         el.innerHTML = m === DUG ? `<span class="item-icon">${art[id] ? `<img src="${art[id]}" alt="" />` : ITEM_BY_ID[id].icon}</span>` : m === RUBBLE ? `<span class="rubble-icon">${RUBBLE_ICON}</span>` : '';
       }
-      el.classList.toggle('wt-hi', cls === 'wt-hi' && highlight.has(i));
+      el.classList.toggle('wt-hi', (cls === 'wt-hi' && highlight.has(i)) || also.has(i));
       el.classList.toggle('wt-warn', cls === 'wt-warn' && highlight.has(i));
     });
   }
@@ -109,8 +109,9 @@ export function mountWalkthrough(root, art) {
   const veinSize = (v) => regions.filter((r) => r === v).length;
   const smallestVein = [...new Set(regions)].sort((a, b) => veinSize(a) - veinSize(b))[0];
   const first = solution.find((i) => regions[i] === smallestVein);
-  const empties = [...cells((i) => regions[i] === smallestVein && i !== first)].slice(0, 3);
   const around = (i) => cells((j) => j !== i && (rowOf(j) === rowOf(i) || colOf(j) === colOf(i) || regions[j] === regions[i] || (Math.abs(rowOf(j) - rowOf(i)) <= 1 && Math.abs(colOf(j) - colOf(i)) <= 1)));
+  // Three boxes to cross that the later "clear around it" step won't touch.
+  const empties = [...cells((i) => !solution.includes(i) && !around(first).has(i))].slice(-3);
 
   // The finger glides to a box and taps it (twice for a dig).
   function point(i) {
@@ -146,6 +147,7 @@ export function mountWalkthrough(root, art) {
   const steps = [
     {
       kicker: 'Rule 1',
+      clips: [1],
       head: 'One per colour',
       sub: 'Each colour hides exactly one treasure',
       say: 'Welcome to MineDoku. Every mine is a grid of coloured boxes, and each colour hides exactly one treasure.',
@@ -158,24 +160,28 @@ export function mountWalkthrough(root, art) {
         paint();
       },
     },
-    { kicker: 'Rule 2', head: 'One per row', sub: 'Every row holds one treasure', say: 'Each row holds exactly one treasure.', run: lineSweep(rowOf) },
-    { kicker: 'Rule 3', head: 'One per column', sub: 'Every column holds one too', say: 'And so does each column.', run: lineSweep(colOf) },
     {
-      kicker: 'Rule 4',
+      kicker: 'Rule 2',
+      head: 'One per row and column',
+      sub: 'Every row and every column holds one',
+      say: ['Each row holds exactly one treasure.', 'And so does each column.'],
+      clips: [2, 3],
+      run: async (alive) => {
+        await lineSweep(rowOf)(alive);
+        await lineSweep(colOf)(alive);
+      },
+    },
+    {
+      kicker: 'Rule 3',
+      clips: [4],
       head: 'Never touching',
       sub: 'Not even at the corners',
       say: 'Treasures never touch each other, not even at the corners.',
-      run: async () => paint(cells((j) => j !== first && Math.abs(rowOf(j) - rowOf(first)) <= 1 && Math.abs(colOf(j) - colOf(first)) <= 1), 'wt-warn'),
-    },
-    {
-      kicker: 'Tip',
-      head: 'Start small',
-      sub: 'The smallest colour is the easiest',
-      say: 'Start with the colour that has the fewest boxes. Its treasure has to be in one of them.',
-      run: async () => paint(cells((i) => regions[i] === smallestVein)),
+      run: async () => paint(cells((j) => j !== first && Math.abs(rowOf(j) - rowOf(first)) <= 1 && Math.abs(colOf(j) - colOf(first)) <= 1), 'wt-warn', new Set([first])),
     },
     {
       kicker: 'Tap',
+      clips: [6],
       head: 'Tap to cross',
       sub: 'Mark a box you know is empty',
       say: "Tap a box to tick it with a cross when you're sure nothing is buried there. Tap it again to untick it.",
@@ -193,6 +199,7 @@ export function mountWalkthrough(root, art) {
     },
     {
       kicker: 'Double tap',
+      clips: [7],
       head: 'Double tap to dig',
       sub: 'Dig where the treasure must be',
       say: 'Double tap to dig. Find a treasure, and get ready to celebrate!',
@@ -207,6 +214,7 @@ export function mountWalkthrough(root, art) {
     },
     {
       kicker: 'Then',
+      clips: [8],
       head: 'Clear around it',
       sub: 'Its row, column, colour and 8 neighbours',
       say: 'Once you find one, cross out its row, its column, its colour, and the eight boxes around it. Nothing else can be there.',
@@ -223,30 +231,29 @@ export function mountWalkthrough(root, art) {
     },
     {
       kicker: 'Careful',
+      clips: [9],
       head: 'Three hearts',
       sub: 'A wrong dig costs a heart',
       say: 'Be careful. Digging an empty box costs a heart, and you only have three.',
       run: async () => {
-        heartsEl.classList.add('show');
+        extras.dataset.show = 'hearts';
         await wait(700);
         heartsEl.children[2]?.classList.add('lost');
         play('heartbreak');
       },
-      end: () => {
-        heartsEl.classList.add('show');
-        heartsEl.children[2]?.classList.add('lost');
-      },
+      end: () => heartsEl.children[2]?.classList.add('lost'),
     },
     {
       kicker: 'Stuck?',
+      clips: [10],
       head: 'Compass and Map',
       sub: 'A hint, or one treasure revealed',
       say: "Stuck? A Compass shows your next move, and a Treasure Map reveals where one colour's treasure is hiding.",
-      run: async () => toolsEl.classList.add('show'),
-      end: () => toolsEl.classList.add('show'),
+      run: async () => (extras.dataset.show = 'tools'),
     },
     {
       kicker: 'Goal',
+      clips: [11],
       head: 'Clear the mine',
       sub: 'Find them all, then blast to the next level',
       say: 'Keep going until every treasure is found. Then the dynamite blasts you through to the next level. Good luck, miner!',
@@ -274,9 +281,8 @@ export function mountWalkthrough(root, art) {
   // Puts the board in the state it has at the start of step k, instantly.
   function setTo(k) {
     marks.fill(EMPTY);
-    heartsEl.classList.remove('show');
+    extras.dataset.show = '';
     heartsEl.querySelectorAll('.heart').forEach((h) => h.classList.remove('lost'));
-    toolsEl.classList.remove('show');
     cellEls.forEach((c) => c.classList.remove('wt-found'));
     for (let j = 0; j < k; j++) steps[j].end?.();
     hideFinger();
@@ -292,7 +298,9 @@ export function mountWalkthrough(root, art) {
     kicker.textContent = s.kicker;
     head.textContent = s.head;
     sub.textContent = s.sub;
-    count.textContent = `${k + 1}/${steps.length}`;
+    const last = k === steps.length - 1;
+    goBtn.classList.toggle('show', last);
+    goBtn.tabIndex = last ? 0 : -1;
     const title = root.querySelector('.ht-title');
     title.classList.remove('swap');
     void title.offsetWidth;
@@ -316,7 +324,8 @@ export function mountWalkthrough(root, art) {
       showStep(current);
       const step = steps[current];
       // The bar fills over roughly how long the voice takes.
-      const est = Math.max(2600, step.say.length * 62);
+      const lines = [].concat(step.say);
+      const est = Math.max(2600, lines.join(' ').length * 62);
       const bar = segEls[current].firstElementChild;
       requestAnimationFrame(() => {
         if (!alive()) return;
@@ -324,7 +333,11 @@ export function mountWalkthrough(root, art) {
         bar.style.transform = 'scaleX(1)';
       });
       await Promise.all([
-        narrate(step.say, { enabled: voice, clip: `tut-${String(current + 1).padStart(2, '0')}.mp3` }),
+        (async () => {
+          for (let j = 0; j < lines.length && alive(); j++) {
+            await narrate(lines[j], { enabled: voice, clip: `tut-${String(step.clips[j]).padStart(2, '0')}.mp3` });
+          }
+        })(),
         step.run(alive),
         voice ? null : wait(est),
       ]);
