@@ -214,7 +214,7 @@ export function createHaul(canvas, { gold = 0, gems = 0, finds = [], reduceMotio
     const dt = Math.min(clock.getDelta(), 0.05);
     const t = reduceMotion ? 10 : clock.elapsedTime;
 
-    lid.rotation.x = -ease((t - 0.3) / 0.7) * 1.4;
+    lid.rotation.x = -ease((t - 0.3) / 0.7) * 1.25;
     glow.intensity = ease((t - 0.5) / 0.8) * 18 * (0.92 + Math.sin(t * 6) * 0.04);
     sparks.material.opacity = ease((t - 0.8) / 0.6) * 0.9;
     shaftMat.opacity = ease((t - 0.6) / 0.9) * (0.16 + Math.sin(t * 2.2) * 0.03);

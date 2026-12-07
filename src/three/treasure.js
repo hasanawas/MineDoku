@@ -341,7 +341,7 @@ export function royalChest({ wood: woodMap = null } = {}) {
   const W = 2.3;
   const H = 1.05;
   const D = 1.45;
-  const wood = new THREE.MeshPhysicalMaterial({ color: woodMap ? 0xffffff : 0x5a3018, map: woodMap, roughness: 0.55, clearcoat: 0.5, clearcoatRoughness: 0.35 });
+  const wood = new THREE.MeshPhysicalMaterial({ color: woodMap ? 0x8a5636 : 0x5a3018, map: woodMap, roughness: 0.5, clearcoat: 0.5, clearcoatRoughness: 0.35 });
   const trim = gold();
   const velvet = new THREE.MeshPhysicalMaterial({ color: 0x7a0f22, roughness: 1, sheen: 1, sheenColor: 0xff5a7a, sheenRoughness: 0.5 });
   const rb = (w, h, d, r = 0.03) => {
@@ -398,14 +398,12 @@ export function royalChest({ wood: woodMap = null } = {}) {
   hinge.position.set(0, H, -D / 2);
   const lidShell = new THREE.CylinderGeometry(D / 2, D / 2, W - 0.06, 40, 1, false, 0, Math.PI);
   lidShell.rotateZ(Math.PI / 2);
-  lidShell.rotateX(-Math.PI / 2);
   const lid = new THREE.Mesh(lidShell, wood);
   lid.position.z = D / 2;
   hinge.add(lid);
   const lining = new THREE.Mesh(new THREE.CylinderGeometry(D / 2 - 0.04, D / 2 - 0.04, W - 0.14, 32, 1, true, 0, Math.PI), velvet.clone());
   lining.material.side = THREE.DoubleSide;
   lining.geometry.rotateZ(Math.PI / 2);
-  lining.geometry.rotateX(-Math.PI / 2);
   lining.position.z = D / 2;
   hinge.add(lining);
   for (const x of [-(W / 2) + 0.03, -0.62, 0.62, W / 2 - 0.03]) {
