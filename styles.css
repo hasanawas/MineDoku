@@ -4797,6 +4797,7 @@ dialog#howto {
   font-size: 11px;
   text-align: center;
   opacity: 0.7;
+}
 /* The break between mines: a wooden plaque with a steaming mug. */
 .ad-card.break {
   position: relative;
@@ -4882,4 +4883,36 @@ body.on-landing .topbar {
   left: 0;
   right: 0;
   z-index: 3;
+}
+
+/* A found treasure takes its vein's colour (see tintedIcon in app.js). The
+   tint layer is the picture's own shape, blended in "color" mode, so the
+   treasure keeps its light and shading but turns the vein's colour. */
+.item-icon.tinted {
+  isolation: isolate;
+}
+.item-icon.tinted .tint {
+  position: absolute;
+  inset: 0;
+  background: var(--tint);
+  -webkit-mask-size: contain;
+  mask-size: contain;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  mask-position: center;
+  mix-blend-mode: color;
+  pointer-events: none;
+}
+
+.find-burst .burst-art {
+  position: relative;
+  width: 128px;
+  height: 128px;
+  filter: drop-shadow(0 10px 14px rgba(0, 0, 0, 0.6));
+  animation: treasure-in 0.7s cubic-bezier(0.2, 1.5, 0.35, 1) both;
+}
+.find-burst .burst-art img {
+  filter: none;
+  animation: none;
 }

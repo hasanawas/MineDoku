@@ -103,6 +103,26 @@ async function loadArt() {
 let player = null;
 let session = null; // the level being played
 
+// A treasure takes the colour of the vein it was found in (a purple vein gives a
+// purple crystal), so it's clear at a glance which colour it belongs to. The
+// picture keeps its own light and shading; only its colour changes.
+function veinTint(hex) {
+  const n = parseInt(hex.slice(1), 16);
+  let r = (n >> 16) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b);
+  let h = 0;
+  const d = max - min;
+  if (d) h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  h = Math.round(h * 60 + 360) % 360;
+  const sat = d ? Math.min(95, Math.round((d / (1 - Math.abs(max + min - 1))) * 100) + 20) : 0;
+  return `hsl(${h} ${sat}% 58%)`;
+}
+function tintedIcon(item, veinHex) {
+  const src = ART[item.id];
+  if (!src || !veinHex) return item.icon;
+  return `<img src="${src}" alt="" draggable="false" /><i class="tint" style="--tint:${veinTint(veinHex)};-webkit-mask-image:url(${src});mask-image:url(${src})"></i>`;
+}
+
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const formatTime = (sec) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
 const today = () => new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD in the player's time zone
@@ -727,7 +747,7 @@ function paintBoard() {
     el.classList.toggle('focus', focus.has(i));
     el.classList.toggle('suggest-clear', toClear.has(i));
     el.classList.toggle('suggest-dig', toPlace.has(i));
-    el.innerHTML = m === DUG ? `<span class="item-icon">${item.icon}</span>` : m === RUBBLE ? `<span class="rubble-icon">${RUBBLE_ICON}</span>` : '';
+    el.innerHTML = m === DUG ? `<span class="item-icon tinted">${tintedIcon(item, VEIN_COLOURS[game.veinColours[game.regions[i]]].fill)}</span>` : m === RUBBLE ? `<span class="rubble-icon">${RUBBLE_ICON}</span>` : '';
     const r = Math.floor(i / game.size) + 1;
     const c = (i % game.size) + 1;
     el.setAttribute('aria-label', `Row ${r}, column ${c}, ${m === DUG ? item.name + ' found' : m === RUBBLE ? 'crossed out' : 'unknown'}`);
@@ -819,7 +839,7 @@ function celebrate(i) {
   burst.innerHTML = `
     <div class="stage">
       <span class="rays"></span><span class="glow"></span>${sparks}
-      ${ART[id] ? `<img src="${ART[id]}" alt="" />` : `<span class="item-icon big-icon">${item.icon}</span>`}
+      ${ART[id] ? `<span class="item-icon tinted burst-art">${tintedIcon(item, VEIN_COLOURS[game.veinColours[game.regions[i]]].fill)}</span>` : `<span class="item-icon big-icon">${item.icon}</span>`}
       <span class="word">${esc(word)}</span>
       <span class="sub">${rare ? `Rare find: ${esc(item.name)}` : `You found the ${esc(item.name)}`}</span>
     </div>`;
