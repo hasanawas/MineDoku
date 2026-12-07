@@ -169,7 +169,9 @@ const SFX = {
   hint: () => sample('sfx-compass', 0.7),
   coin: () => sample('sfx-coin', 0.6),
   blast: () => sample('sfx-blast', 1),
-  win: () => sample('sfx-win', 0.8),
+  win: () => sample('sfx-win', 0.7),
+  // Coins and gems pouring down in the victory treasure rain.
+  rain: () => sample('sfx-rain', 0.75),
   // Behind the commentator: a bright rising sparkle with a warm chord.
   sting: () => sample('sfx-find', 0.85),
   // Level start: a deep drum hit, a cymbal shimmer and a rising chord.

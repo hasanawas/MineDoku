@@ -84,3 +84,12 @@ squeal=np.sin(2*np.pi*(2400+80*np.sin(2*np.pi*3*t))*t)*0.03*np.sin(np.pi*t/T)
 fade=np.minimum(1,t/0.3)*np.minimum(1,(T-t)/0.6)
 savefx('sfx-cart',(r*0.5+cl+squeal)*fade,peak=0.7)
 print('done')
+# rain: coins and gems pouring down for the victory treasure rain (2.4 s)
+b=buf(2.6)
+for k in range(70):
+    tt=0.05+rng.random()**1.1*2.0
+    put(b,tt,coin(),0.35+rng.random()*0.45)
+glitter(0.1,b,2.0,26,4000,8500,0.06)
+n=int(SR*2.4); t=np.arange(n)/SR
+put(b,0,(noise(n)-lp(noise(n),0.5))*0.03*np.minimum(1,t/0.3)*np.minimum(1,(2.4-t)/0.6))
+savefx('sfx-rain',b,peak=0.7)

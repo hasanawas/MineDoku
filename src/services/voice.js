@@ -39,7 +39,7 @@ function draw(kind) {
   return word;
 }
 
-const SFX_FILES = ['sfx-click', 'sfx-dig', 'sfx-find', 'sfx-find-big', 'sfx-wrong', 'sfx-heart', 'sfx-level', 'sfx-compass', 'sfx-map', 'sfx-stamp', 'sfx-blast', 'sfx-coin', 'sfx-reward', 'sfx-win', 'sfx-cart'];
+const SFX_FILES = ['sfx-click', 'sfx-dig', 'sfx-find', 'sfx-find-big', 'sfx-wrong', 'sfx-heart', 'sfx-level', 'sfx-compass', 'sfx-map', 'sfx-stamp', 'sfx-blast', 'sfx-coin', 'sfx-reward', 'sfx-win', 'sfx-cart', 'sfx-rain'];
 // After the first tap: decode the effects and the next line of each kind, so a
 // cheer lands with no delay.
 export function preloadVoice() {
@@ -49,12 +49,12 @@ export function preloadVoice() {
 
 // kind: 'find' | 'rare' | 'streak' | 'almost' | 'last'.
 // Returns the line, so the screen can show exactly what is said.
-export function commentate(kind, { chime = true } = {}) {
+export function commentate(kind, { chime = true, delay = chime ? 0.32 : 0 } = {}) {
   const word = draw(kind);
   if (chime) play(kind === 'find' || kind === 'streak' ? 'sting' : 'bigSting');
   duck(kind === 'find' ? 2.6 : 3.4);
   // The voice comes in as the chime peaks, so both are heard.
-  if (getSetting('voice')) playVoice(clipUrl(clipOf(kind, word)), chime ? 0.32 : 0);
+  if (getSetting('voice')) playVoice(clipUrl(clipOf(kind, word)), delay);
   return word;
 }
 

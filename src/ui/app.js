@@ -857,7 +857,8 @@ function dig(i, next) {
 let lastFindAt = 0;
 
 function celebrate(i) {
-  if (session.solved) return;
+  // The winning dig solves the board first, so it is still cheered here.
+  if (session.victoryWord) return;
   const { game } = session;
   const id = game.veinItems[game.regions[i]];
   const item = ITEM_BY_ID[id];
@@ -870,7 +871,13 @@ function celebrate(i) {
   lastFindAt = now;
   // Every treasure gets a cheer, the last one included.
   const kind = last ? 'last' : rare ? 'rare' : found === game.size - 1 ? 'almost' : quick ? 'streak' : 'find';
-  const word = commentate(kind);
+  // The last treasure's line rides on the victory fanfare instead of the chime.
+  const word = commentate(kind, last ? { chime: false, delay: 0.55 } : {});
+  // The last treasure: the victory treasure rain shows this line (see checkWin).
+  if (last) {
+    session.victoryWord = word;
+    return;
+  }
 
   document.querySelector('.find-burst')?.remove();
   const burst = document.createElement('div');
@@ -1347,6 +1354,44 @@ function applyHint() {
 
 // ---------- Winning ----------
 
+// Victory: gold, gems and confetti rain down the screen with a VICTORY plaque
+// and the commentator's line, then the dynamite blows. Transform and opacity
+// only, so it stays smooth on phones.
+const RAIN_ITEMS = ['gold', 'gold', 'gold', 'diamond', 'ruby', 'crystal', 'silver', 'gold', 'diamond'];
+const RAIN_COLOURS = ['#ffd84a', '#ff7fa8', '#7fe0b0', '#a98bff', '#7fc8ff', '#ffffff'];
+const RAIN_MS = 2700;
+function victoryRain(word) {
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const el = document.createElement('div');
+  el.className = 'victory';
+  el.setAttribute('aria-live', 'polite');
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  let drops = '';
+  if (!reduce) {
+    for (let k = 0; k < 34; k++) {
+      const id = RAIN_ITEMS[k % RAIN_ITEMS.length];
+      drops += `<img class="v-drop" src="${artUrl(id)}" alt="" style="--x:${rnd(-4, 96).toFixed(1)}vw;--s:${rnd(30, 58).toFixed(0)}px;--d:${rnd(0, 1.1).toFixed(2)}s;--t:${rnd(1.2, 1.7).toFixed(2)}s;--r:${rnd(-540, 540).toFixed(0)}deg" />`;
+    }
+    for (let k = 0; k < 56; k++) {
+      drops += `<i class="v-conf" style="--x:${rnd(0, 100).toFixed(1)}vw;--c:${RAIN_COLOURS[k % RAIN_COLOURS.length]};--d:${rnd(0, 1.2).toFixed(2)}s;--t:${rnd(1.4, 2.1).toFixed(2)}s;--r:${rnd(-900, 900).toFixed(0)}deg;--w:${rnd(-30, 30).toFixed(0)}px"></i>`;
+    }
+  }
+  el.innerHTML = `<div class="v-dim"></div>${drops}
+    <div class="v-plaque"><span>VICTORY!</span></div>
+    ${word ? `<div class="v-say">${esc(word)}</div>` : ''}`;
+  document.body.appendChild(el);
+  play('win');
+  play('rain');
+  navigator.vibrate?.([30, 60, 30]);
+  return new Promise((resolve) => {
+    setTimeout(() => {
+      el.classList.add('out');
+      setTimeout(() => el.remove(), 450);
+      resolve();
+    }, RAIN_MS);
+  });
+}
+
 async function checkWin() {
   if (session.solved || !isSolved(session.game, session.marks)) return;
   session.solved = true;
@@ -1374,6 +1419,7 @@ async function checkWin() {
   await save();
   refreshWallet();
   session.reward = reward;
+  await victoryRain(session.victoryWord);
   const blastDone = playDynamite(dynamiteCell, loot);
 
   const nextNumber = levelNumber + 1;
@@ -1403,7 +1449,7 @@ async function checkWin() {
       </div>
       ${!wasReplay && adsEnabled() && left.doubleGold > 0 ? `<button class="rw-ad" data-action="ad-double" id="ad-double"><span class="rw-ad-tag">AD</span><span>Double your gold</span><b>×2</b></button>` : ''}`,
     after: blastDone.then(() => {
-      play('win');
+      play('reward');
     }),
   });
   await shown;

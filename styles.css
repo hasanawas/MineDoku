@@ -5150,3 +5150,103 @@ body.on-landing .topbar {
   line-height: 1.05;
   text-wrap: balance;
 }
+
+/* Victory treasure rain: gold, gems and confetti pour down, a VICTORY plaque
+   pops in with the commentator's line. Transform and opacity only. */
+.victory {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  pointer-events: none;
+  overflow: hidden;
+  animation: v-in 0.25s ease-out both;
+}
+.victory.out {
+  animation: v-out 0.4s ease-in forwards;
+}
+.victory .v-dim {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 38%, rgba(255, 196, 70, 0.28), rgba(12, 7, 2, 0.55) 70%);
+}
+.victory .v-drop {
+  position: absolute;
+  top: 0;
+  left: var(--x);
+  width: var(--s);
+  height: auto;
+  filter: drop-shadow(0 4px 5px rgba(0, 0, 0, 0.55));
+  transform: translate3d(0, -12vh, 0);
+  animation: v-fall var(--t) var(--d) cubic-bezier(0.45, 0, 0.9, 0.6) both;
+  will-change: transform;
+}
+.victory .v-conf {
+  position: absolute;
+  top: 0;
+  left: var(--x);
+  width: 8px;
+  height: 14px;
+  border-radius: 2px;
+  background: var(--c);
+  transform: translate3d(0, -6vh, 0);
+  animation: v-flutter var(--t) var(--d) linear both;
+  will-change: transform;
+}
+.victory .v-plaque {
+  position: absolute;
+  left: 50%;
+  top: 30%;
+  transform: translate(-50%, -50%);
+}
+.victory .v-plaque span {
+  display: block;
+  padding: 12px 30px 14px;
+  background: linear-gradient(#8a5a2b, #5e3a17);
+  border: 4px solid #2a1807;
+  border-radius: 16px;
+  box-shadow: 0 8px 0 #2a1807, 0 0 46px rgba(255, 200, 80, 0.6);
+  font-family: 'Lilita One', system-ui, sans-serif;
+  font-size: clamp(2.4rem, 12vw, 3.4rem);
+  color: #ffd84a;
+  -webkit-text-stroke: 3px #2a1807;
+  paint-order: stroke fill;
+  text-shadow: 0 4px 0 #2a1807;
+  white-space: nowrap;
+  animation: v-pop 0.6s 0.1s cubic-bezier(0.2, 1.6, 0.35, 1) both;
+}
+.victory .v-say {
+  position: absolute;
+  left: 4vw;
+  right: 4vw;
+  top: calc(30% + 64px);
+  text-align: center;
+  font-family: 'Lilita One', system-ui, sans-serif;
+  font-size: clamp(1.5rem, 7vw, 2rem);
+  color: #fff4dd;
+  -webkit-text-stroke: 3px #120e0a;
+  paint-order: stroke fill;
+  text-shadow: 0 0 22px rgba(255, 200, 90, 0.6);
+  animation: v-say 0.45s 0.55s ease-out both;
+}
+@keyframes v-in {
+  from { opacity: 0; }
+}
+@keyframes v-out {
+  to { opacity: 0; }
+}
+@keyframes v-fall {
+  from { transform: translate3d(0, -12vh, 0) rotate(0deg); }
+  to { transform: translate3d(0, 112vh, 0) rotate(var(--r)); }
+}
+@keyframes v-flutter {
+  0% { transform: translate3d(0, -6vh, 0) rotate(0deg); }
+  50% { transform: translate3d(var(--w), 50vh, 0) rotate(calc(var(--r) / 2)); }
+  100% { transform: translate3d(calc(var(--w) * -1), 108vh, 0) rotate(var(--r)); }
+}
+@keyframes v-pop {
+  from { opacity: 0; transform: scale(0.3) rotate(-10deg); }
+  to { opacity: 1; transform: scale(1) rotate(-3deg); }
+}
+@keyframes v-say {
+  from { opacity: 0; transform: translateY(12px); }
+}
