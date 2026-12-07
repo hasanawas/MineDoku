@@ -1402,6 +1402,15 @@ function playDynamite(cell, loot) {
   });
 }
 
+// The next level's name on a wooden plaque, in the game's chunky lettering.
+function levelPlaque(n, info) {
+  const tier = DIFFICULTIES.indexOf(info.difficulty);
+  return `<div class="blast-title li-tier-${tier}">
+    ${showsLayer(tier) ? `<span class="bt-layer">${esc(info.difficulty.name)}</span>` : ''}
+    <span class="bt-kicker">Level</span><strong>${n}</strong>
+  </div>`;
+}
+
 // Dynamite blast that opens the way to the next level: a flash of light,
 // a shake, dust settling, then the next level's name.
 function blast(levelNumber) {
@@ -1418,10 +1427,7 @@ function blast(levelNumber) {
     overlay.innerHTML = `
       <div class="flash"></div>
       ${dust}
-      <div class="blast-title">
-        ${showsLayer(DIFFICULTIES.indexOf(info.difficulty)) ? `<span class="muted-light">${esc(info.difficulty.name)}</span>` : ''}
-        <strong>Level ${levelNumber}</strong>
-      </div>`;
+      ${levelPlaque(levelNumber, info)}`;
     document.body.appendChild(overlay);
     document.querySelector('main')?.classList.add('shake');
     setTimeout(() => document.querySelector('main')?.classList.remove('shake'), 500);
@@ -1443,7 +1449,7 @@ async function rideToNext(from, to, bonus) {
   const info = levelInfo(to);
   const haul = bonus && (bonus.gold || bonus.diamonds) ? tallyHtml(bonus) : '';
   overlay.innerHTML = `<canvas></canvas>
-    <div class="blast-title">${showsLayer(DIFFICULTIES.indexOf(info.difficulty)) ? `<span class="muted-light">${esc(info.difficulty.name)}</span>` : ''}<strong>Level ${to}</strong></div>${haul}`;
+    ${levelPlaque(to, info)}${haul}`;
   document.body.appendChild(overlay);
   let ride = null;
   try {
