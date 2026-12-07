@@ -1762,7 +1762,7 @@ howto.addEventListener('close', () => {
 // heavy runs while it plays: the 3D mine and item pictures are built only once
 // the logo has landed and holds still, so the animation never stutters.
 const boot = document.getElementById('boot');
-const BOOT_MIN = 3600;
+const BOOT_MIN = 2900; // the logo plays at 1.25x speed (see index.html)
 const BOOT_FADE = 550;
 const bootStart = performance.now();
 function bootProgress(k) {
@@ -1786,12 +1786,14 @@ function finishBootBar() {
   if (!fill || calmBoot()) return Promise.resolve();
   const opts = { duration: 380, easing: 'cubic-bezier(0.3, 0.7, 0.4, 1)', fill: 'forwards' };
   const from = (el) => getComputedStyle(el).transform;
-  const pct = parseInt(getComputedStyle(load).getPropertyValue('--pct'), 10) || 90;
+  const pct = Math.max(60, parseInt(getComputedStyle(load).getPropertyValue('--pct'), 10) || 90);
   const anims = [
     fill.animate([{ transform: from(fill) }, { transform: 'translateX(0)' }], opts),
     cart.animate([{ transform: from(cart) }, { transform: 'translateX(100%)' }], opts),
   ];
   // the number counts up alongside
+  // hold the current number while the CSS count is swapped for this one (no 0% flash)
+  load.style.setProperty('--pct', String(pct));
   load.style.animation = 'rays-in 0s both';
   const t0 = performance.now();
   const tick = () => {
