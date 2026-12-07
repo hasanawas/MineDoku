@@ -4160,10 +4160,10 @@ dialog button.ghost:hover {
   from { transform: translateY(-70%) scale(0.5); opacity: 0; }
   50% { opacity: 1; }
 }
-/* Loading ring: a gold arc spins around the percentage, like a classic
-   loading circle. The spin is a transform on an HTML box, so it keeps turning
-   smoothly off the main thread while the mine is built behind it. The number
-   counts to 92% while the logo plays, then .done finishes it. */
+/* Loading bar: a wooden bar fills with striped gold while a little mine cart
+   rides its leading edge. Only transforms move (on HTML boxes), so it keeps
+   running smoothly off the main thread while the mine is built behind it.
+   It fills to 92% while the logo plays, then .done finishes it. */
 @property --pct {
   syntax: '<integer>';
   inherits: true;
@@ -4172,63 +4172,134 @@ dialog button.ghost:hover {
 .boot-load {
   display: grid;
   justify-items: center;
-  gap: calc(var(--s) * 0.05);
-  margin-top: calc(var(--s) * 0.1);
+  gap: calc(var(--s) * 0.06);
+  margin-top: calc(var(--s) * 0.04);
   animation: rays-in 0.5s ease 0.2s both, pct-run 3.35s cubic-bezier(0.3, 0.1, 0.3, 1) 0.25s both;
 }
-.boot-ring2 {
+.boot-bar {
   position: relative;
-  width: calc(var(--s) * 0.42);
-  aspect-ratio: 1;
-  display: grid;
-  place-items: center;
+  width: calc(var(--s) * 1.05);
+  height: calc(var(--s) * 0.11);
+  margin-top: calc(var(--s) * 0.2);
+  border-radius: 99px;
+  background: #1a120c;
+  border: 3px solid #6b4022;
+  box-shadow: inset 0 3px 6px rgba(0, 0, 0, 0.6), 0 0 0 2px #2a180c;
 }
-.boot-ring2 svg {
+.boot-fillbox {
+  position: absolute;
+  inset: 3px;
+  border-radius: 99px;
+  overflow: hidden;
+}
+.boot-fill {
   position: absolute;
   inset: 0;
+  border-radius: 99px;
+  background:
+    repeating-linear-gradient(-45deg, rgba(255, 255, 255, 0.25) 0 8px, transparent 8px 16px),
+    linear-gradient(180deg, #ffe48a, #f0a020 60%, #c77a10);
+  box-shadow: 0 0 14px rgba(255, 190, 60, 0.5);
+  will-change: transform;
+  animation: bar-fill 3.35s cubic-bezier(0.3, 0.1, 0.3, 1) 0.25s both;
+}
+.boot-cartpos {
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  bottom: 100%;
+  height: calc(var(--s) * 0.19);
+  will-change: transform;
+  animation: cart-ride 3.35s cubic-bezier(0.3, 0.1, 0.3, 1) 0.25s both;
+}
+.boot-cart {
+  position: absolute;
+  left: 0;
+  bottom: calc(var(--s) * -0.015);
+  width: calc(var(--s) * 0.26);
+  height: 100%;
+  transform: translateX(-55%);
+}
+.cart-bob {
+  position: absolute;
+  inset: 0 0 calc(var(--s) * 0.035) 0;
+  will-change: transform;
+  animation: cart-bob 0.32s ease-in-out 0.25s 10 alternate;
+}
+.cart-bob svg {
+  display: block;
   width: 100%;
   height: 100%;
 }
-.ring-arc {
-  filter: drop-shadow(0 0 6px rgba(255, 190, 60, 0.45));
+.cart-wheel {
+  position: absolute;
+  bottom: 0;
+  width: 26%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, #3a2412 0 18%, transparent 19%),
+    conic-gradient(from 0deg, #2a2f35 0 12%, #6f7880 12% 25%, #2a2f35 25% 37%, #6f7880 37% 50%, #2a2f35 50% 62%, #6f7880 62% 75%, #2a2f35 75% 87%, #6f7880 87% 100%);
+  border: 3px solid #2a2f35;
+  box-sizing: border-box;
   will-change: transform;
-  animation: ring-spin 1.1s linear infinite;
+  animation: wheel-spin 3.35s cubic-bezier(0.3, 0.1, 0.3, 1) 0.25s both;
 }
 .boot-pct {
-  position: relative;
   font-family: 'Lilita One', system-ui, sans-serif;
-  font-weight: 400;
-  font-size: calc(var(--s) * 0.1);
-  color: #ffc93a;
-  -webkit-text-stroke: 2px #120e0a;
-  paint-order: stroke fill;
-  counter-reset: pct var(--pct);
-}
-.boot-pct::after {
-  content: counter(pct) '%';
-}
-.boot-note {
-  font-family: 'Lilita One', system-ui, sans-serif;
-  font-size: calc(var(--s) * 0.075);
+  font-size: calc(var(--s) * 0.085);
   color: #f4ece0;
   letter-spacing: 0.02em;
   -webkit-text-stroke: 2px #120e0a;
   paint-order: stroke fill;
+  counter-reset: pct var(--pct);
 }
-@keyframes ring-spin {
-  to { transform: rotate(360deg); }
+.boot-pct b {
+  font-weight: 400;
+  color: #ffc93a;
+  display: inline-block;
+  min-width: 2.6em;
+  text-align: left;
+}
+.boot-pct b::after {
+  content: counter(pct) '%';
+}
+@keyframes bar-fill {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(-8%); }
+}
+@keyframes cart-ride {
+  from { transform: translateX(0); }
+  to { transform: translateX(92%); }
 }
 @keyframes pct-run {
   from { --pct: 0; }
   to { --pct: 92; }
 }
-/* the game is ready: the number finishes quickly */
+@keyframes wheel-spin {
+  to { transform: rotate(1500deg); }
+}
+@keyframes cart-bob {
+  from { transform: translateY(0); }
+  to { transform: translateY(calc(var(--s) * -0.008)); }
+}
+/* the game is ready: the last stretch fills quickly */
+.boot.done .boot-fill { animation: bar-end 0.3s ease-out both; }
+.boot.done .boot-cartpos { animation: cart-end 0.3s ease-out both; }
 .boot.done .boot-load { animation: pct-end 0.3s ease-out both; }
+@keyframes bar-end {
+  from { transform: translateX(-8%); }
+  to { transform: translateX(0); }
+}
+@keyframes cart-end {
+  from { transform: translateX(92%); }
+  to { transform: translateX(100%); }
+}
 @keyframes pct-end {
   from { --pct: 92; }
   to { --pct: 100; }
 }
-/* the ring keeps spinning while everything else holds still */
+/* the bar keeps moving while everything else holds still */
 .boot.hold .boot-load,
 .boot.hold .boot-load * {
   animation-play-state: running !important;
@@ -4242,6 +4313,7 @@ dialog button.ghost:hover {
     animation-iteration-count: 1 !important;
   }
   .boot-pick,
+  .cart-bob,
   .bx,
   .boot-flash,
   .boot-ring,
