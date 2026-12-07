@@ -35,48 +35,83 @@ export function createHaul(canvas, { gold = 0, gems = 0, finds = [], reduceMotio
   glow.position.set(0, 1.6, 0.2);
   scene.add(glow);
 
-  // A stone floor that fades into the dark.
-  const gravel = gravelTexture([3, 3]);
-  const floor = new THREE.Mesh(new THREE.CircleGeometry(7, 64), new THREE.MeshStandardMaterial({ map: gravel, bumpMap: gravel, bumpScale: 2, color: 0x5e4e42, roughness: 1 }));
+  // A whole mine chamber round the chest, so rock fills the screen at any
+  // size: gravel floor, craggy walls all the way round, a low rock ceiling,
+  // timber frames and lanterns, all fading into warm dark.
+  const gravel = gravelTexture([10, 10]);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.MeshStandardMaterial({ map: gravel, bumpMap: gravel, bumpScale: 2, color: 0x5e4e42, roughness: 1 }));
   floor.rotation.x = -Math.PI / 2;
   floor.receiveShadow = true;
   scene.add(floor);
-  // The mine around the chest: a curved rock wall behind, timber props and lanterns.
-  const rockMap = rockTexture({ repeat: [5, 1.4] });
-  const wallGeo = new THREE.CylinderGeometry(6, 6, 7, 72, 24, true, Math.PI * 0.62, Math.PI * 0.76);
-  {
-    const p = wallGeo.attributes.position;
+  const crag = (geo, amp) => {
+    const p = geo.attributes.position;
     for (let i = 0; i < p.count; i++) {
       const x = p.getX(i);
       const y = p.getY(i);
       const z = p.getZ(i);
-      const n = 1 - (Math.sin(x * 1.7 + y * 1.3) * 0.05 + Math.sin(x * 4.1 - y * 3.3) * 0.025);
+      const a = Math.atan2(z, x);
+      const n = 1 - amp * (Math.sin(a * 7 + y * 1.3) * 0.5 + Math.sin(a * 17 - y * 2.9) * 0.3 + Math.sin(a * 41 + y * 5.1) * 0.2);
       p.setXYZ(i, x * n, y, z * n);
     }
-    wallGeo.computeVertexNormals();
-  }
-  const wall = new THREE.Mesh(wallGeo, new THREE.MeshStandardMaterial({ map: rockMap, bumpMap: rockMap, bumpScale: 3, color: 0x9a8270, roughness: 0.95, side: THREE.BackSide }));
-  wall.position.set(0, 3.2, 1.2);
+    geo.computeVertexNormals();
+    return geo;
+  };
+  const rockMap = rockTexture({ repeat: [12, 2] });
+  const rock = new THREE.MeshStandardMaterial({ map: rockMap, bumpMap: rockMap, bumpScale: 3, color: 0x9a8270, roughness: 0.95, side: THREE.BackSide });
+  const wall = new THREE.Mesh(crag(new THREE.CylinderGeometry(11, 12, 9, 128, 24, true), 0.07), rock);
+  wall.position.set(0, 4.5, 2);
   wall.receiveShadow = true;
   scene.add(wall);
+  const roofMap = rockTexture({ repeat: [6, 6] });
+  const roof = new THREE.Mesh(new THREE.CircleGeometry(12.5, 64), new THREE.MeshStandardMaterial({ map: roofMap, bumpMap: roofMap, bumpScale: 3, color: 0x6e5a4c, roughness: 1, side: THREE.DoubleSide }));
+  roof.rotation.x = Math.PI / 2;
+  roof.position.set(0, 6.2, 2);
+  scene.add(roof);
+  // Timber frames: one behind the chest and more round the chamber walls.
   const wood = new THREE.MeshStandardMaterial({ map: timberTexture([1, 2]), color: 0xb09080, roughness: 0.85 });
-  for (const x of [-3.1, 3.1]) {
-    const post = new THREE.Mesh(new THREE.BoxGeometry(0.32, 4.4, 0.32), wood);
-    post.position.set(x, 2.2, -2.6);
-    post.castShadow = true;
-    scene.add(post);
-    const lamp = new THREE.PointLight(0xffa850, 6, 6, 1.6);
-    lamp.position.set(x * 0.86, 2.6, -2.1);
-    scene.add(lamp);
-    const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.24, 16), new THREE.MeshBasicMaterial({ color: 0xffd58a }));
-    glass.position.copy(lamp.position);
-    scene.add(glass);
+  const timberFrame = (x, z, rotY, width) => {
+    const f = new THREE.Group();
+    for (const side of [-1, 1]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.32, 4.4, 0.32), wood);
+      post.position.set((side * width) / 2, 2.2, 0);
+      post.castShadow = true;
+      f.add(post);
+    }
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(width + 0.6, 0.34, 0.34), wood);
+    beam.position.y = 4.4;
+    f.add(beam);
+    f.position.set(x, 0, z);
+    f.rotation.y = rotY;
+    scene.add(f);
+  };
+  timberFrame(0, -2.6, 0, 6.2);
+  for (const k of [-1, 1]) {
+    timberFrame(k * 6.4, -1.2, -k * 0.75, 4.6);
+    timberFrame(k * 9.2, 2.6, -k * 1.35, 4.6);
   }
-  const beamWood = wood.clone();
-  const beam = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.34, 0.34), beamWood);
-  beam.position.set(0, 4.4, -2.6);
-  scene.add(beam);
-  scene.fog = new THREE.Fog(0x0c0907, 9, 18);
+  // Lanterns: warm pools of light along the walls.
+  const lampGlass = new THREE.MeshBasicMaterial({ color: 0xffd58a });
+  // Only the near lamps cast real light; the far ones are a lit glass and a
+  // soft halo, which costs almost nothing to draw.
+  const lamp = (x, y, z, power) => {
+    if (power) {
+      const l = new THREE.PointLight(0xffa850, power, 7, 1.6);
+      l.position.set(x, y, z);
+      scene.add(l);
+    }
+    const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.24, 16), lampGlass);
+    glass.position.set(x, y, z);
+    const halo = T.glow(0xffa850, 1.6, 0.45);
+    halo.position.set(x, y, z);
+    scene.add(glass, halo);
+  };
+  lamp(-2.67, 2.6, -2.1, 6);
+  lamp(2.67, 2.6, -2.1, 6);
+  for (const k of [-1, 1]) {
+    lamp(k * 5.6, 2.8, -0.6, 0);
+    lamp(k * 8.4, 2.8, 2.6, 0);
+  }
+  scene.fog = new THREE.FogExp2(0x140d08, 0.042);
 
   const chestObj = T.royalChest({ wood: timberTexture([1, 1]) });
   chestObj.scale.setScalar(1.1);
