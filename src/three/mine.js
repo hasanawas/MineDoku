@@ -506,7 +506,7 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
       const prev = cartT;
       cartT = ride.from + (ride.to - ride.from) * e;
       spin = (cartT - prev) * 30;
-      if (!ride.keepFocus) focusT = cartT + 0.35;
+      focusT = cartT + 0.35;
       if (ride.target != null && k >= 0.62 && blastAt < 0) startBlast(ride.target);
       if (k >= 1) {
         const done = ride.resolve;
@@ -707,16 +707,17 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
         ride = { from: cartT, to: target - 0.35, start: clock.elapsedTime + 0.25, duration: reduceMotion ? 0.6 : RIDE_SECONDS, target, resolve };
       });
     },
-    // Replay: the cart whizzes along the rail to an earlier station.
-    rideBack(target) {
+    // Looking back at a cleared station and pressing Play: the cart races
+    // forward along the rail, faster than a normal ride, to the player's level.
+    rushTo(target) {
       const to = target - 0.35;
-      const dist = Math.abs(to - cartT);
-      if (dist < 0.05) return Promise.resolve();
+      const from = Math.min(cartT, focusT - 1.2);
+      const dist = to - from;
+      if (dist < 0.5) return Promise.resolve();
       busy = true;
-      // The camera waits at the chosen station and the cart rolls in to it.
-      focusT = target;
+      cartT = from;
       return new Promise((resolve) => {
-        ride = { from: cartT, to, start: clock.elapsedTime + 0.05, duration: reduceMotion ? 0.3 : Math.min(2.4, 1.0 + dist * 0.18), target: null, keepFocus: true, easeOut: true, resolve };
+        ride = { from, to, start: clock.elapsedTime + 0.05, duration: reduceMotion ? 0.3 : Math.min(2.6, 0.9 + dist * 0.25), target: null, resolve };
       });
     },
     dispose() {

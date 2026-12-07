@@ -296,33 +296,34 @@ function renderHomeNow() {
 let selectedStation = 1;
 let introPlayed = false;
 
-// Points the play button at a station: your level, or an earlier one to replay.
+// Shows which station you're looking at. Cleared mines can't be played again,
+// so Play always means the player's own level.
 function selectStation(lv) {
   lv = Math.max(1, Math.min(player.level, lv));
   selectedStation = lv;
   const label = document.getElementById('station-label');
   const button = document.getElementById('play-button');
   if (!label || !button) return;
-  const saved = loadSession(lv);
-  const replay = lv < player.level;
-  label.innerHTML = `<span class="muted">${replay ? 'Replay' : 'Level'}</span><b>${lv}</b>`;
-  document.getElementById('play-text').textContent = saved ? 'Resume' : replay ? 'Replay' : 'Play';
-  button.dataset.play = lv;
+  const saved = loadSession(player.level);
+  const cleared = lv < player.level;
+  label.innerHTML = `<span class="muted">${cleared ? 'Cleared' : 'Level'}</span><b>${lv}</b>`;
+  document.getElementById('play-text').textContent = saved ? 'Resume' : 'Play';
+  button.dataset.play = player.level;
 }
 
 let rolling = false;
 async function startSelected() {
   if (modal.open || howto.open || rolling) return;
   play('tap');
-  const lv = selectedStation;
-  // Replaying an earlier mine: the cart whizzes back along the rail to it first.
-  if (lv < player.level && mine?.rideBack) {
+  // Looking back at a cleared mine: the cart races forward to the player's level.
+  if (selectedStation < player.level && mine?.rushTo) {
     rolling = true;
     play('roll');
-    await mine.rideBack(lv);
+    await mine.rushTo(player.level);
     rolling = false;
+    selectStation(player.level);
   }
-  startLevel(lv);
+  startLevel(player.level);
 }
 
 async function mountMine() {
@@ -524,7 +525,8 @@ document.addEventListener('visibilitychange', () => document.hidden && saveSessi
 // ---------- Game ----------
 
 async function startLevel(levelNumber) {
-  if (levelNumber > player.level) levelNumber = player.level;
+  // Cleared mines can't be played again: it's always the player's own level.
+  levelNumber = player.level;
   saveSession();
   session?.stopTimer?.();
   session = null;
@@ -1660,7 +1662,6 @@ document.addEventListener('click', (e) => {
   const target = e.target.closest('[data-action], [data-play]');
   if (!target || target.disabled) return;
   if (target.id === 'play-button') {
-    selectedStation = Number(target.dataset.play);
     startSelected();
     return;
   }
