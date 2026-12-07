@@ -375,6 +375,10 @@ function openDailyChest() {
   toast(`Daily chest, day ${got.day} of 7: ${describeReward(got.reward)}`);
 }
 
+// Temporary, for testing on a phone: built by .github/workflows/apk.yml.
+// Remove this link (and that workflow) before launch.
+const TEST_APK_URL = 'https://github.com/hasanawas/MineDoku/releases/download/test-apk/MineDoku-test.apk';
+
 function openSettings() {
   const row = (key, label, note) => `
     <label class="setting">
@@ -389,6 +393,7 @@ function openSettings() {
       ${row('voice', 'Voice', 'Cheers like "Impressive" and "Fantastic" when you find a treasure')}
       ${row('autoCross', 'Auto-cross around finds', 'Crosses out the row, column, colour and 8 boxes around each find')}
     </div>
+    ${window.Capacitor ? '' : `<a class="apk-link" href="${TEST_APK_URL}" download>Download the Android test app (APK)</a>`}
     <p class="muted credits">Miner's face: "Infinite" head scan by Lee Perry-Smith, CC BY 3.0</p>
     <div class="win-actions">
       <button class="ghost" data-action="howto">How to play</button>

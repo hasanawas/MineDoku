@@ -4833,3 +4833,38 @@ dialog#howto {
 .ad-card.break .ad-bar {
   background: rgba(0, 0, 0, 0.35);
 }
+
+/* ---------- Phone fit: the landing is exactly one screen tall ----------
+   On phones 100vh is the height with the browser bar hidden, so the page was
+   taller than the screen and could slide up under the address bar, hiding the
+   logo and Settings. dvh is the height actually visible right now. */
+body {
+  min-height: 100dvh;
+}
+body.on-landing {
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+body.on-landing .landing {
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+}
+body.on-landing .topbar {
+  padding-top: max(0.9rem, env(safe-area-inset-top));
+}
+.apk-link {
+  display: block;
+  margin: 12px 0 0;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(255, 201, 58, 0.12);
+  border: 2px dashed #c98a2a;
+  color: #ffc93a;
+  font-family: 'Lilita One', system-ui, sans-serif;
+  text-align: center;
+  text-decoration: none;
+}
