@@ -32,15 +32,32 @@
     </header>
 
     <div id="boot" class="boot" aria-label="Loading MineDoku" role="progressbar">
-      <video class="boot-film" muted playsinline autoplay preload="auto" disablepictureinpicture poster="src/assets/loader/loader.jpg">
-        <source src="src/assets/loader/loader.webm" type="video/webm" />
-        <source src="src/assets/loader/loader.mp4" type="video/mp4" />
-      </video>
-      <div class="boot-card">
-        <img src="src/assets/logo-icon.svg" alt="" width="96" height="96" />
-        <span class="boot-word"><span>MINE</span><b>DOKU</b></span>
+      <div class="boot-stage">
+        <div class="boot-dig">
+          <div class="boot-frame">
+          <i class="bt" style="--c:#8fc8f0;--r:0;--k:0;--i:0;--ring:1"><b class="bx"></b></i>
+          <i class="bt" style="--c:#86d9a0;--r:0;--k:1;--i:1;--ring:0"><b class="bx"></b></i>
+          <i class="bt" style="--c:#f6a77a;--r:0;--k:2;--i:2;--ring:1"><b class="bx"></b></i>
+          <i class="bt" style="--c:#b9a3f0;--r:1;--k:0;--i:3;--ring:0"><b class="bx"></b></i>
+          <i class="bt" style="--c:#f4d58a;--r:1;--k:2;--i:4;--ring:0"><b class="bx"></b></i>
+          <i class="bt" style="--c:#f19cb4;--r:2;--k:0;--i:5;--ring:1"><b class="bx"></b></i>
+          <i class="bt" style="--c:#86d9a0;--r:2;--k:1;--i:6;--ring:0"><b class="bx"></b></i>
+          <i class="bt" style="--c:#8fc8f0;--r:2;--k:2;--i:7;--ring:1"><b class="bx"></b></i>
+            <i class="bt-rock" style="--r:1;--k:1"></i>
+            <i class="boot-shine"></i>
+          </div>
+          <div class="boot-core">
+            <i class="boot-flash"></i>
+            <i class="boot-rays"></i>
+            <i class="boot-ring"></i>
+            <span class="boot-chips"><i class="chip" style="--a:-150deg;--d:1"></i><i class="chip" style="--a:-100deg;--d:1.2"></i><i class="chip" style="--a:-40deg;--d:0.9"></i><i class="chip" style="--a:10deg;--d:1.1"></i><i class="chip" style="--a:60deg;--d:1"></i><i class="chip" style="--a:120deg;--d:1.25"></i><i class="chip" style="--a:170deg;--d:0.95"></i><i class="chip" style="--a:-70deg;--d:0.8"></i></span>
+            <svg class="boot-gem" viewBox="-24 -24 48 48" aria-hidden="true"><defs><linearGradient id="bgd" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f2fdff"/><stop offset=".5" stop-color="#7fd6ff"/><stop offset="1" stop-color="#2a7fd0"/></linearGradient></defs><path d="M-20,-8 L-12,-18 L12,-18 L20,-8 L0,18Z" fill="url(#bgd)" stroke="#0d3e6a" stroke-width="2.2" stroke-linejoin="round"/><path d="M-20,-8 L20,-8 M-12,-18 L-6,-8 L0,18 L6,-8 L12,-18 M-6,-8 L0,-18 L6,-8" fill="none" stroke="#0d3e6a" stroke-width="1.2" opacity=".7"/><path d="M-13,-15 L-8,-15 L-12,-9Z" fill="#fff"/></svg>
+          </div>
+          <svg class="boot-pick" viewBox="0 0 100 100" aria-hidden="true"><path d="M38 38 L86 86" stroke="#2a180c" stroke-width="12" stroke-linecap="round"/><path d="M38 38 L86 86" stroke="#b9773d" stroke-width="7" stroke-linecap="round"/><path d="M44 42 L82 80" stroke="#e8b27a" stroke-width="2" stroke-linecap="round" opacity=".8"/><path d="M4 67 Q14 14 67 4 L62 17 Q32 26 17 62 Z" fill="#c9d2da" stroke="#16181c" stroke-width="3" stroke-linejoin="round"/><path d="M12 54 Q22 24 54 12" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" opacity=".55"/><rect x="28" y="28" width="16" height="16" rx="3" transform="rotate(45 36 36)" fill="#5d666f" stroke="#16181c" stroke-width="3"/></svg>
+        </div>
+        <div class="boot-word" aria-hidden="true"><span style="--i:0">M</span><span style="--i:1">I</span><span style="--i:2">N</span><span style="--i:3">E</span><b style="--i:4">D</b><b style="--i:5">O</b><b style="--i:6">K</b><b style="--i:7">U</b></div>
+        <div class="boot-bar"><span></span></div>
       </div>
-      <div class="boot-bar"><span></span></div>
     </div>
     <main id="app"></main>
 

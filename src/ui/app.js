@@ -1668,41 +1668,26 @@ howto.addEventListener('close', () => {
   }
 });
 
-// The loading screen: a short pre-rendered 3D film (see src/assets/loader),
-// then the logo lands on its last frame. A video plays on the phone's decoder,
-// so it stays smooth while the game loads. It lasts about 4 seconds.
+// The loading screen: the logo gets dug out (tiles drop in, a pickaxe cracks
+// the rock, the diamond bursts out, the name lands). It is all CSS, so it runs
+// smoothly while the game loads, and it lasts about 3.3 seconds.
 const boot = document.getElementById('boot');
-const film = boot?.querySelector('video');
-const FILM_END = 3.6; // seconds of film
-const CARD_HOLD = 700; // the logo stays this long after the film ends
-const BOOT_FADE = 500;
-let cardAt = 0;
-function showCard() {
-  if (!boot || cardAt) return;
-  cardAt = performance.now();
-  boot.classList.add('card');
-}
-film?.addEventListener('ended', showCard);
-film?.addEventListener('error', showCard, true);
-// If the phone won't autoplay the film, the poster and the logo show instead.
-setTimeout(() => film && film.paused && film.currentTime === 0 && showCard(), 1200);
+const BOOT_MIN = 3300;
+const BOOT_FADE = 550;
+const bootStart = performance.now();
 function bootProgress(k) {
   boot?.style.setProperty('--p', k.toFixed(3));
 }
 // Roughly how long until the loader is gone, so the mine's own intro waits for it.
 function bootLeft() {
   if (!boot?.isConnected || boot.classList.contains('out')) return 0;
-  const filmLeft = cardAt ? 0 : film && !film.paused ? Math.max(0, (FILM_END - film.currentTime) * 1000) : 1200;
-  const cardLeft = cardAt ? Math.max(0, CARD_HOLD - (performance.now() - cardAt)) : CARD_HOLD;
-  return filmLeft + cardLeft + BOOT_FADE;
+  return Math.max(0, BOOT_MIN - (performance.now() - bootStart)) + BOOT_FADE;
 }
 async function hideBoot() {
   if (!boot) return;
   bootProgress(1);
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) showCard();
-  // Let the film play out, then hold the logo for a moment.
-  while (!cardAt) await new Promise((r) => setTimeout(r, 50));
-  const left = CARD_HOLD - (performance.now() - cardAt);
+  const calmBoot = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const left = calmBoot ? 300 : BOOT_MIN - (performance.now() - bootStart);
   if (left > 0) await new Promise((r) => setTimeout(r, left));
   boot.classList.add('out');
   setTimeout(() => boot.remove(), BOOT_FADE + 100);
