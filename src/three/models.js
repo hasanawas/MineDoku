@@ -428,6 +428,49 @@ function woodTexture() {
   return woodTex;
 }
 
+// Scuffed sheet metal: light scratches, darker grime and rust at the edges.
+// Used as a multiplier on the cart's own colour.
+let metalTex = null;
+function wornMetalTexture() {
+  if (metalTex || typeof document === 'undefined') return metalTex;
+  const S = 256;
+  const c = document.createElement('canvas');
+  c.width = c.height = S;
+  const x = c.getContext('2d');
+  x.fillStyle = 'rgb(215,215,215)';
+  x.fillRect(0, 0, S, S);
+  let seed = 7;
+  const r = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 60; i++) {
+    const gx = r() * S, gy = r() * S, rad = 10 + r() * 40;
+    const g = x.createRadialGradient(gx, gy, 0, gx, gy, rad);
+    g.addColorStop(0, `rgba(${r() < 0.4 ? '120,60,25' : '60,55,50'},${0.15 + r() * 0.2})`);
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    x.fillStyle = g;
+    x.fillRect(gx - rad, gy - rad, rad * 2, rad * 2);
+  }
+  for (let i = 0; i < 140; i++) {
+    x.strokeStyle = `rgba(255,255,255,${0.15 + r() * 0.3})`;
+    x.lineWidth = 0.5 + r();
+    const sx = r() * S, sy = r() * S, a = r() * Math.PI, l = 6 + r() * 30;
+    x.beginPath();
+    x.moveTo(sx, sy);
+    x.lineTo(sx + Math.cos(a) * l, sy + Math.sin(a) * l);
+    x.stroke();
+  }
+  const edge = x.createLinearGradient(0, 0, 0, S);
+  edge.addColorStop(0, 'rgba(90,45,20,0.45)');
+  edge.addColorStop(0.12, 'rgba(90,45,20,0)');
+  edge.addColorStop(0.85, 'rgba(70,40,20,0)');
+  edge.addColorStop(1, 'rgba(70,40,20,0.55)');
+  x.fillStyle = edge;
+  x.fillRect(0, 0, S, S);
+  metalTex = new THREE.CanvasTexture(c);
+  metalTex.colorSpace = THREE.SRGBColorSpace;
+  metalTex.anisotropy = 4;
+  return metalTex;
+}
+
 // A gold coin with a raised rim.
 export function coin(material = mat.gold()) {
   const g = new THREE.Group();
@@ -764,7 +807,16 @@ export function miner({ helmet = 'classic' } = {}) {
 export function cart({ style = 'timber', showLoad = true } = {}) {
   const g = new THREE.Group();
   const body = new THREE.Group();
-  const finish = CARTS[style] || CARTS.timber;
+  const finish = { ...(CARTS[style] || CARTS.timber) };
+  // Real surfaces: planked oak for the timber cart, scuffed and rust-edged
+  // plate for the metal ones, instead of one flat colour.
+  if (style === 'timber' || !CARTS[style]) {
+    const wood = woodTexture();
+    if (wood) Object.assign(finish, { map: wood, bumpMap: wood, bumpScale: 1.5, color: 0xc9a27e });
+  } else {
+    const worn = wornMetalTexture();
+    if (worn) Object.assign(finish, { map: worn, roughnessMap: worn, bumpMap: worn, bumpScale: 0.6 });
+  }
   const plate = new THREE.MeshStandardMaterial({ ...finish });
   const iron = mat.darkSteel();
   // A tapered tub: wider on top, built from a four-sided cylinder.

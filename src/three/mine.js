@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from '../vendor/three/RoomEnvironment.js';
 import { makeMiner } from './miner-rig.js';
+import { buildTunnel, shellPoint } from './tunnel.js';
 import { rockTexture, gravelTexture, timberTexture } from './textures.js';
 import { cart as buildCart, HELMETS, timberFrame, lantern, lumpy, dynamite as buildDynamite, nugget, diamond as buildDiamond, mat } from './models.js';
 
@@ -224,17 +225,17 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
   // Ground: a strip of gravel under the track.
   {
     const rows = Math.ceil((tEnd - tStart) / 0.1) + 1;
-    const cols = 8;
+    const cols = 14;
     const pos = [];
     const uvs = [];
     const idx = [];
     for (let r = 0; r < rows; r++) {
       const { p, side } = trackFrame(tStart + r * 0.1);
       for (let c = 0; c <= cols; c++) {
-        const u = (c / cols - 0.5) * 6.4;
-        const lift = Math.pow(Math.abs(u) / 3.2, 3) * 1.2;
+        const u = (c / cols - 0.5) * 9.2; // runs under the tunnel walls
+        const lift = Math.pow(Math.abs(u) / 4.6, 3) * 1.6;
         pos.push(p.x + side.x * u, p.y + lift - 0.02, p.z + side.z * u);
-        uvs.push(c / cols, r / 40);
+        uvs.push((c / cols) * 1.45, r / 40);
       }
     }
     for (let r = 0; r < rows - 1; r++)
@@ -253,12 +254,15 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
     scene.add(ground);
   }
 
-  // Rock walls and ceiling: lumpy boulders, tinted by the layer they're in.
+  // Rock walls and ceiling: one continuous natural tunnel, plus loose rubble
+  // and fallen rocks along the foot of the walls.
   {
-    const perLevel = 46;
+    const tunnel = buildTunnel({ trackFrame, tStart, tEnd, rock: (t) => LAYER_ROCK[layerOf(Math.max(1, Math.round(t)))] });
+    disposables.push({ dispose: tunnel.dispose });
+    scene.add(tunnel.mesh);
+    const perLevel = 9;
     const count = (last - first + 2) * perLevel;
-    // Smooth, textured boulders: weathered stone rather than low-poly facets.
-    const geo = keep(lumpy(new THREE.IcosahedronGeometry(1, 2), 0.16, 4));
+    const geo = keep(lumpy(new THREE.IcosahedronGeometry(1, 3), 0.12, 4));
     const rockMap = keep(rockTexture({ base: '#9a8a7a', light: '200,185,165', dark: '40,30,22', repeat: [2, 2] }));
     const rocks = new THREE.InstancedMesh(geo, keep(new THREE.MeshStandardMaterial({ map: rockMap, bumpMap: rockMap, bumpScale: 4, roughness: 0.9 })), count);
     const gemGeo = keep(new THREE.OctahedronGeometry(0.12, 0));
@@ -274,21 +278,24 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
       for (let k = 0; k < perLevel; k++) {
         const t = lv - 0.5 + rnd();
         const { p, side } = trackFrame(t);
-        const angle = Math.PI * (rnd() * 1.15 - 0.075); // from one wall, over the roof, to the other
-        const r = 3.9 + rnd() * 0.9;
-        const pos = p.clone().addScaledVector(side, Math.cos(angle) * r * 1.05).add(new THREE.Vector3(0, Math.sin(angle) * r * 0.95 + 0.4, 0));
-        const s = 0.6 + rnd() * 0.8;
+        const dir = rnd() > 0.5 ? 1 : -1;
+        const u = dir * (2.0 + rnd() * 1.4);
+        const s = 0.12 + rnd() * rnd() * 0.5;
+        const lift = Math.pow(Math.abs(u) / 4.6, 3) * 1.6;
+        const pos = p.clone().addScaledVector(side, u).add(new THREE.Vector3(0, lift + s * 0.35, 0));
         q.setFromEuler(new THREE.Euler(rnd() * 6, rnd() * 6, rnd() * 6));
-        m4.compose(pos, q, new THREE.Vector3(s, s * (0.7 + rnd() * 0.5), s));
+        m4.compose(pos, q, new THREE.Vector3(s * (1 + rnd() * 0.5), s * (0.55 + rnd() * 0.3), s));
         rocks.setMatrixAt(n, m4);
-        colour.setHex(LAYER_ROCK[layer]).offsetHSL(0, 0, (rnd() - 0.5) * 0.08);
+        colour.setHex(LAYER_ROCK[layer]).offsetHSL(0, 0, 0.04 + (rnd() - 0.5) * 0.08);
         rocks.setColorAt(n++, colour);
       }
       for (let k = 0; k < 5 && g < gemCount; k++) {
         const t = lv - 0.5 + rnd();
         const { p, side } = trackFrame(t);
         const dir = rnd() > 0.5 ? 1 : -1;
-        const pos = p.clone().addScaledVector(side, dir * (3.25 + rnd() * 0.25)).add(new THREE.Vector3(0, 0.6 + rnd() * 1.8, 0));
+        const a = dir > 0 ? 0.05 + rnd() * 0.6 : Math.PI - 0.05 - rnd() * 0.6;
+        const w = shellPoint(p, side, a, 0.015);
+        const pos = new THREE.Vector3(w.x, w.y, w.z);
         q.setFromEuler(new THREE.Euler(rnd() * 6, rnd() * 6, rnd() * 6));
         const s = 0.5 + rnd() * 0.5;
         m4.compose(pos, q, new THREE.Vector3(s, s * 1.4, s));
@@ -368,6 +375,16 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
     scene.add(l);
     return l;
   });
+
+  // A soft warm fill that travels with the camera, so the miner and cart in
+  // the foreground read clearly, and a cool glow deep down the tunnel that
+  // rims the rock and gives the shot depth.
+  const fill = new THREE.PointLight(0xffd6a8, 2.6, 7, 1.4);
+  fill.position.set(0.6, 0.9, 0.4);
+  camera.add(fill);
+  scene.add(camera);
+  const deep = new THREE.PointLight(0x6fa8c8, 10, 16, 1.5);
+  scene.add(deep);
 
   // ---- Cart and miner -------------------------------------------------------------
   const cartGroup = new THREE.Group();
@@ -508,6 +525,7 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
     camera.position.copy(camPos);
     trackPoint(camT - 0.08, camLook).add(tmp.set(0, 1.35, 0));
     camera.lookAt(camLook);
+    trackPoint(camT + 2.4, deep.position).add(tmp.set(0, 1.6, 0));
     if (blastAt >= 0) {
       const age = time - blastAt;
       const shake = Math.max(0, 0.5 - age) * 0.35;
