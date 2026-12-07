@@ -473,17 +473,3 @@ export function makeMiner() {
     },
   };
 }
-
-export function lerpPose(a, b, t) {
-  const o = {};
-  for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
-    if (k === 'drop') {
-      o.drop = (a.drop || 0) + ((b.drop || 0) - (a.drop || 0)) * t;
-      continue;
-    }
-    const va = a[k] || [0, 0, 0];
-    const vb = b[k] || [0, 0, 0];
-    o[k] = [0, 1, 2].map((i) => va[i] + (vb[i] - va[i]) * t);
-  }
-  return o;
-}

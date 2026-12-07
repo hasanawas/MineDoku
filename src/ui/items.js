@@ -158,19 +158,6 @@ export const RUBBLE_ICON = svg(
    </g>`
 );
 
-// The brand mark: a 3x3 claim with one spot dug out.
-export const LOGO_MARK = svg(
-  [0, 1, 2]
-    .flatMap((r) =>
-      [0, 1, 2].map(
-        (c) =>
-          `<rect x="${1 + c * 8}" y="${1 + r * 8}" width="6" height="6" rx="1.5" fill="${r === 1 && c === 1 ? '#C8553D' : '#D9CFC2'}"/>`
-      )
-    )
-    .join(''),
-  '0 0 24 24'
-);
-
 export const COMPASS_ICON = svg(
   `<defs><linearGradient id="co-b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#E6C77E"/><stop offset="1" stop-color="#A97F2E"/></linearGradient></defs>
    <circle cx="16" cy="16" r="12.5" fill="url(#co-b)"/>
@@ -187,22 +174,6 @@ export const MAP_ICON = svg(
    <path d="M4 8.5 L11 6 L21 8.5 L28 6 V24 L21 26.5 L11 24 L4 26.5 Z" fill="none" stroke="#A88B5F" stroke-width=".8" stroke-linejoin="round"/>
    <path d="M7 21 C9.5 19.5 11.5 21.5 14 19 S18 15.5 19 14" fill="none" stroke="#8C6E45" stroke-width="1" stroke-dasharray="1.6 1.6" stroke-linecap="round"/>
    <path d="M18.2 11.2 L21.8 14.8 M21.8 11.2 L18.2 14.8" stroke="#C8553D" stroke-width="1.6" stroke-linecap="round"/>`
-);
-
-export const CHEST_ICON = svg(
-  `<defs><linearGradient id="ch-w" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#B98457"/><stop offset="1" stop-color="#8A5C36"/></linearGradient></defs>
-   <path d="M5 13 C5 8.5 9 7 16 7 C23 7 27 8.5 27 13 V14 H5 Z" fill="#A77349"/>
-   <rect x="5" y="14" width="22" height="12" rx="1.5" fill="url(#ch-w)"/>
-   <path d="M10 7.6 V26 M22 7.6 V26" stroke="#5F6870" stroke-width="1.6"/>
-   <rect x="14" y="12" width="4" height="5.5" rx=".8" fill="#D9A632"/>`
-);
-
-export const CART_ICON = svg(
-  `<defs><linearGradient id="ca-b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8E979F"/><stop offset="1" stop-color="#5F6870"/></linearGradient></defs>
-   <path d="M7.5 10.5 C9 7.5 12 7.8 13 9.5 C14 7 18.5 6.6 20 9.2 C21.6 7.8 24.5 8.6 24.5 10.5 Z" fill="#D9A632"/>
-   <path d="M4 10.5 H28 L25 22 H7 Z" fill="url(#ca-b)"/>
-   <path d="M5.2 14.5 H26.8" stroke="#4C545B" stroke-width=".8"/>
-   <circle cx="11" cy="24.5" r="2.6" fill="#3A3230"/><circle cx="21" cy="24.5" r="2.6" fill="#3A3230"/>`
 );
 
 export const ITEM_BY_ID = Object.fromEntries(ITEMS.map((item) => [item.id, item]));
