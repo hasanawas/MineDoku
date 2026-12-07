@@ -204,7 +204,7 @@ const CLOCK_ICON = `<svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8" fill=
 const HELP_ICON = `<svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8.8 8.6a3.3 3.3 0 0 1 6.4 1.1c0 2.3-3.2 2.8-3.2 5"/><circle cx="12" cy="18.6" r=".9" fill="currentColor"/></g></svg>`;
 const GEAR_ICON = `<svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></g></svg>`;
 const TAP_ICON = `<svg viewBox="0 0 24 24"><path d="M9 11.5V5a1.6 1.6 0 0 1 3.2 0v5.2l.4-.1a1.6 1.6 0 0 1 3 .4l.2-.1a1.6 1.6 0 0 1 2.9.6l.2-.1a1.5 1.5 0 0 1 2.1 1.4V16a6 6 0 0 1-6 6h-1.4a6 6 0 0 1-4.5-2l-3.6-4.2a1.6 1.6 0 0 1 2.3-2.2z" fill="#fff6e0" stroke="#3a2412" stroke-width="1.4" stroke-linejoin="round"/><path d="M6.5 4.5 5 3M4 8H2M12 1V0" stroke="#fff6e0" stroke-width="1.4" stroke-linecap="round"/></svg>`;
-// A compass rose drawn in old ink for the corner of the map.
+// A compass rose drawn in old ink, on the map scroll under the board.
 const MAP_ROSE = `<svg class="map-rose" viewBox="0 0 60 60"><g fill="none" stroke="#6b3d14" stroke-width="1.4"><circle cx="30" cy="30" r="22"/><circle cx="30" cy="30" r="17" stroke-dasharray="2 2"/></g><path d="M30 4 34 30 30 56 26 30Z" fill="#6b3d14"/><path d="M4 30 30 26 56 30 30 34Z" fill="#9a6a38"/><path d="M30 4 34 30H26Z" fill="#c8402e"/><text x="30" y="3.5" text-anchor="middle" font-size="7" fill="#6b3d14" font-family="serif" font-weight="700">N</text></svg>`;
 const HOME_ICON = `<svg viewBox="0 0 24 24"><path d="M3.5 11 12 4l8.5 7M6 9.5V20h4.5v-5.5h3V20H18V9.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const UNDO_ICON = `<svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>`;
@@ -1141,7 +1141,7 @@ function syncMapSheet() {
   if (session.mapMode && !sheet) {
     const el = document.createElement('div');
     el.className = 'map-sheet';
-    el.innerHTML = `<div class="map-frame" aria-hidden="true">${MAP_ROSE}</div>`;
+    el.innerHTML = `<div class="map-frame" aria-hidden="true"></div>`;
     area.appendChild(el);
     if (tools) {
       const scroll = document.createElement('div');
@@ -1149,6 +1149,7 @@ function syncMapSheet() {
       scroll.setAttribute('role', 'status');
       scroll.setAttribute('aria-label', 'Tap any box to reveal the treasure of its colour');
       scroll.innerHTML = `
+        <span class="map-scroll-rose" aria-hidden="true">${MAP_ROSE}</span>
         <span class="map-scroll-art">${MAP}</span>
         <span class="map-scroll-hint" aria-hidden="true">${TAP_ICON}<span class="map-x">✕</span></span>
         <button class="map-close" data-action="map-cancel" aria-label="Put the map away">✕</button>`;

@@ -3335,16 +3335,13 @@ body.in-game .banner-slot {
   background:
     radial-gradient(120% 120% at 50% 50%, transparent 60%, rgba(120, 70, 20, 0.35) 100%);
 }
+.map-scroll-rose {
+  display: flex;
+  flex: none;
+}
 .map-rose {
-  position: absolute;
-  right: -6px;
-  bottom: -6px;
-  width: clamp(48px, 14cqw, 70px);
+  width: 34px;
   height: auto;
-  padding: 3px;
-  border-radius: 50%;
-  background: #ecd8a8;
-  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.4);
   transform: rotate(-12deg);
 }
 /* The scroll banner on top of the board. */
