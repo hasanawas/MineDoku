@@ -20,6 +20,11 @@ import {
   equip,
   describeReward,
   freeGoldFor,
+  mythicalPayFor,
+  starsFor,
+  STAR_NAMES,
+  SETS,
+  setProgress,
   blastLoot,
   lootValue,
   addReward,
@@ -28,7 +33,7 @@ import {
 } from '../core/economy.js';
 import { ITEMS, ITEM_BY_ID, VEIN_COLOURS, RUBBLE_ICON, COMPASS_ICON, MAP_ICON, UI } from './items.js';
 import { MINER_SCENE } from './miner.js';
-import { newAt, isRare, isMythical, TREASURE_BY_ID } from '../core/treasures.js';
+import { newAt, isRare, isMythical, isFragment, mythicalOf, nextMythical, seasonMythical, lightLamp, fragmentId, MYTHICALS, TREASURES, FRAGMENTS_TO_COMPLETE, TREASURE_BY_ID } from '../core/treasures.js';
 import { loadPlayer, savePlayer } from '../services/progress.js';
 import { getCurrentUser } from '../services/auth.js';
 import { adsEnabled, showRewarded, showInterstitial, mountBanner } from '../services/ads.js';
@@ -54,8 +59,8 @@ let threeOk = true;
 // The 3D pictures of every treasure, power-up and shop item are rendered ahead
 // of time (scripts/render-art.cjs) into src/assets/art, so the phone never has
 // to draw them while the game loads.
-const ART_IDS = ['dynamite', 'silver', 'gold', 'garnet', 'topaz', 'fossil', 'platinum', 'emerald', 'sapphire', 'ruby', 'diamond', 'ancient-chest', 'pharaoh-mask', 'dragon-egg', 'mountain-crown', 'compass', 'map', 'heart', 'chest', 'pack', 'helmet-classic', 'helmet-ember', 'helmet-cobalt', 'helmet-frost', 'helmet-golden', 'cart-timber', 'cart-iron', 'cart-copper', 'cart-golden'];
-const artUrl = (id) => `src/assets/art/${id}.webp`;
+const ART_IDS = ['dynamite', 'silver', 'gold', 'garnet', 'topaz', 'fossil', 'platinum', 'emerald', 'sapphire', 'ruby', 'diamond', 'ancient-chest', 'pharaoh-mask', 'dragon-egg', 'mountain-crown', 'ancient-chest-piece', 'pharaoh-mask-piece', 'dragon-egg-piece', 'mountain-crown-piece', 'compass', 'map', 'heart', 'chest', 'pack', 'helmet-classic', 'helmet-ember', 'helmet-cobalt', 'helmet-frost', 'helmet-golden', 'helmet-gemstone', 'cart-timber', 'cart-iron', 'cart-copper', 'cart-golden', 'cart-mythic'];
+const artUrl = (id) => `src/assets/art/${mythicalOf(id) || id}.webp`;
 async function ensureArt(ids) {
   for (const id of ids) if (!ART[id] && ART_IDS.includes(id)) ART[id] = artUrl(id);
 }
@@ -90,7 +95,8 @@ let session = null; // the level being played
 function tintedIcon(item, veinHex) {
   const src = ART[item.id];
   if (!src || !veinHex) return item.icon;
-  return `<i class="vglow" style="--glow:${veinHex}"></i><img src="${src}" alt="" draggable="false" />`;
+  // A Mythical fragment shows as a broken shard of the Mythical.
+  return `<i class="vglow" style="--glow:${veinHex}"></i><img src="${src}" alt="" draggable="false"${isFragment(item.id) ? ' class="shard"' : ''} />`;
 }
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -269,6 +275,7 @@ function renderHomeNow() {
         <span class="tap-finger" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M13 4.5a2.5 2.5 0 0 1 5 0V14l5.6 1.2a3 3 0 0 1 2.3 3.4l-1.2 7.6A3 3 0 0 1 21.7 29h-7.2a3 3 0 0 1-2.4-1.2L6.6 20.6a2.2 2.2 0 0 1 3.2-3l3.2 2.6z" fill="#fff4dd" stroke="#3a2412" stroke-width="2" stroke-linejoin="round"/></svg><i></i><i></i></span>
         <span class="tap-words">Double tap!</span>
       </p>
+      ${seasonRibbon()}
       <div class="landing-bar">
         ${walletHtml()}
         <div class="station-picker">
@@ -282,6 +289,14 @@ function renderHomeNow() {
   `;
   selectStation(level);
   mountMine();
+}
+
+// This week's Mythical season, as a small ribbon under the top bar.
+function seasonRibbon() {
+  const id = seasonMythical(player.level);
+  if (!id) return '';
+  return `<button class="season-ribbon" data-action="book" aria-label="${esc(TREASURE_BY_ID[id].name)} season: double fragments this week. Open the Treasure Book">
+    <img src="${artUrl(id)}" alt="" /><span><b>${esc(TREASURE_BY_ID[id].name)}</b> season · fragments ×2</span></button>`;
 }
 
 let selectedStation = 1;
@@ -357,6 +372,8 @@ async function mountMineNow() {
       intro: !introPlayed,
       introDelay: bootLeft() / 1000,
       onDoubleTap: startSelected,
+      mythicLevel: nextMythical(player.level)?.unlock || 0,
+      trophies: trophiesNow(),
     });
     mine.key = key;
     if (document.getElementById('boot')?.isConnected) {
@@ -377,7 +394,8 @@ async function mountMineNow() {
   }
 }
 
-const mineKeyNow = () => `${player.level}|${player.equipped?.helmet}|${player.equipped?.cart}`;
+const trophiesNow = () => MYTHICALS.filter((m) => player.mythicals?.[m.id]?.found > 0).map((m) => m.id);
+const mineKeyNow = () => `${player.level}|${player.equipped?.helmet}|${player.equipped?.cart}|${trophiesNow().join(',')}`;
 // Leaving home: keep the mine, just stop drawing it.
 function parkMine() {
   mine?.pause();
@@ -439,6 +457,152 @@ function welcome() {
     </ul>
     <p class="muted">Clear mines to earn gold and diamonds, open the daily chest, and unlock deeper layers.</p>
     <div class="win-actions"><button class="primary" data-action="close-modal">Start</button></div>`);
+}
+
+// ---------- Mythicals ----------
+
+const LAMP_ICON = `<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M10 9h12l-1.5 3h-9z" fill="#5a3a1c" stroke="#2a1807" stroke-width="1.4" stroke-linejoin="round"/><path d="M11.5 12h9l1.5 12h-12z" fill="#ffcf5a" stroke="#2a1807" stroke-width="1.4" stroke-linejoin="round"/><path d="M16 15c2 2 2 4 0 6-2-2-2-4 0-6z" fill="#ff7a2a"/><path d="M9.5 24h13v3h-13z" fill="#5a3a1c" stroke="#2a1807" stroke-width="1.4" stroke-linejoin="round"/><path d="M13 9a3 3 0 0 1 6 0" fill="none" stroke="#2a1807" stroke-width="1.6"/></svg>`;
+
+// The Lucky lamp is offered in mines that hold no Mythical yet, once Mythicals
+// are unlocked: watch an ad and a fragment is buried in this mine for sure.
+function lampOffer() {
+  if (!session || session.lamp || !adsEnabled()) return false;
+  if (!MYTHICALS.some((m) => m.unlock <= session.levelNumber)) return false;
+  if (session.game.veinItems.some(mythicalOf)) return false;
+  return adsLeft(player, today()).luckyLamp > 0;
+}
+
+async function useLamp(button) {
+  button.disabled = true;
+  const watched = await showRewarded('luckyLamp');
+  if (!session || !watched || !rewardAdWatched(player, today(), 'luckyLamp')) {
+    button.disabled = false;
+    return;
+  }
+  const { game, marks } = session;
+  const found = new Set(game.solution.filter((i) => marks[i] === DUG).map((i) => game.regions[i]));
+  const v = lightLamp(game.veinItems, found, session.levelNumber, { next: Math.random }, seasonMythical(session.levelNumber));
+  session.lamp = true;
+  await save();
+  saveSession();
+  button.remove();
+  if (v >= 0) {
+    const name = TREASURE_BY_ID[mythicalOf(game.veinItems[v])].name;
+    toast(`Lucky lamp lit: ${/^[AEIOU]/.test(name) ? 'an' : 'a'} ${name} fragment is in this mine`);
+    mythicShimmer();
+  }
+}
+
+// An orange shimmer sweeps across the board: a Mythical is in this mine.
+function mythicShimmer() {
+  const board = document.getElementById('board');
+  if (!board) return;
+  board.classList.remove('myth-shimmer');
+  void board.offsetWidth;
+  board.classList.add('myth-shimmer');
+  play('sting');
+  setTimeout(() => board.classList.remove('myth-shimmer'), 1900);
+}
+
+// The first time a Mythical is completed it spins full-screen in 3D with
+// "NEW MYTHICAL!" and the commentator's line. Tap or wait to carry on.
+async function trophyMoment(id) {
+  const el = document.createElement('div');
+  el.className = 'trophy';
+  el.innerHTML = `<canvas></canvas>
+    <div class="trophy-plaque"><span>NEW MYTHICAL!</span></div>
+    <div class="trophy-name">${esc(TREASURE_BY_ID[id].name)}</div>
+    <div class="trophy-note">Added to the trophy shelf in your mine</div>`;
+  document.body.appendChild(el);
+  let stop = () => {};
+  if (threeOk) {
+    try {
+      const { createTrophy } = await import('../three/trophy.js');
+      stop = createTrophy(el.querySelector('canvas'), id);
+    } catch {}
+  }
+  if (!threeOk || !ART[id]) {
+    el.querySelector('canvas').outerHTML = `<img class="trophy-art" src="${artUrl(id)}" alt="" />`;
+  }
+  play('win');
+  commentate('rare', { delay: 0.5 });
+  await new Promise((resolve) => {
+    const done = () => {
+      clearTimeout(t);
+      resolve();
+    };
+    const t = setTimeout(done, 3600);
+    el.addEventListener('pointerdown', done, { once: true });
+  });
+  el.classList.add('out');
+  setTimeout(() => {
+    stop();
+    el.remove();
+  }, 400);
+}
+
+// ---------- Treasure Book ----------
+// Every treasure as a card: found ones in colour with how many, locked ones as
+// a dark outline. Of the Mythicals still locked only the next one names its
+// level; the rest are a mystery. Each Mythical shows its fragments and stars.
+function openBook() {
+  const lv = player.level;
+  const season = seasonMythical(lv);
+  const next = nextMythical(lv);
+  const nextT = TREASURES.find((t) => t.unlock > lv);
+  const card = (t) => {
+    const n = player.finds?.[t.id] || 0;
+    const open = t.unlock <= lv;
+    const known = open || n || t === nextT;
+    return `<li class="bk-card ${n ? 'found' : open ? 'open' : 'locked'}">
+      <div class="bk-art">${known ? `<img src="${artUrl(t.id)}" alt="" />` : '<span class="bk-q">?</span>'}</div>
+      <strong>${known ? esc(t.name) : '???'}</strong>
+      <span class="bk-rarity r-${t.rarity.toLowerCase()}">${t.rarity}</span>
+      <span class="bk-note">${n ? `Found ×${n}` : open ? 'Not found yet' : t === nextT ? `Unlocks at level ${t.unlock}` : 'Keep digging'}</span>
+    </li>`;
+  };
+  const mcard = (m) => {
+    const st = player.mythicals?.[m.id] || { found: 0, frags: 0 };
+    const open = m.unlock <= lv;
+    const known = open || st.found > 0 || m === next;
+    const stars = starsFor(st.found);
+    const pay = mythicalPayFor(player, m.id);
+    return `<li class="bk-card myth ${st.found ? 'found' : open ? 'open' : 'locked'}">
+      ${m.id === season && open ? '<span class="bk-season">In season</span>' : ''}
+      <div class="bk-art">${known ? `<img src="${artUrl(m.id)}" alt="" />` : '<span class="bk-q">?</span>'}</div>
+      <strong>${known ? esc(m.name) : '???'}</strong>
+      <span class="bk-stars" aria-label="${stars} stars">${[0, 1, 2].map((k) => `<i class="${k < stars ? `on s${k}` : ''}">★</i>`).join('')}</span>
+      ${
+        open
+          ? `<span class="bk-frags" aria-label="${st.frags} of ${FRAGMENTS_TO_COMPLETE} fragments">${Array.from({ length: FRAGMENTS_TO_COMPLETE }, (_, k) => `<i class="${k < st.frags ? 'on' : ''}"></i>`).join('')}</span>
+             <span class="bk-note">${st.found ? `Completed ×${st.found} · ` : ''}Pays ${pay.gold} gold + ${pay.diamonds} diamonds</span>`
+          : `<span class="bk-note">${m === next ? `Unlocks at level ${m.unlock}` : 'Keep digging'}</span>`
+      }
+    </li>`;
+  };
+  const sets = SETS.map((set) => {
+    const { have, need } = setProgress(player, set.id);
+    const done = player.sets?.[set.id];
+    return `<li class="bk-set ${done ? 'done' : ''}">
+      <div class="bk-art small"><img src="${artUrl(set.item)}" alt="" /></div>
+      <div><strong>${esc(set.name)}</strong><span class="bk-note">${esc(set.note)} · ${have}/${need}</span>
+      <span class="bk-note">${done ? 'Complete!' : `Wins the ${esc(SHOP_BY_ID[set.item].name)} + ${set.pay.gold} gold + ${set.pay.diamonds} diamonds`}</span></div>
+    </li>`;
+  }).join('');
+  openModal(`
+    <div class="book">
+      <header class="book-head"><h2>Treasure Book</h2></header>
+      <div class="book-scroll">
+        <h3>Mythicals</h3>
+        <p class="bk-help">Find a whole one, or 5 fragments, to complete it. Stars: Bronze, Silver and Gold at 1, 3 and 6 completed, each +25% pay.</p>
+        <ul class="bk-grid">${MYTHICALS.map(mcard).join('')}</ul>
+        <h3>Treasures</h3>
+        <ul class="bk-grid">${TREASURES.map(card).join('')}</ul>
+        <h3>Collections</h3>
+        <ul class="bk-sets">${sets}</ul>
+      </div>
+      <div class="win-actions"><button class="primary" data-action="close-modal">Done</button></div>
+    </div>`);
 }
 
 // ---------- Shop ----------
@@ -523,6 +687,7 @@ async function openShop(tab = shopTab) {
             let action;
             if (equipped(it)) action = `<span class="tag">In use</span>`;
             else if (owned(it)) action = `<button class="small" data-action="shop-equip" data-item="${it.id}">Use</button>`;
+            else if (it.reward) action = `<button class="small" data-action="book">Treasure Book</button>`;
             else action = `<button class="small ${canBuy(player, it.id) ? 'primary' : ''}" data-action="shop-buy" data-item="${it.id}" ${canBuy(player, it.id) ? '' : 'disabled'}>${priceHtml(it.price)}</button>`;
             const have = count(it);
             return `<li class="shop-card ${equipped(it) ? 'equipped' : ''}">
@@ -564,10 +729,11 @@ const sessionKey = (lv) => `minedoku.inprogress.${player.mineKey}.${lv}`;
 
 function saveSession() {
   if (!session || session.solved) return;
-  const { levelNumber, marks, revealed, lives, elapsed, usedPowerUps } = session;
-  if (!marks.some((m) => m !== EMPTY) && elapsed < 5) return;
+  const { levelNumber, marks, revealed, lives, elapsed, usedPowerUps, lamp } = session;
+  if (!marks.some((m) => m !== EMPTY) && elapsed < 5 && !lamp) return;
   try {
-    localStorage.setItem(sessionKey(levelNumber), JSON.stringify({ marks, revealed: [...revealed], lives, elapsed, usedPowerUps }));
+    // The treasures are saved too: the season or a Lucky lamp may have changed them.
+    localStorage.setItem(sessionKey(levelNumber), JSON.stringify({ marks, revealed: [...revealed], lives, elapsed, usedPowerUps, lamp, veinItems: session.game.veinItems }));
   } catch {}
 }
 
@@ -620,7 +786,8 @@ async function startLevel(levelNumber) {
     if (animate) reveal();
     return;
   }
-  const game = loadLevel(data);
+  // The Mythical in season this week drops more fragments.
+  const game = loadLevel(data, { season: seasonMythical(levelNumber) });
   const n = game.size * game.size;
   session = {
     levelNumber,
@@ -643,6 +810,8 @@ async function startLevel(levelNumber) {
     session.lives = Math.max(1, saved.lives ?? LIVES_PER_LEVEL);
     session.elapsed = saved.elapsed || 0;
     session.usedPowerUps = saved.usedPowerUps || 0;
+    session.lamp = !!saved.lamp;
+    if (saved.veinItems?.length === game.veinItems.length) game.veinItems = saved.veinItems;
   }
   const timer = setInterval(() => {
     if (document.hidden || !session || session.solved || session.intro || howto.open) return;
@@ -665,6 +834,8 @@ async function startLevel(levelNumber) {
   // The layer is announced only on the two hardest layers; easier mines just show the level.
   const tier = DIFFICULTIES.indexOf(session.info.difficulty);
   levelIntro(showsLayer(tier) ? session.info.difficulty.name : `Level ${levelNumber}`, tier);
+  // A mine holding a Mythical (or a fragment) shimmers orange as play starts.
+  if (game.veinItems.some(mythicalOf)) setTimeout(() => mythicShimmer(), calm() ? 800 : 2100);
   // Get the next mine ready in the background.
   fetchLevel(levelNumber + 1).catch(() => {});
 }
@@ -716,6 +887,7 @@ function renderGame() {
         <button class="tool-btn map" data-action="map" aria-label="Use a Treasure Map">
           <span class="item-icon">${MAP}</span><span class="badge" id="h-maps">${player.maps}</span>
         </button>
+        ${lampOffer() ? `<button class="tool-btn lamp" data-action="lamp" id="lamp-btn" aria-label="Watch an ad to light the Lucky lamp: a Mythical fragment in this mine"><span class="ui-icon">${LAMP_ICON}</span><span class="badge ad">AD</span></button>` : ''}
       </div>
 
       <div class="banner-slot" id="banner"></div>
@@ -875,7 +1047,8 @@ function celebrate(i) {
   const id = game.veinItems[game.regions[i]];
   const item = ITEM_BY_ID[id];
   const rare = isRare(id);
-  const mythical = isMythical(id);
+  const mythical = !!mythicalOf(id);
+  const piece = isFragment(id);
   play(rare ? 'rare' : 'find');
   if (mythical) play('bigSting');
   const found = game.solution.filter((j) => session.marks[j] === DUG).length;
@@ -907,14 +1080,28 @@ function celebrate(i) {
       <span class="rays"></span><span class="glow"></span>${sparks}
       ${ART[id] ? `<span class="item-icon tinted burst-art">${tintedIcon(item, VEIN_COLOURS[game.veinColours[game.regions[i]]].fill)}</span>` : `<span class="item-icon big-icon">${item.icon}</span>`}
       <span class="word">${esc(word)}</span>
-      <span class="sub">${mythical ? `${esc(item.name)}: +${TREASURE_BY_ID[id].pay.gold} gold, +${TREASURE_BY_ID[id].pay.diamonds} diamonds` : rare ? `${esc(TREASURE_BY_ID[id]?.rarity || 'Rare')} find: ${esc(item.name)}` : `You found the ${esc(item.name)}`}</span>
+      <span class="sub">${mythical ? mythicalSub(id) : rare ? `${esc(TREASURE_BY_ID[id]?.rarity || 'Rare')} find: ${esc(item.name)}` : `You found the ${esc(item.name)}`}</span>
     </div>`;
   if (mythical) {
     burst.classList.add('mythical');
-    burst.querySelector('.stage').insertAdjacentHTML('afterbegin', '<span class="myth-tag">MYTHICAL!</span>');
+    burst.querySelector('.stage').insertAdjacentHTML('afterbegin', `<span class="myth-tag">${piece ? 'FRAGMENT!' : 'MYTHICAL!'}</span>`);
   }
   document.body.appendChild(burst);
   setTimeout(() => burst.remove(), mythical ? 2600 : 1800);
+}
+
+// What a Mythical find says under the cheer: a fragment's count towards the
+// five, or the payout of a whole one (with its stars).
+function mythicalSub(id) {
+  const m = mythicalOf(id);
+  const name = TREASURE_BY_ID[m].name;
+  const st = player.mythicals?.[m] || { found: 0, frags: 0 };
+  if (isFragment(id)) {
+    const n = st.frags + 1;
+    return n >= FRAGMENTS_TO_COMPLETE ? `${esc(name)} complete!` : `${esc(name)} fragment ${n} of ${FRAGMENTS_TO_COMPLETE}`;
+  }
+  const pay = mythicalPayFor(player, m);
+  return `${esc(name)}: +${pay.gold} gold, +${pay.diamonds} diamonds`;
 }
 
 function wrongDig(i) {
@@ -1445,7 +1632,10 @@ async function checkWin() {
   await save();
   refreshWallet();
   session.reward = reward;
-  await victoryRain(session.victoryWord, finds.map((f) => f.id).find(isMythical) || null);
+  const myth = finds.map((f) => f.id).find(mythicalOf);
+  await victoryRain(session.victoryWord, myth ? mythicalOf(myth) : null);
+  // The first time a Mythical is completed: a trophy moment, then it goes on the shelf.
+  if (reward.found?.firstTime) await trophyMoment(reward.found.id);
   const blastDone = playDynamite(dynamiteCell, loot);
 
   const nextNumber = levelNumber + 1;
@@ -1467,7 +1657,9 @@ async function checkWin() {
       reward.perfect ? '<span class="rw-badge gold">★ No power-ups bonus</span>' : '',
       gift ? '<span class="rw-badge gift">Level gift added</span>' : '',
       newLayer ? `<span class="rw-badge layer">New layer: ${esc(newLayer.name)}</span>` : '',
-      reward.mythical ? `<span class="rw-badge myth">Mythical: ${esc(TREASURE_BY_ID[reward.mythical.id].name)}</span>` : '',
+      reward.found && !reward.found.completed ? `<span class="rw-badge myth">${esc(TREASURE_BY_ID[reward.found.id].name)} fragment ${reward.found.frags}/${FRAGMENTS_TO_COMPLETE}</span>` : '',
+      reward.mythical ? `<span class="rw-badge myth">Mythical: ${esc(TREASURE_BY_ID[reward.mythical.id].name)}${reward.found.newStar ? ` · ${STAR_NAMES[reward.found.stars - 1]} star!` : ''}</span>` : '',
+      ...(reward.sets || []).map((set) => `<span class="rw-badge gift">${esc(set.name)} complete! +${SHOP_BY_ID[set.item].name}</span>`),
     ].filter(Boolean),
     actions: `
       <button class="primary blast-button" data-action="next"><span class="item-icon">${ITEM_BY_ID.dynamite.icon}</span><span>${wasReplay ? `Back to level ${player.level}` : `Blast to level ${nextNumber}`}</span></button>
@@ -1729,6 +1921,10 @@ async function onAction(action, target) {
       return shopBuy(target.dataset.item);
     case 'shop-equip':
       return shopEquip(target.dataset.item);
+    case 'book':
+      return openBook();
+    case 'lamp':
+      return useLamp(target);
     case 'shop-tab':
       return openShop(target.dataset.tab);
     case 'settings':

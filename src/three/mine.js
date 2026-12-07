@@ -11,6 +11,8 @@ import { RoomEnvironment } from '../vendor/three/RoomEnvironment.js';
 import { makeMiner } from './miner-rig.js';
 import { buildTunnel, shellPoint } from './tunnel.js';
 import { rockTexture, gravelTexture, timberTexture } from './textures.js';
+import { ancientChest, pharaohMask, dragonEgg, mountainCrown } from './mythicals.js';
+import { gemCubes, applyGemEnv } from './gems.js';
 import { cart as buildCart, HELMETS, timberFrame, lantern, lumpy, dynamite as buildDynamite, nugget, diamond as buildDiamond, mat } from './models.js';
 
 const STEP = 1; // track parameter per level
@@ -39,7 +41,7 @@ function signTexture(level, state, label) {
   c.height = 256;
   const x = c.getContext('2d');
   // A wooden plank.
-  x.fillStyle = state === 'locked' ? '#3a2c22' : '#6b4a30';
+  x.fillStyle = state === 'mythic' ? '#7a2e12' : state === 'locked' ? '#3a2c22' : '#6b4a30';
   x.fillRect(0, 0, 512, 256);
   for (let i = 0; i < 26; i++) {
     x.strokeStyle = `rgba(0,0,0,${0.06 + Math.random() * 0.08})`;
@@ -53,13 +55,13 @@ function signTexture(level, state, label) {
   x.strokeStyle = 'rgba(0,0,0,.45)';
   x.lineWidth = 10;
   x.strokeRect(5, 5, 502, 246);
-  const ink = state === 'locked' ? '#8d7a68' : state === 'current' ? '#ffd27a' : '#f3e6cf';
+  const ink = state === 'mythic' ? '#ffc76a' : state === 'locked' ? '#8d7a68' : state === 'current' ? '#ffd27a' : '#f3e6cf';
   x.fillStyle = ink;
   x.textAlign = 'center';
   x.font = '600 44px system-ui, -apple-system, Segoe UI, sans-serif';
   x.fillText(label.toUpperCase(), 256, 72);
   x.font = '700 128px system-ui, -apple-system, Segoe UI, sans-serif';
-  x.fillText(state === 'locked' ? '?' : String(level), 256, 205);
+  x.fillText(state === 'locked' || state === 'mythic' ? '?' : String(level), 256, 205);
   // Nail heads.
   x.fillStyle = '#2a2420';
   for (const [nx, ny] of [
@@ -167,7 +169,7 @@ function seatedMiner(helmet) {
 // How long the cart takes to roll to the next station after a win.
 export const RIDE_SECONDS = 3.6;
 
-export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = false, interactive = true, helmet = 'classic', cartStyle = 'timber', intro = false, introDelay = 0, onDoubleTap } = {}) {
+export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = false, interactive = true, helmet = 'classic', cartStyle = 'timber', intro = false, introDelay = 0, onDoubleTap, mythicLevel = 0, trophies = [] } = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   // Sharpness adapts to the phone: it starts high and steps down if frames run slow.
   let dpr = Math.min(window.devicePixelRatio || 1, 1.75);
@@ -318,6 +320,43 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
     };
   }
 
+  // ---- Trophy shelf ----------------------------------------------------------
+  // Every Mythical the player has completed sits on a plank shelf beside their
+  // station, so the trophies are there each time they open the game.
+  const TROPHY = { 'ancient-chest': ancientChest, 'pharaoh-mask': pharaohMask, 'dragon-egg': dragonEgg, 'mountain-crown': mountainCrown };
+  function trophyShelf(ids) {
+    const shelf = new THREE.Group();
+    const wood = keep(new THREE.MeshStandardMaterial({ color: 0x6b4428, roughness: 0.8 }));
+    const plank = new THREE.Mesh(keep(new THREE.BoxGeometry(1.5, 0.08, 0.5)), wood);
+    shelf.add(plank);
+    for (const x of [-0.6, 0.6]) {
+      const leg = new THREE.Mesh(keep(new THREE.BoxGeometry(0.08, 1.1, 0.08)), wood);
+      leg.position.set(x, -0.55, 0);
+      shelf.add(leg);
+    }
+    const cubes = gemCubes(renderer);
+    disposables.push(cubes);
+    ids.slice(0, 4).forEach((id, k) => {
+      const obj = TROPHY[id]?.();
+      if (!obj) return;
+      const box = new THREE.Box3().setFromObject(obj);
+      const size = box.getSize(new THREE.Vector3());
+      obj.scale.multiplyScalar(0.36 / Math.max(size.x, size.y, size.z));
+      const b2 = new THREE.Box3().setFromObject(obj);
+      obj.position.set(-0.54 + k * 0.36, 0.04 - b2.min.y, 0);
+      applyGemEnv(obj, cubes);
+      obj.traverse((o) => o.isMesh && (o.castShadow = true));
+      shelf.add(obj);
+    });
+    const glow = new THREE.PointLight(0xffc06a, 3, 3, 1.5);
+    glow.position.set(0, 0.6, 0.5);
+    shelf.add(glow);
+    // Just inside the right-hand post, where the camera sees it behind the cart.
+    shelf.position.set(1.5, 1.05, 0.35);
+    shelf.rotation.y = -0.35;
+    return shelf;
+  }
+
   // ---- Stations ------------------------------------------------------------
   const stations = new Map(); // level -> { group, sign, lamp }
   const signs = [];
@@ -329,7 +368,9 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
     const frame = timberFrame(4.4, 3.2);
     g.add(frame);
     const state = lv < level ? 'cleared' : lv === level ? 'current' : 'locked';
-    const tex = keep(signTexture(lv, state, lv === level ? 'Your level' : `Level ${lv}`));
+    // The station where the next Mythical unlocks glows orange, as a goal ahead.
+    const mythic = state === 'locked' && lv === mythicLevel;
+    const tex = keep(signTexture(lv, mythic ? 'mythic' : state, lv === level ? 'Your level' : `Level ${lv}`));
     const sign = new THREE.Mesh(keep(new THREE.BoxGeometry(1.5, 0.75, 0.06)), [
       railMat,
       railMat,
@@ -369,6 +410,21 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
         g.userData.dynamite = dyn;
       }
     }
+    if (mythic) {
+      tex.needsUpdate = true;
+      sign.material[4].emissive = new THREE.Color(0xff7a2a);
+      sign.material[4].emissiveMap = tex;
+      sign.material[4].emissiveIntensity = 0.55;
+      const glow = new THREE.PointLight(0xff7a2a, 6, 6, 1.6);
+      glow.position.set(0, 2.6, 0.9);
+      g.add(glow);
+      const halo = new THREE.Sprite(keep(new THREE.SpriteMaterial({ map: keep(softDot()), color: 0xff8a3a, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending })));
+      halo.scale.set(3.2, 2, 1);
+      halo.position.set(0, 2.62, 0.12);
+      g.add(halo);
+      g.userData.mythicHalo = halo;
+    }
+    if (lv === level && trophies.length) g.add(trophyShelf(trophies));
     g.userData.planks = g.children.filter((c) => c.geometry?.parameters?.width === 4.7);
     scene.add(g);
     stations.set(lv, { group: g, sign, lamp, state });
@@ -594,6 +650,8 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
       dustGeo.attributes.position.needsUpdate = true;
       const dyn = stations.get(level + 1)?.group.userData.dynamite?.userData.spark;
       if (dyn) dyn.scale.setScalar(0.8 + Math.random() * 0.5);
+      const halo = stations.get(mythicLevel)?.group.userData.mythicHalo;
+      if (halo) halo.material.opacity = 0.4 + Math.sin(time * 2.2) * 0.18;
     }
 
     // Blast.

@@ -640,10 +640,12 @@ export const BUILDERS = {
   'helmet-cobalt': minerPreview('cobalt'),
   'helmet-frost': minerPreview('frost'),
   'helmet-golden': minerPreview('golden'),
+  'helmet-gemstone': minerPreview('gemstone'),
   'cart-timber': cartPreview('timber'),
   'cart-iron': cartPreview('iron'),
   'cart-copper': cartPreview('copper'),
   'cart-golden': cartPreview('golden'),
+  'cart-mythic': cartPreview('mythic'),
 };
 
 // Shop styles ------------------------------------------------------------------
@@ -654,12 +656,14 @@ export const HELMETS = {
   cobalt: { color: 0x2f62b8, metalness: 0.15, roughness: 0.3 },
   frost: { color: 0xeef1f4, metalness: 0.05, roughness: 0.3 },
   golden: { color: 0xe8a524, metalness: 1, roughness: 0.2 },
+  gemstone: { color: 0x2fd3c0, metalness: 0.7, roughness: 0.12 },
 };
 export const CARTS = {
   timber: { color: 0x5b3d2a, metalness: 0.2, roughness: 0.75 },
   iron: { color: 0x4a5058, metalness: 0.85, roughness: 0.4 },
   copper: { color: 0xb5653a, metalness: 0.9, roughness: 0.3 },
   golden: { color: 0xe0a32c, metalness: 1, roughness: 0.22 },
+  mythic: { color: 0xd8461a, metalness: 1, roughness: 0.18 },
 };
 
 // The miner --------------------------------------------------------------------

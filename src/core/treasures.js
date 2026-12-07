@@ -6,9 +6,9 @@
 // most and the rare ones stay special. On the level a treasure unlocks it is
 // always in the mine, so the player meets it straight away.
 //
-// Mythical treasures unlock at level milestones. Once unlocked, about one mine
-// in eight holds one (never more than one), and finding it pays gold and
-// diamonds. The level it unlocks always has it.
+// Mythical treasures unlock at level milestones and then keep turning up, whole
+// or as fragments (never more than one per mine). Finding a whole one, or the
+// fifth fragment, pays gold and diamonds. The level it unlocks always has it.
 //
 // The dynamite is not a treasure: it is lit when the mine is cleared.
 
@@ -32,44 +32,86 @@ export const MYTHICALS = [
   { id: 'mountain-crown', name: 'Crown of the Mountain King', rarity: 'Mythical', unlock: 150, pay: { gold: 750, diamonds: 15 } },
 ];
 
-// About one mine in this many holds a Mythical once one is unlocked.
-export const MYTHICAL_EVERY = 8;
+// Mythicals turn up again and again once unlocked: about one mine in three
+// holds a fragment (five fragments complete a Mythical), and about one mine in
+// fifteen holds a whole one, a jackpot. Each week one unlocked Mythical is "in
+// season": its fragments drop twice as often.
+export const FRAGMENT_EVERY = 3;
+export const WHOLE_EVERY = 15;
+export const FRAGMENTS_TO_COMPLETE = 5;
 // No treasure fills more than this many veins of one mine.
 export const MAX_SAME = 2;
 
 export const TREASURE_IDS = TREASURES.map((t) => t.id);
 export const MYTHICAL_IDS = MYTHICALS.map((t) => t.id);
+export const fragmentId = (id) => `${id}-piece`;
+export const FRAGMENT_IDS = MYTHICAL_IDS.map(fragmentId);
 export const TREASURE_BY_ID = Object.fromEntries([...TREASURES, ...MYTHICALS].map((t) => [t.id, t]));
+for (const m of MYTHICALS) TREASURE_BY_ID[fragmentId(m.id)] = { id: fragmentId(m.id), of: m.id, name: `${m.name} fragment`, rarity: 'Mythical', unlock: m.unlock };
 
 export const isMythical = (id) => MYTHICAL_IDS.includes(id);
+export const isFragment = (id) => FRAGMENT_IDS.includes(id);
+// The Mythical a fragment belongs to (or the id itself for a whole one).
+export const mythicalOf = (id) => (isFragment(id) ? TREASURE_BY_ID[id].of : isMythical(id) ? id : null);
 // Rare enough for the bigger sound and cheer.
-export const isRare = (id) => isMythical(id) || ['Rare', 'Epic', 'Legendary'].includes(TREASURE_BY_ID[id]?.rarity);
+export const isRare = (id) => !!mythicalOf(id) || ['Rare', 'Epic', 'Legendary'].includes(TREASURE_BY_ID[id]?.rarity);
 
 export const unlockedTreasures = (level) => TREASURES.filter((t) => t.unlock <= level);
 export const unlockedMythicals = (level) => MYTHICALS.filter((t) => t.unlock <= level);
+// The next Mythical still to unlock after this level, if any.
+export const nextMythical = (level) => MYTHICALS.find((t) => t.unlock > level) || null;
 
 // The treasure or Mythical that unlocks exactly at this level, if any.
 export function newAt(level) {
   return MYTHICALS.find((t) => t.unlock === level) || TREASURES.find((t) => t.unlock === level && level > 1) || null;
 }
 
-// Which Mythical (if any) is buried in this mine.
-export function mythicalFor(level, rng) {
+// The Mythical in season this week (weeks counted from a Monday), among the
+// ones this player has unlocked.
+export function seasonMythical(level, date = new Date()) {
+  const open = unlockedMythicals(level);
+  if (!open.length) return null;
+  const week = Math.floor((Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000 - 4) / 7);
+  return open[week % open.length].id;
+}
+
+// Which Mythical (whole or a fragment), if any, is buried in this mine.
+export function mythicalFor(level, rng, { season = null } = {}) {
   const open = unlockedMythicals(level);
   if (!open.length) return null;
   const fresh = open.find((t) => t.unlock === level);
   if (fresh) return fresh.id;
-  if (rng.next() >= 1 / MYTHICAL_EVERY) return null;
-  // The newest Mythicals are the rarest, like the normal treasures.
-  const w = open.map((_, i) => 1 / (i + 1));
-  let r = rng.next() * w.reduce((a, b) => a + b, 0);
-  for (let i = 0; i < open.length; i++) if ((r -= w[i]) < 0) return open[i].id;
-  return open[0].id;
+  const roll = rng.next();
+  // The newest Mythicals are the rarest; the one in season counts double.
+  const pick = () => {
+    const w = open.map((t, i) => (1 / (i + 1)) * (t.id === season ? 2 : 1));
+    let r = rng.next() * w.reduce((a, b) => a + b, 0);
+    for (let i = 0; i < open.length; i++) if ((r -= w[i]) < 0) return open[i].id;
+    return open[0].id;
+  };
+  if (roll < 1 / WHOLE_EVERY) return pick();
+  const fragChance = (1 / FRAGMENT_EVERY) * (season ? 1.5 : 1);
+  if (roll < 1 / WHOLE_EVERY + fragChance) return fragmentId(pick());
+  return null;
 }
 
-export function pickTreasures(size, rng, level = 1) {
+// Lucky lamp: turns one not-yet-found vein's treasure into a fragment (the one
+// in season if there is one). Returns the vein changed, or -1.
+export function lightLamp(veinItems, foundVeins, level, rng, season = null) {
+  if (veinItems.some((id) => mythicalOf(id))) return -1;
+  const open = unlockedMythicals(level);
+  if (!open.length) return -1;
+  const free = veinItems.map((_, v) => v).filter((v) => !foundVeins.has(v));
+  if (!free.length) return -1;
+  const v = free[Math.floor(rng.next() * free.length)];
+  const id = season && open.some((t) => t.id === season) ? season : open[Math.floor(rng.next() * open.length)].id;
+  veinItems[v] = fragmentId(id);
+  return v;
+}
+
+export function pickTreasures(size, rng, level = 1, { season = null } = {}) {
   const chosen = [];
-  const mythical = mythicalFor(level, rng);
+  const mythical = mythicalFor(level, rng, { season });
   if (mythical) chosen.push(mythical);
   const fresh = TREASURES.find((t) => t.unlock === level && level > 1);
   if (fresh) chosen.push(fresh.id);
