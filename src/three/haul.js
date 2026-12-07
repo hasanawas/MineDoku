@@ -248,11 +248,16 @@ export function createHaul(canvas, { gold = 0, gems = 0, finds = [], reduceMotio
   let onLand = null;
   const ease = (x) => 1 - Math.pow(1 - Math.min(1, Math.max(0, x)), 3);
 
+  let started = false;
   function frame() {
     if (!running) return;
     raf = requestAnimationFrame(frame);
-    const dt = Math.min(clock.getDelta(), 0.05);
-    const t = reduceMotion ? 10 : clock.elapsedTime;
+    step();
+  }
+  function step() {
+    // before play() it draws the very first moment (t = 0), to warm up the GPU
+    const dt = started ? Math.min(clock.getDelta(), 0.05) : 0;
+    const t = reduceMotion ? 10 : started ? clock.elapsedTime : 0;
 
     lid.rotation.x = -ease((t - 0.3) / 0.7) * 1.25;
     glow.intensity = ease((t - 0.5) / 0.8) * 18 * (0.92 + Math.sin(t * 6) * 0.04);
@@ -302,13 +307,33 @@ export function createHaul(canvas, { gold = 0, gems = 0, finds = [], reduceMotio
   }
   // Compile shaders first (in the background where supported) so the chest
   // doesn't hitch on its first frames.
-  const go = () => {
+  // It can be built while hidden: the first frame is drawn (so everything is
+  // uploaded to the graphics chip and ready), then the scene waits for play().
+  let markReady;
+  const ready = new Promise((r) => (markReady = r));
+  let wantPlay = false;
+  let warmed = false;
+  const begin = () => {
+    if (!running || !warmed || !wantPlay || raf) return;
     clock.start();
-    if (running) raf = requestAnimationFrame(frame);
+    started = true;
+    raf = requestAnimationFrame(frame);
   };
-  (renderer.compileAsync ? renderer.compileAsync(scene, camera) : Promise.resolve()).then(go, go);
+  const warm = () => {
+    if (!running) return;
+    step();
+    warmed = true;
+    markReady();
+    begin();
+  };
+  (renderer.compileAsync ? renderer.compileAsync(scene, camera) : Promise.resolve()).then(warm, warm);
 
   return {
+    ready,
+    play() {
+      wantPlay = true;
+      begin();
+    },
     onLand(fn) {
       onLand = fn;
     },
