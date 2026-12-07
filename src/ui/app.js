@@ -1742,6 +1742,9 @@ async function init() {
   document.getElementById('player-name').textContent = getCurrentUser().username;
   renderHome();
   bootProgress(1);
+  // The loading bar fills its last stretch, then the loader fades.
+  boot?.classList.add('done');
+  await new Promise((r) => setTimeout(r, calmBoot() ? 0 : 320));
   // Let the mine draw its first frames before the loader fades away.
   await twoFrames();
   hideBoot();
