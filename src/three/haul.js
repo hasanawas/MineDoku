@@ -4,7 +4,8 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from '../vendor/three/RoomEnvironment.js';
 import { rockTexture, gravelTexture, timberTexture } from './textures.js';
-import { chest as buildChest, nugget, coin, gem, mat, BUILDERS } from './models.js';
+import { BUILDERS } from './models.js';
+import * as T from './treasure.js';
 
 export function createHaul(canvas, { gold = 0, gems = 0, finds = [], reduceMotion = false } = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
@@ -77,7 +78,8 @@ export function createHaul(canvas, { gold = 0, gems = 0, finds = [], reduceMotio
   scene.add(beam);
   scene.fog = new THREE.Fog(0x0c0907, 9, 18);
 
-  const chestObj = buildChest();
+  const chestObj = T.royalChest({ wood: timberTexture([1, 1]) });
+  chestObj.scale.setScalar(1.1);
   chestObj.position.set(0, 0, -0.4);
   scene.add(chestObj);
   const lid = chestObj.userData.lid;
@@ -103,31 +105,40 @@ export function createHaul(canvas, { gold = 0, gems = 0, finds = [], reduceMotio
     shown.push(holder);
   });
 
-  // A bed of coins already in the chest, and a few spilled on the floor.
-  const goldMat = mat.gold();
-  const bed = new THREE.Group();
-  for (let k = 0; k < 90; k++) {
-    const c = coin(goldMat);
-    const r = Math.sqrt(Math.random());
-    const ang = Math.random() * Math.PI * 2;
-    c.position.set(Math.cos(ang) * r * 0.95, 1.02 + (1 - r * r) * 0.12 + Math.random() * 0.03, Math.sin(ang) * r * 0.58 - 0.4);
-    c.rotation.set((Math.random() - 0.5) * 0.9, Math.random() * 6, (Math.random() - 0.5) * 0.9);
-    bed.add(c);
+  // A heap of coins already in the chest, a spill over the front, gold bars,
+  // a goblet and coins scattered on the floor.
+  const goldMat = T.gold();
+  const top = 1.08;
+  const coinBed = T.coinHeap({ count: 420, rx: 1.1, rz: 0.66, height: 0.42, y: top, seed: 4, material: goldMat });
+  coinBed.position.z = -0.4;
+  scene.add(coinBed);
+  const spill = T.coinHeap({ count: 70, rx: 0.5, rz: 0.32, height: 0.1, y: 0, seed: 8, material: goldMat });
+  spill.position.set(0.4, 0, 0.6);
+  scene.add(spill);
+  scene.add(T.coinScatter({ count: 22, inner: 1.35, outer: 2.3, seed: 6, material: goldMat }));
+  for (const [x, y, z, ry] of [[-1.55, 0.03, 0.45, 0.4], [-1.2, 0.03, 0.85, -0.2], [-1.38, 0.2, 0.62, 0.15]]) {
+    const b = T.bar(goldMat);
+    b.scale.setScalar(0.5);
+    b.position.set(x, y, z);
+    b.rotation.y = ry;
+    scene.add(b);
   }
-  for (let k = 0; k < 14; k++) {
-    const c = coin(goldMat);
-    const ang = -0.4 + Math.random() * (Math.PI + 0.8);
-    const r = 1.35 + Math.random() * 0.9;
-    c.position.set(Math.cos(ang) * r, 0.02, Math.sin(ang) * r * 0.55 + 0.15);
-    c.rotation.set((Math.random() - 0.5) * 0.15, Math.random() * 6, (Math.random() - 0.5) * 0.15);
-    if (k % 4 === 0) {
-      c.rotation.z = Math.PI / 2.4;
-      c.position.y = 0.12;
-    }
-    bed.add(c);
+  const cup = T.goblet(goldMat);
+  cup.position.set(1.5, 0, 0.55);
+  scene.add(cup);
+  const GEM_KINDS = Object.keys(T.GEMS);
+  const glintAt = [];
+  for (let k = 0; k < 7; k++) {
+    const a = (k / 7) * Math.PI * 2;
+    const d = 0.25 + (k % 3) * 0.22;
+    const g = T.gem(GEM_KINDS[k % GEM_KINDS.length], 0.2 + (k % 3) * 0.04);
+    g.position.set(Math.cos(a) * d * 1.25, top + 0.55 - d * 0.42, Math.sin(a) * d * 0.6 - 0.4);
+    g.rotation.set(-0.4, k, 0.2);
+    scene.add(g);
+    glintAt.push(g.position.clone().add(new THREE.Vector3(0, 0.08, 0.06)));
   }
-  bed.traverse((o) => o.isMesh && (o.castShadow = o.receiveShadow = true));
-  scene.add(bed);
+  const sparkle = T.glints(glintAt, { size: 0.4 });
+  scene.add(sparkle);
 
   // A shaft of warm light rising out of the open chest.
   const fade = document.createElement('canvas');
@@ -152,15 +163,14 @@ export function createHaul(canvas, { gold = 0, gems = 0, finds = [], reduceMotio
   const total = nCoins + nGems;
   for (let k = 0; k < total; k++) {
     const isGem = k % Math.max(1, Math.round(total / Math.max(1, nGems))) === 0 && pieces.filter((p) => p.gem).length < nGems;
-    const obj = isGem ? gem(k) : k % 7 === 3 ? nugget(k + 5, 0.3, goldMat) : coin(goldMat);
-    if (isGem) obj.scale.setScalar(0.3);
+    const obj = isGem ? T.gem(GEM_KINDS[k % GEM_KINDS.length], 0.2) : T.coin(goldMat);
     obj.traverse((o) => o.isMesh && (o.castShadow = true));
     const r = Math.sqrt(Math.random());
     const ang = Math.random() * Math.PI * 2;
     const tx = Math.cos(ang) * r * 0.85;
     const tz = Math.sin(ang) * r * 0.5 - 0.4;
     const heap = Math.min(0.7, 0.12 + total * 0.01) * (1 - r * r * 0.7);
-    const ty = 1.16 + heap * (k / Math.max(1, total)) + (isGem ? 0.12 : 0.03);
+    const ty = top + 0.4 + heap * (k / Math.max(1, total)) * 0.5 + (isGem ? 0.12 : 0.03);
     obj.visible = false;
     scene.add(obj);
     pieces.push({ obj, gem: isGem, target: new THREE.Vector3(tx, ty, tz), vy: 0, start: 1.0 + (k / Math.max(1, total)) * 1.6, landed: false, spin: 3 + Math.random() * 8, rest: new THREE.Euler((Math.random() - 0.5) * 0.8, Math.random() * 6, (Math.random() - 0.5) * 0.8) });
@@ -204,11 +214,12 @@ export function createHaul(canvas, { gold = 0, gems = 0, finds = [], reduceMotio
     const dt = Math.min(clock.getDelta(), 0.05);
     const t = reduceMotion ? 10 : clock.elapsedTime;
 
-    lid.rotation.x = -ease((t - 0.3) / 0.7) * 1.95;
+    lid.rotation.x = -ease((t - 0.3) / 0.7) * 1.4;
     glow.intensity = ease((t - 0.5) / 0.8) * 18 * (0.92 + Math.sin(t * 6) * 0.04);
     sparks.material.opacity = ease((t - 0.8) / 0.6) * 0.9;
     shaftMat.opacity = ease((t - 0.6) / 0.9) * (0.16 + Math.sin(t * 2.2) * 0.03);
     shaft.rotation.y = t * 0.2;
+    sparkle.userData.update(t);
     const arr = sparkGeo.attributes.position.array;
     for (let k = 0; k < sparkCount; k++) {
       arr[k * 3 + 1] += dt * 0.3;

@@ -8,15 +8,20 @@
 import { getSetting } from './settings.js';
 import { play, duck } from './sound.js';
 
-// Recorded with Kokoro (Apache-2.0), voice am_michael, the same natural voice
-// as How to play. Each cheer is one drawn-out word ("Immmpressive!"). Lines are in docs/commentary-script.md.
-const range = (kind, n) => Array.from({ length: n }, (_, i) => `${kind}-${String(i + 1).padStart(2, '0')}.mp3`);
-const CLIPS = {
-  find: range('find', 10),
-  rare: range('rare', 3),
-  last: range('last', 3),
-  miss: range('miss', 4),
+// Cheers recorded with Kokoro (Apache-2.0), voice am_michael, the same natural
+// voice as How to play: one drawn-out word or short phrase each. The word shown
+// on screen and the word spoken always come from the same pick.
+const CHEERS = {
+  find: ['Impressive', 'Fantastic', 'Brilliant', 'Magnificent', 'Superb', 'Outstanding', 'Wonderful', 'Amazing', 'Spectacular', 'Beautiful', 'Excellent', 'Marvellous', 'Terrific', 'Splendid', 'Glorious', 'Awesome', 'Stunning', 'Fabulous', 'Remarkable', 'Tremendous', 'Well spotted', 'Great find', 'Spot on', 'Nice dig', 'Sharp eyes', 'Nailed it'],
+  rare: ['Unbelievable', 'Incredible', 'Sensational', 'Extraordinary', 'Breathtaking', 'Jackpot'],
+  streak: ['On fire', 'Unstoppable', 'What a streak', 'Keep it going'],
+  almost: ['One more to go', 'Almost there', 'Nearly there'],
+  last: ['Champion', 'Phenomenal', 'Legendary', 'Masterful'],
 };
+const slug = (w) => w.toLowerCase().replace(/[^a-z]+/g, '-');
+const clipOf = (kind, word) => `${kind}-${slug(word)}.mp3`;
+const MISS_CLIPS = ['miss-01.mp3', 'miss-02.mp3', 'miss-03.mp3', 'miss-04.mp3'];
+const MISS_LINES = ['Oh no! So close!', 'Ooh, that is unlucky!', 'Oh, that hurts!', 'Not this time!'];
 
 // Clips are fetched once and reused, so a shout lands with no delay.
 const cache = new Map();
@@ -29,21 +34,16 @@ function clipAudio(file) {
   }
   return a;
 }
+// Warms up the next word of each kind, so a shout lands with no delay
+// without downloading every clip up front.
 export function preloadVoice() {
   if (typeof Audio === 'undefined') return;
-  for (const list of Object.values(CLIPS)) list.forEach(clipAudio);
+  for (const kind of Object.keys(CHEERS)) clipAudio(clipOf(kind, peek(kind)));
 }
 
-const LINES = {
-  find: ['Impressive!', 'Fantastic!', 'Brilliant!', 'Magnificent!', 'Superb!', 'Outstanding!', 'Wonderful!', 'Amazing!', 'Spectacular!', 'Beautiful!'],
-  rare: ['Unbelievable!', 'Incredible!', 'Sensational!'],
-  last: ['Champion!', 'Phenomenal!', 'Legendary!'],
-  miss: ['Oh no! So close!', 'Ooh, that is unlucky!', 'Oh, that hurts!', 'Not this time!'],
-};
 
 const synth = typeof window !== 'undefined' ? window.speechSynthesis : null;
 let voice = null;
-const counters = {};
 
 // Prefer a lively English voice when the device has one.
 const PREFERRED = [/Google UK English Male/i, /Daniel/i, /Arthur/i, /Guy|Ryan|Christopher/i, /Natural/i, /Google US English/i, /Alex/i];
@@ -64,10 +64,26 @@ if (synth) {
   synth.addEventListener?.('voiceschanged', () => (voice = pickVoice()));
 }
 
-function nextOf(list, key) {
-  counters[key] = ((counters[key] ?? Math.floor(Math.random() * list.length)) + 1) % list.length;
-  return list[counters[key]];
+// Each kind is a shuffled bag: no word repeats until all have been used.
+const bags = {};
+function bag(kind) {
+  if (!bags[kind]?.length) {
+    const list = [...CHEERS[kind]];
+    for (let i = list.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [list[i], list[j]] = [list[j], list[i]];
+    }
+    bags[kind] = list;
+  }
+  return bags[kind];
 }
+const peek = (kind) => bag(kind)[bag(kind).length - 1];
+function draw(kind) {
+  const word = bag(kind).pop();
+  if (typeof Audio !== 'undefined') clipAudio(clipOf(kind, peek(kind)));
+  return word;
+}
+let missIndex = Math.floor(Math.random() * MISS_CLIPS.length);
 
 export function speak(text, { pitch = 1.12, rate = 1.14, delay = 0 } = {}) {
   if (!synth || !getSetting('voice')) return;
@@ -86,28 +102,26 @@ export function speak(text, { pitch = 1.12, rate = 1.14, delay = 0 } = {}) {
   }, delay);
 }
 
-function playClip(kind) {
-  const list = CLIPS[kind];
-  if (!list?.length) return false;
-  const file = nextOf(list, `clip-${kind}`);
+function playClip(file) {
   const audio = clipAudio(file);
   audio.currentTime = 0;
   audio.volume = 1;
   audio.play().catch(() => {});
-  return true;
 }
 
-// kind: 'find' | 'rare' | 'last' | 'miss'
-export function commentate(kind, { item = '' } = {}) {
-  const loud = kind !== 'miss';
-  if (loud) {
-    play(kind === 'find' ? 'sting' : 'bigSting');
-    duck(kind === 'find' ? 2.6 : 3.4);
+// kind: 'find' | 'rare' | 'streak' | 'almost' | 'last' | 'miss'.
+// Returns the word, so the screen can show exactly what is said.
+export function commentate(kind) {
+  if (kind === 'miss') {
+    missIndex = (missIndex + 1) % MISS_CLIPS.length;
+    if (getSetting('voice')) playClip(MISS_CLIPS[missIndex]);
+    return MISS_LINES[missIndex];
   }
-  if (!getSetting('voice')) return;
-  if (playClip(kind)) return;
-  const line = nextOf(LINES[kind], kind).replace('{item}', item.toLowerCase());
-  speak(line, kind === 'miss' ? { pitch: 0.95, rate: 1, delay: 450 } : { pitch: 1.15, rate: 1.16, delay: 120 });
+  const word = draw(kind);
+  play(kind === 'find' || kind === 'streak' ? 'sting' : 'bigSting');
+  duck(kind === 'find' ? 2.6 : 3.4);
+  if (getSetting('voice')) playClip(clipOf(kind, word));
+  return word;
 }
 
 // A calm narrator for the walkthrough. Resolves when the line has been read,
