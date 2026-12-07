@@ -4163,18 +4163,14 @@ dialog button.ghost:hover {
 /* Loading bar: a wooden bar fills with striped gold while a little mine cart
    rides its leading edge. Only transforms move (on HTML boxes), so it keeps
    running smoothly off the main thread while the mine is built behind it.
-   It fills to 92% while the logo plays, then .done finishes it. */
-@property --pct {
-  syntax: '<integer>';
-  inherits: true;
-  initial-value: 0;
-}
+   The number is a strip of 0%..100% that rolls by transform too, so even the
+   number never freezes while the phone is busy. app.js finishes it all. */
 .boot-load {
   display: grid;
   justify-items: center;
   gap: calc(var(--s) * 0.06);
   margin-top: calc(var(--s) * 0.04);
-  animation: rays-in 0.5s ease 0.2s both, pct-go 15s linear 0.25s both;
+  animation: rays-in 0.5s ease 0.2s both;
 }
 .boot-bar {
   position: relative;
@@ -4252,17 +4248,27 @@ dialog button.ghost:hover {
   letter-spacing: 0.02em;
   -webkit-text-stroke: 2px #120e0a;
   paint-order: stroke fill;
-  counter-reset: pct var(--pct);
+  line-height: 1.2;
 }
-.boot-pct b {
+.boot-pct .pct-win {
   font-weight: 400;
   color: #ffc93a;
   display: inline-block;
+  vertical-align: bottom;
   min-width: 2.6em;
+  height: 1.2em;
+  overflow: hidden;
   text-align: left;
 }
-.boot-pct b::after {
-  content: counter(pct) '%';
+.pct-strip {
+  display: block;
+  will-change: transform;
+  animation: pct-go 15s steps(1, end) 0.25s both;
+}
+.pct-strip i {
+  display: block;
+  height: 1.2em;
+  font-style: normal;
 }
 /* one unbroken glide: steady while the logo plays, then easing towards full
    without ever stopping (no plateaus, so it never looks stuck) */
@@ -4277,9 +4283,105 @@ dialog button.ghost:hover {
   100% { transform: translateX(97%); }
 }
 @keyframes pct-go {
-  0% { --pct: 0; animation-timing-function: cubic-bezier(0.3, 0, 0.7, 0.7); }
-  22% { --pct: 75; animation-timing-function: cubic-bezier(0.05, 0.59, 0.3, 1); }
-  100% { --pct: 97; }
+  /* one keyframe per number, so it ticks up crisply (generated from the bar's curve) */
+  0.000% { transform: translateY(0.0000%); }
+  1.655% { transform: translateY(-0.9901%); }
+  2.385% { transform: translateY(-1.9802%); }
+  2.965% { transform: translateY(-2.9703%); }
+  3.470% { transform: translateY(-3.9604%); }
+  3.920% { transform: translateY(-4.9505%); }
+  4.340% { transform: translateY(-5.9406%); }
+  4.730% { transform: translateY(-6.9307%); }
+  5.100% { transform: translateY(-7.9208%); }
+  5.450% { transform: translateY(-8.9109%); }
+  5.790% { transform: translateY(-9.9010%); }
+  6.115% { transform: translateY(-10.8911%); }
+  6.435% { transform: translateY(-11.8812%); }
+  6.740% { transform: translateY(-12.8713%); }
+  7.040% { transform: translateY(-13.8614%); }
+  7.335% { transform: translateY(-14.8515%); }
+  7.620% { transform: translateY(-15.8416%); }
+  7.905% { transform: translateY(-16.8317%); }
+  8.180% { transform: translateY(-17.8218%); }
+  8.450% { transform: translateY(-18.8119%); }
+  8.720% { transform: translateY(-19.8020%); }
+  8.980% { transform: translateY(-20.7921%); }
+  9.240% { transform: translateY(-21.7822%); }
+  9.500% { transform: translateY(-22.7723%); }
+  9.755% { transform: translateY(-23.7624%); }
+  10.005% { transform: translateY(-24.7525%); }
+  10.255% { transform: translateY(-25.7426%); }
+  10.500% { transform: translateY(-26.7327%); }
+  10.745% { transform: translateY(-27.7228%); }
+  10.985% { transform: translateY(-28.7129%); }
+  11.230% { transform: translateY(-29.7030%); }
+  11.465% { transform: translateY(-30.6931%); }
+  11.705% { transform: translateY(-31.6832%); }
+  11.940% { transform: translateY(-32.6733%); }
+  12.175% { transform: translateY(-33.6634%); }
+  12.410% { transform: translateY(-34.6535%); }
+  12.645% { transform: translateY(-35.6436%); }
+  12.875% { transform: translateY(-36.6337%); }
+  13.105% { transform: translateY(-37.6238%); }
+  13.335% { transform: translateY(-38.6139%); }
+  13.565% { transform: translateY(-39.6040%); }
+  13.795% { transform: translateY(-40.5941%); }
+  14.025% { transform: translateY(-41.5842%); }
+  14.250% { transform: translateY(-42.5743%); }
+  14.480% { transform: translateY(-43.5644%); }
+  14.705% { transform: translateY(-44.5545%); }
+  14.935% { transform: translateY(-45.5446%); }
+  15.160% { transform: translateY(-46.5347%); }
+  15.390% { transform: translateY(-47.5248%); }
+  15.615% { transform: translateY(-48.5149%); }
+  15.845% { transform: translateY(-49.5050%); }
+  16.070% { transform: translateY(-50.4950%); }
+  16.300% { transform: translateY(-51.4851%); }
+  16.530% { transform: translateY(-52.4752%); }
+  16.755% { transform: translateY(-53.4653%); }
+  16.985% { transform: translateY(-54.4554%); }
+  17.220% { transform: translateY(-55.4455%); }
+  17.450% { transform: translateY(-56.4356%); }
+  17.685% { transform: translateY(-57.4257%); }
+  17.915% { transform: translateY(-58.4158%); }
+  18.150% { transform: translateY(-59.4059%); }
+  18.390% { transform: translateY(-60.3960%); }
+  18.630% { transform: translateY(-61.3861%); }
+  18.870% { transform: translateY(-62.3762%); }
+  19.110% { transform: translateY(-63.3663%); }
+  19.355% { transform: translateY(-64.3564%); }
+  19.600% { transform: translateY(-65.3465%); }
+  19.850% { transform: translateY(-66.3366%); }
+  20.105% { transform: translateY(-67.3267%); }
+  20.360% { transform: translateY(-68.3168%); }
+  20.620% { transform: translateY(-69.3069%); }
+  20.885% { transform: translateY(-70.2970%); }
+  21.155% { transform: translateY(-71.2871%); }
+  21.430% { transform: translateY(-72.2772%); }
+  21.715% { transform: translateY(-73.2673%); }
+  22.000% { transform: translateY(-74.2574%); }
+  22.335% { transform: translateY(-75.2475%); }
+  22.745% { transform: translateY(-76.2376%); }
+  23.230% { transform: translateY(-77.2277%); }
+  23.800% { transform: translateY(-78.2178%); }
+  24.465% { transform: translateY(-79.2079%); }
+  25.230% { transform: translateY(-80.1980%); }
+  26.110% { transform: translateY(-81.1881%); }
+  27.115% { transform: translateY(-82.1782%); }
+  28.260% { transform: translateY(-83.1683%); }
+  29.570% { transform: translateY(-84.1584%); }
+  31.055% { transform: translateY(-85.1485%); }
+  32.745% { transform: translateY(-86.1386%); }
+  34.675% { transform: translateY(-87.1287%); }
+  36.890% { transform: translateY(-88.1188%); }
+  39.440% { transform: translateY(-89.1089%); }
+  42.410% { transform: translateY(-90.0990%); }
+  45.910% { transform: translateY(-91.0891%); }
+  50.110% { transform: translateY(-92.0792%); }
+  55.300% { transform: translateY(-93.0693%); }
+  62.050% { transform: translateY(-94.0594%); }
+  71.815% { transform: translateY(-95.0495%); }
+  100.000% { transform: translateY(-96.0396%); }
 }
 @keyframes wheel-go {
   0% { transform: rotate(0deg); animation-timing-function: cubic-bezier(0.3, 0, 0.7, 0.7); }
