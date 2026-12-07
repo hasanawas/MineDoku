@@ -4,6 +4,7 @@
 // engine, dressed here as a miner: flannel shirt, denim overalls, leather
 // gloves and boots, a hard hat with a working headlamp, and a pickaxe.
 import * as THREE from 'three';
+import { scanHead } from './scan-head.js';
 
 // ---------- small canvas textures ----------
 function rng(seed = 1) {
@@ -201,52 +202,61 @@ function buildHead(M) {
   jaw.position.set(0, 0.06, 0);
   head.add(jaw);
   const parts = {};
-  head.add(sph(0.1, M.skin, [0, 0.095, 0], [0.88, 1.1, 1.0], 40));
-  head.add(sph(0.08, M.skin, [0, 0.06, 0.022], [1.05, 0.85, 1.0], 32));
-  jaw.add(sph(0.05, M.skin, [0, -0.04, 0.06], [1.0, 0.9, 0.85]));
-  jaw.add(sph(0.07, M.skin, [0, -0.02, 0.02], [1.08, 0.75, 1.0]));
-  // nose
-  head.add(sph(0.018, M.skin, [0, 0.083, 0.104], [0.85, 2.0, 1.15]));
-  head.add(sph(0.02, M.skin, [0, 0.064, 0.111], [1.3, 0.95, 1.1]));
-  // eyes, lids, brows, ears
-  for (const s of [-1, 1]) {
-    head.add(sph(0.0158, M.eyeWhite, [s * 0.035, 0.11, 0.079]));
-    head.add(sph(0.0085, M.iris, [s * 0.035, 0.11, 0.0915], [1, 1, 0.5]));
-    head.add(sph(0.0042, M.mouth, [s * 0.035, 0.11, 0.0948], [1, 1, 0.4]));
-    const lid = new THREE.Mesh(new THREE.SphereGeometry(0.0168, 20, 10, 0, Math.PI * 2, 0, 1.25), M.skin);
-    lid.position.set(s * 0.035, 0.11, 0.079);
-    lid.rotation.x = 0.35;
-    head.add(lid);
-    parts['lid' + s] = lid;
-    const brow = new THREE.Mesh(new THREE.CapsuleGeometry(0.005, 0.034, 4, 8), M.hair);
-    brow.scale.z = 0.6;
-    brow.rotation.z = Math.PI / 2 + s * 0.22;
-    brow.position.set(s * 0.036, 0.133, 0.094);
-    head.add(brow);
-    parts['brow' + s] = brow;
-    head.add(sph(0.024, M.skin, [s * 0.087, 0.098, -0.005], [0.38, 1, 0.7]));
+  // A real scanned face when it has loaded; the sculpted face otherwise.
+  const scan = scanHead();
+  let mouth = null;
+  let teeth = null;
+  if (scan) head.add(scan.head);
+  else {
+    head.add(sph(0.1, M.skin, [0, 0.095, 0], [0.88, 1.1, 1.0], 40));
+    head.add(sph(0.08, M.skin, [0, 0.06, 0.022], [1.05, 0.85, 1.0], 32));
+    jaw.add(sph(0.05, M.skin, [0, -0.04, 0.06], [1.0, 0.9, 0.85]));
+    jaw.add(sph(0.07, M.skin, [0, -0.02, 0.02], [1.08, 0.75, 1.0]));
+    // nose
+    head.add(sph(0.018, M.skin, [0, 0.083, 0.104], [0.85, 2.0, 1.15]));
+    head.add(sph(0.02, M.skin, [0, 0.064, 0.111], [1.3, 0.95, 1.1]));
+    // eyes, lids, brows, ears
+    for (const s of [-1, 1]) {
+      head.add(sph(0.0158, M.eyeWhite, [s * 0.035, 0.11, 0.079]));
+      head.add(sph(0.0085, M.iris, [s * 0.035, 0.11, 0.0915], [1, 1, 0.5]));
+      head.add(sph(0.0042, M.mouth, [s * 0.035, 0.11, 0.0948], [1, 1, 0.4]));
+      const lid = new THREE.Mesh(new THREE.SphereGeometry(0.0168, 20, 10, 0, Math.PI * 2, 0, 1.25), M.skin);
+      lid.position.set(s * 0.035, 0.11, 0.079);
+      lid.rotation.x = 0.35;
+      head.add(lid);
+      parts['lid' + s] = lid;
+      const brow = new THREE.Mesh(new THREE.CapsuleGeometry(0.005, 0.034, 4, 8), M.hair);
+      brow.scale.z = 0.6;
+      brow.rotation.z = Math.PI / 2 + s * 0.22;
+      brow.position.set(s * 0.036, 0.133, 0.094);
+      head.add(brow);
+      parts['brow' + s] = brow;
+      head.add(sph(0.024, M.skin, [s * 0.087, 0.098, -0.005], [0.38, 1, 0.7]));
+    }
+    // full beard and moustache
+    jaw.add(sph(0.072, M.beard, [0, -0.03, 0.03], [1.12, 0.85, 1.02]));
+    jaw.add(sph(0.04, M.beard, [0, -0.07, 0.075], [1.1, 1.05, 0.7]));
+    for (const s of [-1, 1]) head.add(sph(0.03, M.beard, [s * 0.072, 0.06, 0.03], [0.5, 1.2, 0.9]));
+    const mst = new THREE.Mesh(new THREE.CapsuleGeometry(0.009, 0.05, 4, 8), M.beard);
+    mst.scale.z = 0.7;
+    mst.rotation.z = Math.PI / 2;
+    mst.position.set(0, 0.043, 0.104);
+    head.add(mst);
+    // mouth
+    mouth = sph(0.02, M.mouth, [0, 0.026, 0.099], [1.1, 0.1, 0.45]);
+    head.add(mouth);
+    teeth = sph(0.016, M.teeth, [0, 0.03, 0.095], [1.2, 0.3, 0.4]);
+    head.add(teeth);
+    // soot smudges on the cheek and brow
+    head.add(sph(0.03, M.dirt, [0.05, 0.085, 0.07], [0.8, 0.5, 0.4]));
+    head.add(sph(0.025, M.dirt, [-0.03, 0.14, 0.085], [1, 0.35, 0.3]));
+
   }
-  // full beard and moustache
-  jaw.add(sph(0.072, M.beard, [0, -0.03, 0.03], [1.12, 0.85, 1.02]));
-  jaw.add(sph(0.04, M.beard, [0, -0.07, 0.075], [1.1, 1.05, 0.7]));
-  for (const s of [-1, 1]) head.add(sph(0.03, M.beard, [s * 0.072, 0.06, 0.03], [0.5, 1.2, 0.9]));
-  const mst = new THREE.Mesh(new THREE.CapsuleGeometry(0.009, 0.05, 4, 8), M.beard);
-  mst.scale.z = 0.7;
-  mst.rotation.z = Math.PI / 2;
-  mst.position.set(0, 0.043, 0.104);
-  head.add(mst);
-  // mouth
-  const mouth = sph(0.02, M.mouth, [0, 0.026, 0.099], [1.1, 0.1, 0.45]);
-  head.add(mouth);
-  const teeth = sph(0.016, M.teeth, [0, 0.03, 0.095], [1.2, 0.3, 0.4]);
-  head.add(teeth);
-  // soot smudges on the cheek and brow
-  head.add(sph(0.03, M.dirt, [0.05, 0.085, 0.07], [0.8, 0.5, 0.4]));
-  head.add(sph(0.025, M.dirt, [-0.03, 0.14, 0.085], [1, 0.35, 0.3]));
 
   // hard hat: a dome, a ridge and a brim
   const hat = new THREE.Group();
-  hat.position.set(0, 0.135, -0.004);
+  hat.position.set(0, scan ? 0.128 : 0.135, scan ? -0.01 : -0.004);
+  if (scan) hat.scale.setScalar(1.1);
   hat.rotation.x = -0.12;
   const dome = new THREE.Mesh(new THREE.SphereGeometry(0.118, 40, 20, 0, Math.PI * 2, 0, Math.PI / 2), M.hat);
   dome.scale.set(1.0, 0.92, 1.12);
@@ -276,14 +286,16 @@ function buildHead(M) {
   head.add(hat);
 
   function setMouth(v) {
+    if (!mouth) return;
     jaw.rotation.x = v * 0.2;
     mouth.scale.set(1.1 + v * 0.4, 0.1 + v * 1.6, 0.45);
     teeth.visible = v > 0.15;
   }
   function setBlink(v) {
+    if (scan) return scan.setBlink(v);
     for (const s of [-1, 1]) parts['lid' + s].rotation.x = 0.35 + v * 1.25;
   }
-  return { head, jaw, lamp, setMouth, setBlink };
+  return { head, jaw, lamp, setMouth, setBlink, scanned: !!scan };
 }
 
 function glove(M) {
@@ -395,6 +407,8 @@ export function makeMiner() {
   neck.add(collar);
   const H = buildHead(M);
   H.head.position.y = 0.085;
+  // the scanned face brings its own neck
+  if (H.scanned) neckM.visible = false;
   neck.add(H.head);
   j.neck = neck;
   j.head = H.head;

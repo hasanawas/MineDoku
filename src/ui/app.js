@@ -379,6 +379,7 @@ function openSettings() {
       ${row('voice', 'Voice', 'Cheers like "Impressive" and "Fantastic" when you find a treasure')}
       ${row('autoCross', 'Auto-cross around finds', 'Crosses out the row, column, colour and 8 boxes around each find')}
     </div>
+    <p class="muted credits">Miner's face: "Infinite" head scan by Lee Perry-Smith, CC BY 3.0</p>
     <div class="win-actions">
       <button class="ghost" data-action="howto">How to play</button>
       <button class="primary" data-action="close-modal">Done</button>
@@ -1728,7 +1729,10 @@ async function init() {
     bootProgress(0.3);
     return fetchLevel(player.level).catch(() => {});
   });
-  const landingCode = import('../three/mine.js').catch(() => {});
+  const landingCode = import('../three/mine.js')
+    .then(() => import('../three/scan-head.js'))
+    .then((m) => m.preloadScanHead())
+    .catch(() => {});
   await Promise.all([playerReady, landingCode, bootPlayed()]);
   // The logo has landed: hold it still and do the heavy work behind it.
   boot?.classList.add('hold');

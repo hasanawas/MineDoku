@@ -111,3 +111,8 @@ The mine, the cart ride between levels and the treasures are drawn in 3D with
 [three.js](https://threejs.org) (MIT licence), vendored in `src/vendor/three` so
 there is still no build step. Everything is built from code in `src/three`, so
 there are no model files. Without WebGL the game falls back to the flat drawings.
+
+## Credits
+
+- The miner's face is the "Infinite" 3D head scan by Lee Perry-Smith, licensed
+  CC BY 3.0. Details and the changes made are in `src/assets/miner/CREDITS.md`.
