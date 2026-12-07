@@ -769,9 +769,8 @@ function dig(i, next) {
 }
 
 // Encouraging words when a treasure is found: the treasure rises out of the
-// ground in 3D, the word appears, and a voice says it.
-const CHEERS = ['What a find', 'Impressive', 'Fantastic', 'Magnificent', 'Unbelievable', 'Brilliant', 'Superb', 'Outstanding', 'What a moment', 'Spot on'];
-let cheerIndex = Math.floor(Math.random() * CHEERS.length);
+// ground in 3D, the word appears, and a voice says the same word.
+let lastFindAt = 0;
 
 function celebrate(i) {
   if (session.solved) return;
@@ -782,9 +781,13 @@ function celebrate(i) {
   play(rare ? 'rare' : 'find');
   const found = game.solution.filter((j) => session.marks[j] === DUG).length;
   const last = found === game.size;
-  const word = rare ? 'Incredible' : found === game.size - 1 ? 'One more to go' : last ? 'Mine cleared' : CHEERS[cheerIndex++ % CHEERS.length];
-  commentate(last ? 'last' : rare ? 'rare' : 'find', { item: item.name });
-  if (last) return; // the win sequence takes over
+  // The win sequence has its own cheer once the dynamite blows.
+  if (last) return;
+  const now = performance.now();
+  const quick = now - lastFindAt < 7000 && found > 1;
+  lastFindAt = now;
+  const kind = rare ? 'rare' : found === game.size - 1 ? 'almost' : quick ? 'streak' : 'find';
+  const word = commentate(kind);
 
   document.querySelector('.find-burst')?.remove();
   const burst = document.createElement('div');
