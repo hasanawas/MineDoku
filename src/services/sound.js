@@ -141,6 +141,46 @@ export function playVoice(url, delay = 0) {
   });
 }
 
+// The How to play narrator: plays one line and tells when it has finished.
+// stop() cuts it off (closing the video, skipping a step).
+let narration = null;
+export function playLine(url) {
+  stopLine();
+  let src = null;
+  let stopped = false;
+  const done = new Promise((resolve) => {
+    const p = loadVoice(url);
+    if (!p) return resolve();
+    p.then((buf) => {
+      if (!buf || stopped) return resolve();
+      if (!voiceBus) {
+        voiceBus = ctx.createGain();
+        voiceBus.gain.value = 1;
+        voiceBus.connect(ctx.destination);
+      }
+      src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.connect(voiceBus);
+      src.onended = () => resolve();
+      src.start();
+    });
+  });
+  narration = {
+    done,
+    stop() {
+      stopped = true;
+      try {
+        src?.stop();
+      } catch {}
+    },
+  };
+  return narration;
+}
+export function stopLine() {
+  narration?.stop();
+  narration = null;
+}
+
 // Decodes the given effects ahead of time (after the first tap).
 export function preloadSfx(names) {
   if (unlocked) names.forEach(loadSample);
@@ -151,14 +191,18 @@ const pendingPreload = [];
 const SFX = {
   tap: () => sample('sfx-click', 0.5),
   // Ticking a cross: a crisp chalk click with a little wooden knock.
-  cross: () => {
-    noise({ dur: 0.035, gain: 0.28, from: 7000, to: 2500 });
-    knock(880, 520, 0.09, 0.16);
+  // In a swipe over several boxes, every box gets its own click, each a
+  // little higher (k = how many boxes in), like running a stick along a fence.
+  cross: (k = 0) => {
+    const up = Math.pow(2, Math.min(k, 12) / 24);
+    noise({ dur: 0.035, gain: 0.28, from: 7000 * up, to: 2500 * up });
+    knock(880 * up, 520 * up, 0.09, 0.16);
   },
   // Unticking: the same knock, lower and softer.
-  untick: () => {
-    noise({ dur: 0.025, gain: 0.12, from: 4000, to: 1500 });
-    knock(560, 380, 0.07, 0.1);
+  untick: (k = 0) => {
+    const up = Math.pow(2, Math.min(k, 12) / 24);
+    noise({ dur: 0.025, gain: 0.12, from: 4000 * up, to: 1500 * up });
+    knock(560 * up, 380 * up, 0.07, 0.1);
   },
   find: () => sample('sfx-dig', 0.8),
   rare: () => sample('sfx-dig', 0.9),
@@ -201,9 +245,9 @@ export function duck(seconds = 2.5) {
   musicBus.gain.setTargetAtTime(MUSIC_LEVEL, t + seconds, 0.6);
 }
 
-export function play(name) {
+export function play(name, arg) {
   if (!getSetting('sound') || !unlocked) return;
-  SFX[name]?.();
+  SFX[name]?.(arg);
 }
 
 // ---- Music: "Crystal Caverns: Gem", a calm cave loop (Hasan's pick) ----
@@ -275,20 +319,39 @@ onSettingChange((key) => {
 });
 
 // Call once at start-up: audio begins on the player's first tap or key press.
+// Phones only count a finished touch (touchend / pointerup / click) as a real
+// tap, not the moment the finger lands (pointerdown), so every one of them is
+// listened to, and each tap resumes the sound until it is really running.
+// iOS also needs a sound started inside the tap, so a silent blip is played.
 export function initSound() {
+  const GESTURES = ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'];
+  let blipped = false;
   const unlock = () => {
-    unlocked = true;
-    audio();
-    pendingPreload.splice(0).forEach(loadSample);
+    const ac = audio();
+    if (ac && !blipped) {
+      try {
+        const src = ac.createBufferSource();
+        src.buffer = ac.createBuffer(1, 1, 22050);
+        src.connect(ac.destination);
+        src.start(0);
+        blipped = true;
+      } catch {}
+    }
+    if (!unlocked) {
+      unlocked = true;
+      pendingPreload.splice(0).forEach(loadSample);
+    }
     syncMusic();
-    window.removeEventListener('pointerdown', unlock);
-    window.removeEventListener('keydown', unlock);
+    if (ac?.state === 'running') GESTURES.forEach((g) => window.removeEventListener(g, unlock, true));
   };
-  window.addEventListener('pointerdown', unlock);
-  window.addEventListener('keydown', unlock);
+  GESTURES.forEach((g) => window.addEventListener(g, unlock, true));
   document.addEventListener('visibilitychange', () => {
     if (!ctx) return;
     if (document.hidden) ctx.suspend();
-    else ctx.resume();
+    else {
+      ctx.resume();
+      // if the phone refuses to resume without a tap, the next tap does it
+      if (ctx.state !== 'running') GESTURES.forEach((g) => window.addEventListener(g, unlock, true));
+    }
   });
 }

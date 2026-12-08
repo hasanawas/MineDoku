@@ -5,6 +5,7 @@ import { buildLevel } from '../core/build-level.js';
 import { loadLevel, RUBBLE, DUG, EMPTY } from '../core/game.js';
 import { VEIN_COLOURS, ITEM_BY_ID, RUBBLE_ICON, UI } from './items.js';
 import { play } from '../services/sound.js';
+import { narrate, stopNarration } from '../services/voice.js';
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -143,6 +144,7 @@ export function mountWalkthrough(root, art) {
       kicker: 'Rule 1',
       head: 'One per colour',
       sub: 'Each colour hides exactly one treasure',
+      clips: [1],
       say: 'Welcome to MineDoku. Every mine is a grid of coloured boxes, and each colour hides exactly one treasure.',
       run: async (alive) => {
         for (const v of new Set(regions)) {
@@ -157,6 +159,7 @@ export function mountWalkthrough(root, art) {
       kicker: 'Rule 2',
       head: 'One per row and column',
       sub: 'Every row and every column holds one',
+      clips: [2, 3],
       say: ['Each row holds exactly one treasure.', 'And so does each column.'],
       run: async (alive) => {
         await lineSweep(rowOf)(alive);
@@ -167,6 +170,7 @@ export function mountWalkthrough(root, art) {
       kicker: 'Rule 3',
       head: 'Never touching',
       sub: 'Not even at the corners',
+      clips: [4],
       say: 'Treasures never touch each other, not even at the corners.',
       run: async () => paint(cells((j) => j !== first && Math.abs(rowOf(j) - rowOf(first)) <= 1 && Math.abs(colOf(j) - colOf(first)) <= 1), 'wt-warn', new Set([first])),
     },
@@ -174,6 +178,7 @@ export function mountWalkthrough(root, art) {
       kicker: 'Tap',
       head: 'Tap to cross',
       sub: 'Mark a box you know is empty',
+      clips: [6],
       say: "Tap a box to tick it with a cross when you're sure nothing is buried there. Tap it again to untick it.",
       run: async (alive) => {
         paint();
@@ -191,6 +196,7 @@ export function mountWalkthrough(root, art) {
       kicker: 'Double tap',
       head: 'Double tap to dig',
       sub: 'Dig where the treasure must be',
+      clips: [7],
       say: 'Double tap to dig. Find a treasure, and get ready to celebrate!',
       run: async () => {
         await tap(first, DUG, 2);
@@ -205,6 +211,7 @@ export function mountWalkthrough(root, art) {
       kicker: 'Then',
       head: 'Clear around it',
       sub: 'Its row, column, colour and 8 neighbours',
+      clips: [8],
       say: 'Once you find one, cross out its row, its column, its colour, and the eight boxes around it. Nothing else can be there.',
       run: async (alive) => {
         const list = [...around(first)].filter((i) => marks[i] === EMPTY);
@@ -221,6 +228,7 @@ export function mountWalkthrough(root, art) {
       kicker: 'Careful',
       head: 'Three hearts',
       sub: 'A wrong dig costs a heart',
+      clips: [9],
       say: 'Be careful. Digging an empty box costs a heart, and you only have three.',
       run: async () => {
         extras.dataset.show = 'hearts';
@@ -234,6 +242,7 @@ export function mountWalkthrough(root, art) {
       kicker: 'Stuck?',
       head: 'Compass and Map',
       sub: 'A hint, or one treasure revealed',
+      clips: [10],
       say: "Stuck? A Compass shows your next move, and a Treasure Map reveals where one colour's treasure is hiding.",
       run: async () => (extras.dataset.show = 'tools'),
     },
@@ -241,6 +250,7 @@ export function mountWalkthrough(root, art) {
       kicker: 'Goal',
       head: 'Clear the mine',
       sub: 'Find them all, then blast to the next level',
+      clips: [11],
       say: 'Keep going until every treasure is found. Then the dynamite blasts you through to the next level. Good luck, miner!',
       run: async (alive) => {
         for (const i of solution) {
@@ -298,6 +308,7 @@ export function mountWalkthrough(root, art) {
   }
 
   async function runFrom(k) {
+    stopNarration();
     const my = ++token;
     const alive = () => my === token;
     playing = true;
@@ -316,7 +327,14 @@ export function mountWalkthrough(root, art) {
         bar.style.transition = `transform ${est}ms linear`;
         bar.style.transform = 'scaleX(1)';
       });
-      await Promise.all([step.run(alive), wait(est)]);
+      const clips = step.clips;
+      await Promise.all([
+        (async () => {
+          for (let j = 0; j < lines.length && alive(); j++) await narrate(lines[j], { clip: `tut-${String(clips[j]).padStart(2, '0')}.mp3` });
+        })(),
+        step.run(alive),
+        wait(est),
+      ]);
       if (!alive()) return;
       bar.style.transition = 'transform 0.2s ease';
       bar.style.transform = 'scaleX(1)';
@@ -331,6 +349,7 @@ export function mountWalkthrough(root, art) {
   function stop() {
     token++;
     playing = false;
+    stopNarration();
   }
 
   function syncToggle(ended = false) {
