@@ -4458,7 +4458,8 @@ dialog button.ghost:hover {
 }
 
 /* ---------- How to play: full-screen narrated walkthrough ---------- */
-dialog#howto {
+dialog#howto,
+dialog#practice {
   width: 100vw;
   max-width: 100vw;
   height: 100dvh;
@@ -4474,13 +4475,15 @@ dialog#howto {
 }
 /* Full screen: a plain fade in, no zoom. */
 @starting-style {
-  dialog#howto[open] {
+  dialog#howto[open],
+  dialog#practice[open] {
     opacity: 0;
     transform: none;
   }
 }
 @media (min-width: 620px) and (min-height: 700px) {
-  dialog#howto {
+  dialog#howto,
+  dialog#practice {
     width: 440px;
     height: min(880px, 94dvh);
     margin: auto;
@@ -6032,4 +6035,246 @@ body.in-game .banner-slot.native {
   background: none;
   border: 0;
   box-shadow: none;
+}
+
+/* ---------- Home: four equal rounded-square tiles (Hasan 2026-12-08) ---------- */
+.landing-bar.home-tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 92px));
+  grid-template-areas: none;
+  justify-content: center;
+  gap: clamp(8px, 3vw, 16px);
+  padding: 12px 14px max(18px, env(safe-area-inset-bottom));
+}
+.home-tile {
+  position: relative;
+  aspect-ratio: 1;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border-radius: 22px;
+  border: 3px solid var(--edge);
+  background: var(--face);
+  box-shadow: 0 5px 0 var(--edge), 0 9px 16px rgba(0, 0, 0, 0.45), inset 0 3px 0 rgba(255, 255, 255, 0.35);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  color: #fff;
+  font-family: var(--game);
+  cursor: pointer;
+  transition: transform 0.08s, box-shadow 0.08s;
+}
+button.home-tile:active {
+  transform: translateY(4px);
+  box-shadow: 0 1px 0 var(--edge), 0 4px 8px rgba(0, 0, 0, 0.4), inset 0 3px 0 rgba(255, 255, 255, 0.35);
+}
+.home-tile .ui-icon svg {
+  width: clamp(24px, 8vw, 32px);
+  height: clamp(24px, 8vw, 32px);
+  filter: drop-shadow(0 2px 0 var(--edge));
+}
+.home-tile .tile-word {
+  font-size: clamp(0.95rem, 4.2vw, 1.2rem);
+  line-height: 1;
+  letter-spacing: 0.02em;
+  -webkit-text-stroke: 1px var(--edge);
+  paint-order: stroke fill;
+  text-shadow: 0 2px 0 var(--edge);
+}
+.tile-shop {
+  --face: linear-gradient(#a98bff, #6a45e6);
+  --edge: #2b1466;
+}
+.tile-book {
+  --face: linear-gradient(#4ee0c2, #16917c);
+  --edge: #0b4a40;
+}
+.tile-play {
+  --face: linear-gradient(#ffd54a 0%, #ffab1f 55%, #f08a00 100%);
+  --edge: #6b3400;
+  animation: hint-in 0.5s 3.2s var(--ease) both, play-bounce 1.8s 4s ease-in-out infinite;
+}
+.tile-play:active {
+  animation: none;
+}
+.tile-play .tile-word {
+  text-transform: uppercase;
+}
+.tile-level {
+  --face: repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.06) 0 2px, transparent 2px 22px), linear-gradient(#a26a3b, #7a4a25);
+  --edge: #3a2412;
+  gap: 0;
+  cursor: default;
+}
+.tile-level-main {
+  border: 0;
+  background: none;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  color: #fff;
+  font-family: var(--game);
+  cursor: pointer;
+}
+.tile-level .tile-cap {
+  font-size: clamp(0.72rem, 3.2vw, 0.9rem);
+  color: #ffe9c4;
+  text-shadow: 0 2px 0 #3a2412;
+  line-height: 1;
+}
+.tile-level-main b {
+  font-weight: 400;
+  font-size: clamp(1.4rem, 7vw, 1.9rem);
+  line-height: 1.05;
+  text-shadow: 0 2px 0 #3a2412;
+}
+.tile-arrows {
+  display: flex;
+  gap: 10px;
+}
+.tile-arrows button {
+  width: 26px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  background: rgba(58, 36, 18, 0.55);
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  color: #fff4dd;
+  cursor: pointer;
+}
+.tile-arrows svg {
+  width: 14px;
+  height: 14px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tile-play {
+    animation: none;
+  }
+}
+
+/* Gold and diamonds: a small badge in the top bar on the home screen only. */
+.top-wallet {
+  display: none;
+}
+body.on-landing .top-wallet {
+  display: flex;
+}
+.top-wallet .wallet .pill.money {
+  height: 32px;
+  min-width: 62px;
+  padding: 0 10px 0 28px;
+}
+.top-wallet .wallet .pill.money .item-icon {
+  width: 38px;
+  height: 38px;
+  left: -12px;
+}
+.top-wallet .wallet .pill b {
+  font-family: var(--game);
+  font-weight: 400;
+  font-size: 1.05rem;
+  color: #fff4dd;
+}
+
+/* In a level: no counters, just a whole Shop button beside the hearts. */
+.hud-shop {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 14px 0 10px;
+  border-radius: 12px;
+  font-family: var(--game);
+  font-size: 1.05rem;
+  color: #3a2005;
+  background: linear-gradient(#ffe07a, #f0a020);
+  border: 2px solid #6a3a05;
+  box-shadow: 0 3px 0 #6a3a05, inset 0 2px 0 rgba(255, 255, 255, 0.5);
+  cursor: pointer;
+}
+.hud-shop .ui-icon svg {
+  width: 18px;
+  height: 18px;
+}
+.hud-shop:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #6a3a05;
+}
+
+/* ---------- Practice mine for new players (Hasan 2026-12-08) ---------- */
+.ht.pr {
+  grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+}
+.pr .ht-top {
+  grid-template-columns: 1fr auto;
+}
+.pr-tag {
+  justify-self: start;
+  padding: 4px 12px;
+  border-radius: 99px;
+  font-family: var(--game);
+  font-size: 0.95rem;
+  color: #3a2005;
+  background: linear-gradient(#ffe07a, #f0a020);
+  border: 2px solid #6a3a05;
+}
+.pr-wrap {
+  width: min(100cqw, 100cqh, 420px);
+}
+.pr-wrap .board {
+  pointer-events: auto;
+  touch-action: manipulation;
+}
+.pr-wrap .cell {
+  cursor: pointer;
+}
+.pr .ht-finger {
+  pointer-events: none;
+}
+.pr-wrap .cell.pr-no {
+  animation: pr-shake 0.4s ease;
+}
+@keyframes pr-shake {
+  0%, 100% { translate: 0; }
+  20% { translate: -6px 0; }
+  40% { translate: 6px 0; }
+  60% { translate: -4px 0; }
+  80% { translate: 3px 0; }
+}
+.pr-dots {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+}
+.pr-dots i {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.12);
+  border: 2px solid rgba(255, 255, 255, 0.18);
+  transition: background 0.3s, transform 0.3s var(--ease);
+}
+.pr-dots i.on {
+  background: radial-gradient(circle at 35% 30%, #fff6c0, #ffc83a 55%, #d08a00);
+  border-color: #6a3a05;
+  transform: scale(1.15);
+}
+.pr-finished .pr-go {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+/* Narrow phones: the logo mark alone, so the gold and diamond badge fits. */
+@media (max-width: 390px) {
+  body.on-landing .brand-word {
+    display: none;
+  }
+}
+.hud-level {
+  white-space: nowrap;
 }

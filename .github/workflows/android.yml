@@ -52,6 +52,29 @@ jobs:
           cp assets/splash.png assets/splash-dark.png
           npx --yes @capacitor/assets@3 generate --android --iconBackgroundColor '#241c15' --iconBackgroundColorDark '#241c15' --splashBackgroundColor '#0f0c0a' --splashBackgroundColorDark '#0f0c0a'
           npx cap sync android
+      - name: Let the game play sound without waiting for a tap
+        working-directory: apk/android/app/src/main/java/io/github/hasanawas/minedoku
+        run: |
+          # Android's web view mutes sound until the first touch by default, which
+          # silenced the loading jingle and the first effects. A game app may play
+          # sound straight away, so that rule is turned off for this app.
+          cat > MainActivity.java <<'JAVA'
+          package io.github.hasanawas.minedoku;
+
+          import android.os.Bundle;
+          import com.getcapacitor.BridgeActivity;
+
+          public class MainActivity extends BridgeActivity {
+              @Override
+              public void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  if (this.bridge != null && this.bridge.getWebView() != null) {
+                      this.bridge.getWebView().getSettings().setMediaPlaybackRequiresUserGesture(false);
+                  }
+              }
+          }
+          JAVA
+          cat MainActivity.java
       - name: AdMob app ID
         working-directory: apk/android/app/src/main
         run: |

@@ -1,8 +1,9 @@
-// The commentator: Hasan's own recorded voice, and nothing else. When a
+// The commentator: Hasan's own recorded voice. (The How to play video keeps
+// its calm narrator, see narrate() below.) When a
 // treasure is found the sparkle chime plays and his voice cheers. There is no
 // browser speech and no other voice anywhere in the game.
 import { getSetting } from './settings.js';
-import { play, duck, preloadSfx, loadVoice, playVoice } from './sound.js';
+import { play, duck, preloadSfx, loadVoice, playVoice, playLine, stopLine } from './sound.js';
 
 // Every line comes from Hasan's recording (src/assets/voice/). The text shown
 // on screen and the clip spoken always come from the same pick.
@@ -58,10 +59,16 @@ export function commentate(kind, { chime = true, delay = chime ? 0.32 : 0 } = {}
   return word;
 }
 
-// How to play has no narrator any more (only Hasan's voice is used in the
-// game): each line waits for its reading time.
-export function narrate(text) {
+// How to play keeps its calm narrator (Hasan 2026-12-08: "keep the previous
+// voice"): recorded lines in src/assets/voice/tut-NN.mp3. Resolves when the
+// line has been spoken, or after its reading time when the voice is off.
+export function narrate(text, { clip = null } = {}) {
   const estimate = 900 + text.split(/\s+/).length * 330;
-  return new Promise((resolve) => setTimeout(resolve, estimate));
+  if (!clip || !getSetting('voice') || typeof window === 'undefined') return new Promise((r) => setTimeout(r, estimate));
+  const line = playLine(clipUrl(clip));
+  // never hang if the clip can't play
+  return Promise.race([line.done.then(() => new Promise((r) => setTimeout(r, 350))), new Promise((r) => setTimeout(r, estimate + 6000))]);
 }
-export function stopNarration() {}
+export function stopNarration() {
+  stopLine();
+}

@@ -41,10 +41,12 @@ import { play, initSound, setMusicScene } from '../services/sound.js';
 import { getSetting, setSetting } from '../services/settings.js';
 import { commentate, preloadVoice } from '../services/voice.js';
 import { howToHtml, mountWalkthrough } from './tutorial.js';
+import { practiceHtml, mountPractice } from './practice.js';
 import { cover, reveal, transition, curtainNote, curtainCovered } from './curtain.js';
 
 const app = document.getElementById('app');
 const howto = document.getElementById('howto');
+const practiceSheet = document.getElementById('practice');
 const modal = document.getElementById('win');
 const SEEN_HOWTO = 'minedoku.seenHowto';
 let GOLD_ICON = ITEM_BY_ID.gold.icon;
@@ -199,7 +201,6 @@ const RULE_PICS = {
   touch: `<svg viewBox="0 0 48 48">${picGrid((r, c) => (r >= 1 && r <= 2 && c >= 1 && c <= 2 ? '#86D9A0' : '#4a3a2e'))}${PIC_GEM(18, 18)}${PIC_GEM(29, 29)}<circle cx="24" cy="24" r="16" fill="none" stroke="#e5484d" stroke-width="2.6"/><path d="M12.7 35.3 35.3 12.7" stroke="#e5484d" stroke-width="2.6"/></svg>`,
 };
 const CLOCK_ICON = `<svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M12 9v4l2.5 2M9.5 2.5h5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-const HELP_ICON = `<svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8.8 8.6a3.3 3.3 0 0 1 6.4 1.1c0 2.3-3.2 2.8-3.2 5"/><circle cx="12" cy="18.6" r=".9" fill="currentColor"/></g></svg>`;
 const GEAR_ICON = `<svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></g></svg>`;
 const TAP_ICON = `<svg viewBox="0 0 24 24"><path d="M9 11.5V5a1.6 1.6 0 0 1 3.2 0v5.2l.4-.1a1.6 1.6 0 0 1 3 .4l.2-.1a1.6 1.6 0 0 1 2.9.6l.2-.1a1.5 1.5 0 0 1 2.1 1.4V16a6 6 0 0 1-6 6h-1.4a6 6 0 0 1-4.5-2l-3.6-4.2a1.6 1.6 0 0 1 2.3-2.2z" fill="#fff6e0" stroke="#3a2412" stroke-width="1.4" stroke-linejoin="round"/><path d="M6.5 4.5 5 3M4 8H2M12 1V0" stroke="#fff6e0" stroke-width="1.4" stroke-linecap="round"/></svg>`;
 // A compass rose drawn in old ink, on the map scroll under the board.
@@ -207,20 +208,18 @@ const MAP_ROSE = `<svg class="map-rose" viewBox="0 0 60 60"><g fill="none" strok
 const HOME_ICON = `<svg viewBox="0 0 24 24"><path d="M3.5 11 12 4l8.5 7M6 9.5V20h4.5v-5.5h3V20H18V9.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const UNDO_ICON = `<svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>`;
 
-function walletHtml() {
+function walletHtml({ shop = true } = {}) {
   return `
     <button class="wallet" data-action="shop" aria-label="Your treasure. Open the shop">
       <span class="pill money gold-pill" title="Gold"><span class="item-icon">${GOLD_ICON}</span><b id="w-gold">${player.gold}</b></span>
       <span class="pill money gem-pill" title="Diamonds"><span class="item-icon">${DIAMOND_ICON}</span><b id="w-diamonds">${player.diamonds}</b></span>
-      <span class="pill shop-pill"><span class="ui-icon">${UI.bag}</span><span class="shop-word">Shop</span></span>
+      ${shop ? `<span class="pill shop-pill"><span class="ui-icon">${UI.bag}</span><span class="shop-word">Shop</span></span>` : ''}
     </button>`;
 }
 
 function refreshWallet() {
-  const set = (id, v) => {
-    const el = document.getElementById(id);
-    if (el) el.textContent = v;
-  };
+  // the same counter can show twice (home badge and the open Shop)
+  const set = (id, v) => document.querySelectorAll(`[id="${id}"]`).forEach((el) => (el.textContent = v));
   set('w-gold', player.gold);
   set('w-diamonds', player.diamonds);
   set('c-count', player.compasses);
@@ -270,6 +269,8 @@ function renderHomeNow() {
   window.scrollTo(0, 0);
   document.body.classList.remove('in-game');
   const level = player.level;
+  const badge = document.getElementById('top-wallet');
+  if (badge) badge.innerHTML = walletHtml({ shop: false });
 
   app.innerHTML = `
     <section class="landing">
@@ -279,17 +280,17 @@ function renderHomeNow() {
         <span class="tap-words">Double tap!</span>
       </p>
       ${seasonRibbon()}
-      <div class="landing-bar">
-        <div class="landing-money">
-          ${walletHtml()}
-          <button class="book-pill" data-action="book" aria-label="Treasure Book"><span class="ui-icon">${UI.book}</span><span>Book</span></button>
+      <div class="landing-bar home-tiles">
+        <div class="home-tile tile-level">
+          <button class="tile-level-main" data-action="track-home" id="station-label" aria-label="Your level"></button>
+          <span class="tile-arrows">
+            <button data-action="track-back" aria-label="Earlier levels"><span class="ui-icon">${UI.back}</span></button>
+            <button data-action="track-forward" aria-label="Later levels"><span class="ui-icon flip">${UI.back}</span></button>
+          </span>
         </div>
-        <div class="station-picker">
-          <button class="ghost" data-action="track-back" aria-label="Earlier levels"><span class="ui-icon">${UI.back}</span></button>
-          <button class="ghost station-label" data-action="track-home" id="station-label"></button>
-          <button class="ghost" data-action="track-forward" aria-label="Later levels"><span class="ui-icon flip">${UI.back}</span></button>
-        </div>
-        <button class="primary play-button" id="play-button" data-play="${level}"><span class="ui-icon">${UI.play}</span><span id="play-text">Play</span></button>
+        <button class="home-tile tile-shop" data-action="shop" aria-label="Shop"><span class="ui-icon">${UI.bag}</span><span class="tile-word">Shop</span></button>
+        <button class="home-tile tile-book" data-action="book" aria-label="Treasure Book"><span class="ui-icon">${UI.book}</span><span class="tile-word">Book</span></button>
+        <button class="home-tile tile-play" id="play-button" data-play="${level}"><span class="ui-icon">${UI.play}</span><span class="tile-word" id="play-text">Play</span></button>
       </div>
     </section>
   `;
@@ -318,14 +319,14 @@ function selectStation(lv) {
   if (!label || !button) return;
   const saved = loadSession(player.level);
   const cleared = lv < player.level;
-  label.innerHTML = `<span class="muted">${cleared ? 'Cleared' : 'Level'}</span><b>${lv}</b>`;
+  label.innerHTML = `<span class="tile-cap">${cleared ? 'Cleared' : 'Level'}</span><b>${lv}</b>`;
   document.getElementById('play-text').textContent = saved ? 'Resume' : 'Play';
   button.dataset.play = player.level;
 }
 
 let rolling = false;
 async function startSelected() {
-  if (modal.open || howto.open || rolling) return;
+  if (modal.open || howto.open || practiceSheet.open || rolling) return;
   play('tap');
   // Looking back at a cleared mine: the cart races forward to the player's level.
   if (selectedStation < player.level && mine?.rushTo) {
@@ -934,12 +935,11 @@ function renderGame() {
             ${showsLayer(DIFFICULTIES.indexOf(info.difficulty)) ? `<span class="hud-layer">${esc(info.difficulty.name)}</span>` : ''}
           </div>
           <span class="hud-timer" aria-label="Time"><span class="ui-icon">${CLOCK_ICON}</span><b id="timer">${formatTime(session.elapsed)}</b></span>
-          <button class="hud-btn" data-action="howto" aria-label="How to play"><span class="ui-icon">${HELP_ICON}</span></button>
           <button class="hud-btn" data-action="settings" aria-label="Settings"><span class="ui-icon">${GEAR_ICON}</span></button>
         </div>
         <div class="hud-bar">
           <span class="lives" id="lives" aria-label="Lives">${livesHtml()}</span>
-          ${walletHtml()}
+          <button class="hud-shop" data-action="shop" aria-label="Shop"><span class="ui-icon">${UI.bag}</span><span>Shop</span></button>
         </div>
       </div>
 
@@ -1311,6 +1311,7 @@ function bindBoard() {
     lastTap = { i, t: now, before: current, changed: true };
     drag = { value: next, touched: new Set([i]), changes: [[i, next]] };
     applyDragPreview(i, next);
+    play(next === RUBBLE ? 'cross' : 'untick', 0);
     board.setPointerCapture(e.pointerId);
   });
 
@@ -1325,6 +1326,10 @@ function bindBoard() {
     if (drag.value === EMPTY && current !== RUBBLE) return;
     drag.changes.push([i, drag.value]);
     applyDragPreview(i, drag.value);
+    // a click for every box the swipe crosses, the first one included
+    const k = drag.changes.length - 1;
+    play(drag.value === RUBBLE ? 'cross' : 'untick', k);
+    navigator.vibrate?.(6);
   });
 
   const finish = () => {
@@ -1337,7 +1342,7 @@ function bindBoard() {
     lastMoveAt = performance.now();
     setMarks(changes);
     if (changes.length === 1 && changes[0][1] === RUBBLE) maybeThumbsUp(changes[0][0], before, idle);
-    play(changes[0][1] === RUBBLE ? 'cross' : 'tap');
+    // every box already clicked as the finger reached it
   };
   board.addEventListener('pointerup', finish);
   board.addEventListener('pointercancel', finish);
@@ -2216,6 +2221,24 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
+// The practice mine: a tiny guided board for brand-new players.
+let practiceRun = null;
+async function openPractice() {
+  await ensureArt(['gold', 'diamond', 'ruby', 'silver']);
+  practiceSheet.innerHTML = practiceHtml();
+  practiceRun?.stop();
+  practiceSheet.showModal();
+  practiceRun = mountPractice(practiceSheet, ART, () => practiceSheet.open && practiceSheet.close());
+}
+practiceSheet.addEventListener('close', () => {
+  practiceRun?.stop();
+  localStorage.setItem(SEEN_HOWTO, '1');
+  if (player.isNew) {
+    player.isNew = false;
+    welcome();
+  }
+});
+
 let walkthrough = null;
 async function openHowTo() {
   await ensureArt(['compass', 'map', 'heart']);
@@ -2322,7 +2345,8 @@ async function init() {
   }
   // Android app: Google's ad consent form (where required), then AdMob loads its first ads.
   initAds();
-  if (!localStorage.getItem(SEEN_HOWTO)) openHowTo();
+  // New players get the hands-on practice mine first (the video is in Settings).
+  if (!localStorage.getItem(SEEN_HOWTO)) openPractice();
   else if (player.isNew) {
     player.isNew = false;
     welcome();
