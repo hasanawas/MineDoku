@@ -12,6 +12,12 @@ create table if not exists public.profiles (
   created_at timestamptz not null default now()
 );
 create unique index if not exists profiles_username_lower on public.profiles (lower(username));
+-- (for a database set up with the first version of this file)
+alter table public.profiles add column if not exists display_name text
+  check (display_name is null or char_length(display_name) between 1 and 20);
+drop function if exists public.username_available(text);
+drop policy if exists "Players create their own profile" on public.profiles;
+drop policy if exists "Players rename themselves" on public.profiles;
 
 alter table public.profiles enable row level security;
 
