@@ -4965,17 +4965,29 @@ body.on-landing .landing {
 body.on-landing .topbar {
   padding-top: max(0.9rem, env(safe-area-inset-top));
 }
-.apk-link {
-  display: block;
+.settings-links {
+  display: flex;
+  justify-content: center;
+  gap: 1.4rem;
   margin: 12px 0 0;
-  padding: 10px 14px;
-  border-radius: 12px;
-  background: rgba(255, 201, 58, 0.12);
-  border: 2px dashed #c98a2a;
-  color: #ffc93a;
-  font-family: 'Lilita One', system-ui, sans-serif;
-  text-align: center;
-  text-decoration: none;
+  font-size: 0.9rem;
+}
+.settings-links a,
+.settings-links .link-button {
+  color: #c9b296;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
+}
+dialog button.primary.danger {
+  background: linear-gradient(180deg, #ff7a5a, #d8341e);
+  border-color: #5a0f05;
+  -webkit-text-stroke-color: #5a0f05;
+  box-shadow: 0 5px 0 #5a0f05, inset 0 3px 0 rgba(255, 210, 190, 0.5);
 }
 
 /* The landing is pinned to the screen itself, so nothing (the browser bar

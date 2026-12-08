@@ -102,3 +102,22 @@ $$;
 
 revoke execute on function public.claim_profile() from public, anon;
 grant execute on function public.claim_profile() to authenticated;
+
+-- 4. "Delete my data" in Settings (Google Play requires it): deletes the player's
+--    account; their profile and save go with it (on delete cascade).
+create or replace function public.delete_me()
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if auth.uid() is null then
+    raise exception 'not signed in';
+  end if;
+  delete from auth.users where id = auth.uid();
+end;
+$$;
+
+revoke execute on function public.delete_me() from public, anon;
+grant execute on function public.delete_me() to authenticated;

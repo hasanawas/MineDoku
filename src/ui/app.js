@@ -35,7 +35,7 @@ import { ITEMS, ITEM_BY_ID, VEIN_COLOURS, RUBBLE_ICON, COMPASS_ICON, MAP_ICON, U
 import { MINER_SCENE } from './miner.js';
 import { newAt, isRare, isMythical, isFragment, mythicalOf, veinColourOf, nextMythical, seasonMythical, lightLamp, fragmentId, MYTHICALS, TREASURES, FRAGMENTS_TO_COMPLETE, TREASURE_BY_ID } from '../core/treasures.js';
 import { loadPlayer, savePlayer } from '../services/progress.js';
-import { getCurrentUser, initAuth, accountsEnabled, displayName, setName, cleanName, NAME_MAX } from '../services/auth.js';
+import { getCurrentUser, initAuth, accountsEnabled, displayName, setName, cleanName, NAME_MAX, deleteAccount } from '../services/auth.js';
 import { adsEnabled, showRewarded, showInterstitial, mountBanner } from '../services/ads.js';
 import { play, initSound, setMusicScene } from '../services/sound.js';
 import { getSetting, setSetting } from '../services/settings.js';
@@ -420,9 +420,6 @@ function openDailyChest() {
   toast(`Daily chest, day ${got.day} of 7: ${describeReward(got.reward)}`);
 }
 
-// Temporary, for testing on a phone: built by .github/workflows/apk.yml.
-// Remove this link (and that workflow) before launch.
-const TEST_APK_URL = 'https://github.com/hasanawas/MineDoku/releases/download/test-apk/MineDoku-test.apk';
 
 function openSettings() {
   const row = (key, label, note) => `
@@ -438,7 +435,10 @@ function openSettings() {
       ${row('voice', 'Voice', 'The commentator cheers every treasure you find')}
     </div>
     ${accountHtml()}
-    ${window.Capacitor ? '' : `<a class="apk-link" href="${TEST_APK_URL}" download>Download the Android test app (APK)</a>`}
+    <div class="settings-links">
+      <a href="privacy.html" target="_blank" rel="noopener">Privacy policy</a>
+      <button class="link-button" data-action="delete-data">Delete my data</button>
+    </div>
     <p class="muted credits">Miner's face: "Infinite" head scan by Lee Perry-Smith, CC BY 3.0</p>
     <p class="muted credits">Music: "Gem" (Crystal Caverns) by Tsorthan Grove, CC0</p>
     <div class="win-actions">
@@ -460,6 +460,35 @@ function accountHtml() {
     <button class="primary small" type="submit">Save</button>
     <span class="muted player-id">Username <b>${esc(me.username)}</b></span>
   </form>`;
+}
+
+// "Delete my data" (Google Play requires it): removes the account, its username
+// and all progress, online and on this phone. The game then starts fresh.
+function confirmDelete() {
+  openModal(`
+    <h2>Delete my data?</h2>
+    <p class="muted">This deletes your username, your name and all your progress: levels, gold, diamonds and the Treasure Book. On this phone and online. It can't be undone.</p>
+    <div class="win-actions">
+      <button class="ghost" data-action="settings">Keep it</button>
+      <button class="primary danger" data-action="delete-data-yes">Delete</button>
+    </div>`);
+}
+
+async function deleteEverything(button) {
+  button.disabled = true;
+  try {
+    await deleteAccount();
+  } catch (err) {
+    button.disabled = false;
+    toast(err.message);
+    return;
+  }
+  // Everything the game keeps on this phone starts with "minedoku."
+  for (let k = localStorage.length - 1; k >= 0; k--) {
+    const name = localStorage.key(k);
+    if (name?.startsWith('minedoku.')) localStorage.removeItem(name);
+  }
+  location.reload();
 }
 
 document.addEventListener('submit', async (e) => {
@@ -2018,6 +2047,10 @@ async function onAction(action, target) {
       return useLamp(target);
     case 'shop-tab':
       return openShop(target.dataset.tab);
+    case 'delete-data':
+      return confirmDelete();
+    case 'delete-data-yes':
+      return deleteEverything(target);
     case 'settings':
       return openSettings();
     case 'track-back':
