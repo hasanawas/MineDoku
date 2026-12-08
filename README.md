@@ -135,3 +135,7 @@ on every push to main, builds a signed release bundle (`.aab`, for Play Console)
 (to install on a phone). Download them from the workflow run's Artifacts. Signing uses the repository
 secrets `ANDROID_KEYSTORE` (the upload key as base64) and `ANDROID_KEY_PASSWORD` (alias `minedoku`).
 Privacy policy: `privacy.html` (served by GitHub Pages).
+
+Ads in the Android app are Google AdMob (`@capacitor-community/admob`, vendored in `src/vendor/admob/`):
+rewarded, interstitial and a game-screen banner, with Google's consent form where required.
+IDs live in `src/services/ads-config.js` (Google's test IDs until the real ones are set). The website keeps mock ads.

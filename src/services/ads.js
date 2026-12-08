@@ -6,15 +6,16 @@
 //                       Resolves true only if the ad was watched to the end.
 //   showInterstitial()  a full-screen ad between levels (never for new players;
 //                       see INTERSTITIAL in src/core/economy.js).
-//   mountBanner(el)     a small banner on the home screen.
+//   mountBanner(el)     a small banner at the bottom of the game screen.
 //
-// No ad network is connected yet. MODE controls what happens until then:
-//   'placeholder'  shows a mock ad so the flow can be tried out
-//   'off'          hides all ad slots and rewarded-ad buttons
-// To go live, replace the bodies below with your ad network's SDK calls
-// (for example Google AdSense/Ad Manager on the web, or AdMob in an app wrapper).
+// In the Android app these are real Google AdMob ads (IDs in ads-config.js),
+// with Google's consent form first where the law asks for it (Europe, UK).
+// On the website there is no ad network, so a mock ad stands in.
+import { ADMOB_UNITS, TESTING } from './ads-config.js';
 
-export const MODE = 'placeholder';
+const NATIVE = typeof window !== 'undefined' && Boolean(window.Capacitor?.isNativePlatform?.());
+
+export const MODE = NATIVE ? 'admob' : 'placeholder';
 
 export const adsEnabled = () => MODE !== 'off';
 
@@ -73,6 +74,7 @@ function mockAd({ title, seconds, skippable, kind = '' }) {
 
 export async function showRewarded(kind) {
   if (!adsEnabled()) return false;
+  if (MODE === 'admob') return admobRewarded();
   const title = {
     compass: 'Watch to earn a free Compass',
     life: 'Watch to get one more life',
@@ -87,6 +89,7 @@ export async function showRewarded(kind) {
 
 export async function showInterstitial() {
   if (!adsEnabled()) return;
+  if (MODE === 'admob') return admobInterstitial();
   await mockAd({ title: nextBreak(), seconds: 3, skippable: true, kind: 'break' });
 }
 
@@ -96,5 +99,167 @@ export function mountBanner(el) {
     el.remove();
     return;
   }
+  if (MODE === 'admob') return admobBanner(el);
   el.innerHTML = '<span class="ad-tag">Ad</span> Banner ad space';
+}
+
+// ---------- Google AdMob (Android app) ----------
+
+let lib = null; // the AdMob plugin, once started
+let started = null;
+let canRequestAds = true;
+let privacyFormNeeded = false;
+
+// Start AdMob: Google's consent form first where needed (Europe, UK), then the SDK.
+export function initAds() {
+  if (MODE !== 'admob') return Promise.resolve();
+  if (!started) started = startAdMob().catch(() => (lib = null));
+  return started;
+}
+
+async function startAdMob() {
+  const m = await import('../vendor/admob/admob.esm.js');
+  const { AdMob, AdmobConsentStatus } = m;
+  try {
+    let info = await AdMob.requestConsentInfo();
+    if (info.status === AdmobConsentStatus.REQUIRED && info.isConsentFormAvailable) info = await AdMob.showConsentForm();
+    canRequestAds = info.canRequestAds !== false;
+    privacyFormNeeded = info.privacyOptionsRequirementStatus === 'REQUIRED';
+  } catch {}
+  await AdMob.initialize({ initializeForTesting: TESTING });
+  lib = m;
+  if (canRequestAds) {
+    prepare('rewarded');
+    prepare('interstitial');
+  }
+}
+
+// "Privacy choices" in Settings, for players who were shown the consent form.
+export const privacyChoicesAvailable = () => MODE === 'admob' && privacyFormNeeded;
+export async function showPrivacyChoices() {
+  await initAds();
+  try {
+    await lib?.AdMob.showPrivacyOptionsForm();
+  } catch {}
+}
+
+// Ads load ahead of time, so they start the moment the player taps.
+const ready = { rewarded: null, interstitial: null };
+function prepare(type) {
+  const opts = { adId: ADMOB_UNITS[type], isTesting: TESTING };
+  const load = type === 'rewarded' ? lib.AdMob.prepareRewardVideoAd(opts) : lib.AdMob.prepareInterstitial(opts);
+  ready[type] = load.then(
+    () => true,
+    () => false,
+  );
+  return ready[type];
+}
+async function loaded(type) {
+  await initAds();
+  if (!lib || !canRequestAds) return false;
+  if (!ready[type] || !(await ready[type])) await prepare(type);
+  return ready[type];
+}
+
+// Waits for one of the plugin's events, or gives up after a while.
+function once(names, ms = 180000) {
+  return new Promise((resolve) => {
+    const handles = [];
+    const finish = (name) => {
+      clearTimeout(timer);
+      handles.forEach((h) => h.then((x) => x.remove()));
+      resolve(name);
+    };
+    const timer = setTimeout(() => finish('timeout'), ms);
+    for (const n of names) handles.push(lib.AdMob.addListener(n, () => finish(n)));
+  });
+}
+
+async function admobRewarded() {
+  if (!(await loaded('rewarded'))) {
+    noAd();
+    return false;
+  }
+  const { AdMob, RewardAdPluginEvents: E } = lib;
+  let earned = false;
+  const reward = AdMob.addListener(E.Rewarded, () => (earned = true));
+  const closed = once([E.Dismissed, E.FailedToShow]);
+  hideNativeBanner();
+  try {
+    await AdMob.showRewardVideoAd();
+    await closed;
+  } catch {}
+  (await reward).remove();
+  ready.rewarded = null;
+  prepare('rewarded');
+  syncBanner();
+  return earned;
+}
+
+async function admobInterstitial() {
+  if (!(await loaded('interstitial'))) return;
+  const { AdMob, InterstitialAdPluginEvents: E } = lib;
+  const closed = once([E.Dismissed, E.FailedToShow], 60000);
+  hideNativeBanner();
+  try {
+    await AdMob.showInterstitial();
+    await closed;
+  } catch {}
+  ready.interstitial = null;
+  prepare('interstitial');
+  syncBanner();
+}
+
+// The banner is drawn by Android on top of the game, so it is shown only
+// while its slot is on screen and nothing (a pop-up, the reward screen) covers it.
+let bannerSlot = null;
+let bannerShown = false;
+let watcher = null;
+function admobBanner(el) {
+  bannerSlot = el;
+  el.classList.add('native');
+  if (!watcher) {
+    watcher = new MutationObserver(() => requestAnimationFrame(syncBanner));
+    watcher.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['open', 'class'] });
+  }
+  initAds().then(syncBanner);
+}
+const bannerWanted = () =>
+  bannerSlot?.isConnected &&
+  document.body.classList.contains('in-game') &&
+  !document.querySelector('dialog[open], .reward-panel, .curtain, .trophy, .ad-overlay');
+let bannerBusy = Promise.resolve();
+function syncBanner() {
+  bannerBusy = bannerBusy.then(async () => {
+    if (!lib || !canRequestAds) return;
+    const want = Boolean(bannerWanted());
+    if (want === bannerShown) return;
+    bannerShown = want;
+    try {
+      if (want) {
+        await lib.AdMob.showBanner({
+          adId: ADMOB_UNITS.banner,
+          adSize: lib.BannerAdSize.BANNER,
+          position: lib.BannerAdPosition.BOTTOM_CENTER,
+          isTesting: TESTING,
+        });
+      } else await lib.AdMob.hideBanner();
+    } catch {
+      bannerShown = false;
+    }
+  });
+}
+function hideNativeBanner() {
+  if (!bannerShown || !lib) return;
+  bannerShown = false;
+  lib.AdMob.hideBanner().catch(() => {});
+}
+
+function noAd() {
+  const el = document.createElement('div');
+  el.className = 'toast';
+  el.textContent = 'No ad ready right now. Try again in a minute.';
+  document.body.appendChild(el);
+  setTimeout(() => el.classList.add('out'), 2200);
+  setTimeout(() => el.remove(), 2700);
 }

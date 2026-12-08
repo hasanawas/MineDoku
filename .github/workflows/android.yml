@@ -37,7 +37,7 @@ jobs:
           cd apk
           npm init -y > /dev/null
           # Capacitor 8 targets Android 16 (API 36), which Google Play requires.
-          npm install --no-audit --no-fund @capacitor/core@8 @capacitor/cli@8 @capacitor/android@8
+          npm install --no-audit --no-fund @capacitor/core@8 @capacitor/cli@8 @capacitor/android@8 @capacitor-community/admob@8.5.1
           cat > capacitor.config.json <<'JSON'
           {
             "appId": "io.github.hasanawas.minedoku",
@@ -52,6 +52,15 @@ jobs:
           cp assets/splash.png assets/splash-dark.png
           npx --yes @capacitor/assets@3 generate --android --iconBackgroundColor '#241c15' --iconBackgroundColorDark '#241c15' --splashBackgroundColor '#0f0c0a' --splashBackgroundColorDark '#0f0c0a'
           npx cap sync android
+      - name: AdMob app ID
+        working-directory: apk/android/app/src/main
+        run: |
+          # The App ID lives in src/services/ads-config.js (the one with "~").
+          APP_ID=$(grep -oE "ca-app-pub-[0-9]+~[0-9]+" ../../../../../src/services/ads-config.js | head -1)
+          echo "AdMob app: $APP_ID"
+          sed -i "s#</resources>#    <string name=\"admob_app_id\">$APP_ID</string>\n</resources>#" res/values/strings.xml
+          perl -0pi -e 's#(<application\b[^>]*>)#$1\n        <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="\@string/admob_app_id" />#s' AndroidManifest.xml
+          grep -n "admob_app_id" res/values/strings.xml AndroidManifest.xml
       - name: Version
         working-directory: apk/android/app
         run: |
