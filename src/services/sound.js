@@ -256,8 +256,16 @@ document.addEventListener('visibilitychange', () => {
   musicBus.gain.setTargetAtTime(document.hidden ? 0 : MUSIC_LEVEL, ctx.currentTime, 0.2);
 });
 
+// Music plays only on the landing page (the mine rail), never during a level
+// (Hasan 2026-12-08). The app says which screen is showing.
+let musicHere = true;
+export function setMusicScene(on) {
+  musicHere = !!on;
+  syncMusic();
+}
+
 function syncMusic() {
-  if (unlocked && getSetting('music')) startMusic();
+  if (unlocked && musicHere && getSetting('music')) startMusic();
   else stopMusic();
 }
 
