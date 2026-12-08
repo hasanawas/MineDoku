@@ -54,10 +54,22 @@ async function signIn() {
     if (res.error) throw res.error;
     session = res.data.session;
   }
-  const { data: profile, error } = await sb.rpc('claim_profile');
+  let { data: profile, error } = await sb.rpc('claim_profile');
+  if (error && staleAccount(error)) {
+    // The account behind this saved session is gone (deleted online), so start
+    // a fresh one instead of staying a guest on every launch.
+    await sb.auth.signOut({ scope: 'local' }).catch(() => {});
+    localStorage.removeItem(CACHE);
+    const res = await sb.auth.signInAnonymously();
+    if (res.error) throw res.error;
+    ({ data: profile, error } = await sb.rpc('claim_profile'));
+  }
   if (error) throw error;
   setUser(profile);
 }
+
+// Errors that mean the saved session belongs to an account that no longer exists.
+const staleAccount = (e) => e?.code === '23503' || /not present in table|user.*(not found|does not exist)|JWT|sub claim/i.test(e?.message || '');
 
 function setUser(p) {
   user = { id: p.id, username: p.username, name: p.display_name || '', isGuest: false };
