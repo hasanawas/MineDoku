@@ -5,8 +5,11 @@ import { RoomEnvironment } from '../vendor/three/RoomEnvironment.js';
 import { BUILDERS } from './models.js';
 import { gemCubes, applyGemEnv, softboxRoom } from './gems.js';
 
-const SIZE = 192;
+const SIZE = 256;
 const SS = 2; // rendered at twice the size, then scaled down for crisp facets
+// Treasures are cropped to their outline and scaled to fill this much of the
+// picture, centred, so every treasure sits the same size in the middle of its box.
+const FILL = 0.9;
 
 // What the stones refract: a scatter of bright and dark patches, so each
 // facet shows its own flash of light or shadow, like a real cut stone.
@@ -35,11 +38,11 @@ function studioTexture() {
   return t;
 }
 
-export function renderArt(ids = Object.keys(BUILDERS)) {
+export function renderArt(ids = Object.keys(BUILDERS), { fit = [] } = {}) {
   const r = createArtRenderer();
   const out = {};
   for (const id of ids) {
-    const url = r.render(id);
+    const url = r.render(id, fit.includes(id));
     if (url) out[id] = url;
   }
   r.dispose();
@@ -77,13 +80,30 @@ export function createArtRenderer() {
   const gemEnv = pmrem.fromScene(softboxRoom(), 0.02).texture;
   const cubes = gemCubes(renderer);
   const white = new THREE.MeshBasicMaterial({ color: 0xffffff });
-  const big = document.createElement('canvas');
-  big.width = big.height = SIZE * SS;
+  const W = SIZE * SS;
+  const work = document.createElement('canvas');
+  work.width = work.height = W;
+  const ctx = work.getContext('2d', { willReadFrequently: true });
   const out = document.createElement('canvas');
   out.width = out.height = SIZE;
-  const ctx = out.getContext('2d', { willReadFrequently: true });
+  const octx = out.getContext('2d');
 
-  const render = (id) => {
+  // The box around everything that isn't see-through.
+  const outline = () => {
+    const a = ctx.getImageData(0, 0, W, W).data;
+    let x0 = W, y0 = W, x1 = -1, y1 = -1;
+    for (let y = 0; y < W; y++)
+      for (let x = 0; x < W; x++)
+        if (a[(y * W + x) * 4 + 3] > 12) {
+          if (x < x0) x0 = x;
+          if (x > x1) x1 = x;
+          if (y < y0) y0 = y;
+          if (y > y1) y1 = y;
+        }
+    return x1 < 0 ? null : { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+  };
+
+  const render = (id, fit = false) => {
     const build = BUILDERS[id];
     if (!build) return null;
     const obj = build();
@@ -101,23 +121,32 @@ export function createArtRenderer() {
     scene.background = glassy ? studio : null;
     scene.environment = glassy ? gemEnv : env;
     renderer.render(scene, camera);
-    ctx.clearRect(0, 0, SIZE, SIZE);
-    ctx.drawImage(canvas, 0, 0, SIZE, SIZE);
+    ctx.clearRect(0, 0, W, W);
+    ctx.drawImage(canvas, 0, 0, W, W);
     if (glassy) {
       // Keep the colour, take the shape from a plain white silhouette.
-      const colour = ctx.getImageData(0, 0, SIZE, SIZE);
+      const colour = ctx.getImageData(0, 0, W, W);
       scene.background = null;
       scene.overrideMaterial = white;
       renderer.render(scene, camera);
       scene.overrideMaterial = null;
-      ctx.clearRect(0, 0, SIZE, SIZE);
-      ctx.drawImage(canvas, 0, 0, SIZE, SIZE);
-      const mask = ctx.getImageData(0, 0, SIZE, SIZE);
+      ctx.clearRect(0, 0, W, W);
+      ctx.drawImage(canvas, 0, 0, W, W);
+      const mask = ctx.getImageData(0, 0, W, W);
       for (let i = 3; i < colour.data.length; i += 4) colour.data[i] = mask.data[i];
       ctx.putImageData(colour, 0, 0);
       scene.background = null;
     }
     scene.environment = env;
+    octx.clearRect(0, 0, SIZE, SIZE);
+    const crop = fit && outline();
+    if (crop) {
+      const k = (FILL * SIZE) / Math.max(crop.w, crop.h);
+      const w = crop.w * k;
+      const h = crop.h * k;
+      octx.imageSmoothingQuality = 'high';
+      octx.drawImage(work, crop.x, crop.y, crop.w, crop.h, (SIZE - w) / 2, (SIZE - h) / 2, w, h);
+    } else octx.drawImage(work, 0, 0, SIZE, SIZE);
     let url = out.toDataURL('image/webp', 0.92);
     if (!url.startsWith('data:image/webp')) url = out.toDataURL('image/png');
     scene.remove(holder);

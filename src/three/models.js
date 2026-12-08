@@ -29,7 +29,7 @@ export function lumpy(geometry, amount, seed = 1) {
 
 export const mat = {
   gold: () => new THREE.MeshStandardMaterial({ color: 0xe8a524, metalness: 1, roughness: 0.22 }),
-  silver: () => new THREE.MeshStandardMaterial({ color: 0xdfe4ea, metalness: 1, roughness: 0.18 }),
+  silver: () => new THREE.MeshStandardMaterial({ color: 0xc9daf0, metalness: 1, roughness: 0.18 }), // cool steel-blue silver
   steel: () => new THREE.MeshStandardMaterial({ color: 0x8d969e, metalness: 0.9, roughness: 0.38 }),
   darkSteel: () => new THREE.MeshStandardMaterial({ color: 0x3b3f44, metalness: 0.8, roughness: 0.5 }),
   brass: () => new THREE.MeshStandardMaterial({ color: 0xc9953f, metalness: 1, roughness: 0.3 }),
@@ -195,7 +195,7 @@ export function fossil() {
   const g = new THREE.Group();
   const stone = new THREE.Mesh(
     lumpy(new THREE.CylinderGeometry(1, 1.05, 0.34, 28, 2), 0.12, 5),
-    new THREE.MeshStandardMaterial({ color: 0xcdb89a, roughness: 0.95, flatShading: true })
+    new THREE.MeshStandardMaterial({ color: 0xdcb27a, roughness: 0.95, flatShading: true })
   );
   g.add(stone);
   // The ammonite: a spiral ridge with ribs across it.
@@ -206,7 +206,7 @@ export function fossil() {
     pts.push(new THREE.Vector3(Math.cos(a) * r, 0.18, Math.sin(a) * r));
   }
   const curve = new THREE.CatmullRomCurve3(pts);
-  const shellMat = new THREE.MeshStandardMaterial({ color: 0xa98863, roughness: 0.7, metalness: 0.05 });
+  const shellMat = new THREE.MeshStandardMaterial({ color: 0x9a5f2c, roughness: 0.7, metalness: 0.05 });
   const ridge = new THREE.Mesh(new THREE.TubeGeometry(curve, 220, 0.075, 10, false), shellMat);
   g.add(ridge);
   for (let k = 8; k < 100; k += 3) {

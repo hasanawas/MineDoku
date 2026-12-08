@@ -5641,3 +5641,148 @@ body.on-landing .topbar {
 .bk-set.done {
   border-color: #2a9a55;
 }
+
+/* ---------- Treasure polish (Hasan 2026-12-08) ---------- */
+
+/* A found treasure fills its box, dead centre, with a soft halo in the
+   treasure's own colour that stays inside the box. The vein's colour is the
+   thin ring around the hole. */
+.cell.dug {
+  overflow: hidden;
+}
+.cell.dug::before {
+  display: none;
+}
+.cell .item-icon.tinted {
+  position: absolute;
+  inset: 6%;
+  width: auto;
+  height: auto;
+  display: grid;
+  place-items: center;
+}
+.cell .item-icon.tinted img {
+  grid-area: 1 / 1;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.cell .item-icon.tinted .vglow {
+  inset: 2%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--glow) 58%, transparent) 0%, color-mix(in srgb, var(--glow) 20%, transparent) 60%, transparent 100%);
+  filter: none;
+}
+.find-burst .burst-art .vglow {
+  inset: -8%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--glow) 55%, transparent) 0%, transparent 100%);
+  filter: none;
+}
+.item-icon img.shard {
+  filter: drop-shadow(0 0 1.5px rgba(255, 140, 50, 0.6));
+}
+
+/* Gentler effects so the board stays easy to read. */
+.board.myth-shimmer::after {
+  background: linear-gradient(105deg, transparent 34%, rgba(255, 170, 70, 0.28) 50%, transparent 66%);
+  background-size: 260% 100%;
+  box-shadow: inset 0 0 0 2px rgba(255, 140, 50, 0.45);
+}
+.tool-btn.lamp {
+  box-shadow: 0 6px 0 #4a1204, 0 0 8px rgba(255, 140, 50, 0.3), inset 0 3px 0 rgba(255, 255, 255, 0.25);
+  animation: none;
+}
+.board.map-mode .cell {
+  animation: none;
+}
+.board.map-mode .cell.map-vein {
+  filter: brightness(1.08) saturate(1.1);
+  box-shadow: 0 0 0 3px #ffd25a;
+}
+
+/* Treasure Book: a chunky pill right next to the Shop on the home screen. */
+.landing-money {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-self: start;
+  min-width: 0;
+}
+@media (max-width: 640px) {
+  .landing-money {
+    grid-area: wallet;
+  }
+}
+.book-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 14px 0 10px;
+  border-radius: 14px;
+  font-family: var(--game);
+  font-size: 1.1rem;
+  color: #fff;
+  text-shadow: 0 2px 0 #0b4a40;
+  background: linear-gradient(#3fd0b4, #16917c);
+  border: 2px solid #0b4a40;
+  box-shadow: 0 4px 0 #0b4a40, inset 0 2px 0 rgba(255, 255, 255, 0.35);
+  cursor: pointer;
+}
+.book-pill .ui-icon svg {
+  width: 18px;
+  height: 18px;
+}
+.book-pill:active {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 #0b4a40;
+}
+@media (max-width: 520px) {
+  .book-pill {
+    font-size: 1rem;
+  }
+}
+@media (max-width: 380px) {
+  .landing-money,
+  .landing-money .wallet {
+    gap: 5px;
+  }
+  .landing-money .wallet .pill,
+  .landing-money .book-pill {
+    padding-left: 6px;
+    padding-right: 8px;
+  }
+}
+/* Found treasures in the Treasure Book wear their own colour. */
+.bk-card.found:not(.myth) {
+  border-color: var(--tc);
+  background: radial-gradient(circle at 50% 30%, color-mix(in srgb, var(--tc) 22%, transparent), transparent 70%), linear-gradient(#3a2a1d, #24180f);
+}
+/* Small phones (iPhone SE): everything on the home bar still fits. */
+@media (max-width: 380px) {
+  .landing-bar {
+    padding-left: 10px;
+    padding-right: 10px;
+    column-gap: 8px;
+  }
+  .landing-money .wallet .pill,
+  .landing-money .book-pill {
+    height: 36px;
+    font-size: 0.95rem;
+    gap: 4px;
+  }
+  .landing-money .wallet .pill b {
+    font-size: 1.05rem;
+  }
+  .landing-money .wallet .pill .item-icon {
+    width: 20px;
+    height: 20px;
+  }
+  .landing-money .ui-icon svg {
+    width: 15px;
+    height: 15px;
+  }
+  .landing .play-button {
+    padding: 0 12px 0 10px;
+    font-size: 1.2rem;
+  }
+}

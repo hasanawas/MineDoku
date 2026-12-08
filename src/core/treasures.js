@@ -12,24 +12,26 @@
 //
 // The dynamite is not a treasure: it is lit when the mine is cleared.
 
+// Each treasure has its own colour (a ruby is a bright charm red), used for the
+// soft halo behind it on the board and in the Treasure Book.
 export const TREASURES = [
-  { id: 'silver', name: 'Silver', rarity: 'Common', unlock: 1, weight: 26 },
-  { id: 'gold', name: 'Gold', rarity: 'Common', unlock: 1, weight: 22 },
-  { id: 'garnet', name: 'Garnet', rarity: 'Common', unlock: 1, weight: 18 },
-  { id: 'topaz', name: 'Topaz', rarity: 'Uncommon', unlock: 1, weight: 15 },
-  { id: 'fossil', name: 'Fossil', rarity: 'Uncommon', unlock: 1, weight: 12 },
-  { id: 'platinum', name: 'Platinum', rarity: 'Uncommon', unlock: 1, weight: 10 },
-  { id: 'emerald', name: 'Emerald', rarity: 'Rare', unlock: 9, weight: 8 },
-  { id: 'sapphire', name: 'Sapphire', rarity: 'Rare', unlock: 21, weight: 6 },
-  { id: 'ruby', name: 'Ruby', rarity: 'Epic', unlock: 31, weight: 4.5 },
-  { id: 'diamond', name: 'Diamond', rarity: 'Legendary', unlock: 41, weight: 3 },
+  { id: 'silver', name: 'Silver', color: '#9DB9E0', rarity: 'Common', unlock: 1, weight: 26 },
+  { id: 'gold', name: 'Gold', color: '#F5B82E', rarity: 'Common', unlock: 1, weight: 22 },
+  { id: 'garnet', name: 'Garnet', color: '#A3195B', rarity: 'Common', unlock: 1, weight: 18 },
+  { id: 'topaz', name: 'Topaz', color: '#FF8A1E', rarity: 'Uncommon', unlock: 1, weight: 15 },
+  { id: 'fossil', name: 'Fossil', color: '#C98A4B', rarity: 'Uncommon', unlock: 1, weight: 12 },
+  { id: 'platinum', name: 'Platinum', color: '#B9A6F5', rarity: 'Uncommon', unlock: 1, weight: 10 },
+  { id: 'emerald', name: 'Emerald', color: '#14C46A', rarity: 'Rare', unlock: 9, weight: 8 },
+  { id: 'sapphire', name: 'Sapphire', color: '#2E6BFF', rarity: 'Rare', unlock: 21, weight: 6 },
+  { id: 'ruby', name: 'Ruby', color: '#E8173A', rarity: 'Epic', unlock: 31, weight: 4.5 },
+  { id: 'diamond', name: 'Diamond', color: '#BDEBFF', rarity: 'Legendary', unlock: 41, weight: 3 },
 ];
 
 export const MYTHICALS = [
-  { id: 'ancient-chest', name: 'Ancient Treasure Chest', rarity: 'Mythical', unlock: 50, pay: { gold: 300, diamonds: 5 } },
-  { id: 'pharaoh-mask', name: 'Golden Pharaoh Mask', rarity: 'Mythical', unlock: 75, pay: { gold: 400, diamonds: 8 } },
-  { id: 'dragon-egg', name: 'Dragon Egg', rarity: 'Mythical', unlock: 100, pay: { gold: 500, diamonds: 10 } },
-  { id: 'mountain-crown', name: 'Crown of the Mountain King', rarity: 'Mythical', unlock: 150, pay: { gold: 750, diamonds: 15 } },
+  { id: 'ancient-chest', name: 'Ancient Treasure Chest', color: '#D08A3A', rarity: 'Mythical', unlock: 50, pay: { gold: 300, diamonds: 5 } },
+  { id: 'pharaoh-mask', name: 'Golden Pharaoh Mask', color: '#F2C23A', rarity: 'Mythical', unlock: 75, pay: { gold: 400, diamonds: 8 } },
+  { id: 'dragon-egg', name: 'Dragon Egg', color: '#D9542E', rarity: 'Mythical', unlock: 100, pay: { gold: 500, diamonds: 10 } },
+  { id: 'mountain-crown', name: 'Crown of the Mountain King', color: '#FFD447', rarity: 'Mythical', unlock: 150, pay: { gold: 750, diamonds: 15 } },
 ];
 
 // Mythicals turn up again and again once unlocked: about one mine in three
@@ -47,7 +49,7 @@ export const MYTHICAL_IDS = MYTHICALS.map((t) => t.id);
 export const fragmentId = (id) => `${id}-piece`;
 export const FRAGMENT_IDS = MYTHICAL_IDS.map(fragmentId);
 export const TREASURE_BY_ID = Object.fromEntries([...TREASURES, ...MYTHICALS].map((t) => [t.id, t]));
-for (const m of MYTHICALS) TREASURE_BY_ID[fragmentId(m.id)] = { id: fragmentId(m.id), of: m.id, name: `${m.name} fragment`, rarity: 'Mythical', unlock: m.unlock };
+for (const m of MYTHICALS) TREASURE_BY_ID[fragmentId(m.id)] = { id: fragmentId(m.id), of: m.id, color: m.color, name: `${m.name} fragment`, rarity: 'Mythical', unlock: m.unlock };
 
 export const isMythical = (id) => MYTHICAL_IDS.includes(id);
 export const isFragment = (id) => FRAGMENT_IDS.includes(id);
