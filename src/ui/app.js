@@ -37,7 +37,7 @@ import { newAt, isRare, isMythical, isFragment, mythicalOf, veinColourOf, nextMy
 import { loadPlayer, savePlayer } from '../services/progress.js';
 import { getCurrentUser } from '../services/auth.js';
 import { adsEnabled, showRewarded, showInterstitial, mountBanner } from '../services/ads.js';
-import { play, initSound } from '../services/sound.js';
+import { play, initSound, setMusicScene } from '../services/sound.js';
 import { getSetting, setSetting } from '../services/settings.js';
 import { commentate, preloadVoice } from '../services/voice.js';
 import { howToHtml, mountWalkthrough } from './tutorial.js';
@@ -265,6 +265,7 @@ function renderHomeNow() {
   saveSession();
   session?.stopTimer?.();
   session = null;
+  setMusicScene(true);
   document.body.classList.add('on-landing');
   window.scrollTo(0, 0);
   document.body.classList.remove('in-game');
@@ -438,6 +439,7 @@ function openSettings() {
     </div>
     ${window.Capacitor ? '' : `<a class="apk-link" href="${TEST_APK_URL}" download>Download the Android test app (APK)</a>`}
     <p class="muted credits">Miner's face: "Infinite" head scan by Lee Perry-Smith, CC BY 3.0</p>
+    <p class="muted credits">Music: "Gem" (Crystal Caverns) by Tsorthan Grove, CC0</p>
     <div class="win-actions">
       <button class="ghost" data-action="howto">How to play</button>
       <button class="primary" data-action="close-modal">Done</button>
@@ -851,6 +853,7 @@ async function startLevel(levelNumber) {
 }
 
 function renderGame() {
+  setMusicScene(false);
   const { levelNumber, info, game } = session;
   // A treasure or Mythical that unlocks on this level is always buried in it.
   const newFind = newAt(levelNumber) && game.veinItems.includes(newAt(levelNumber).id);

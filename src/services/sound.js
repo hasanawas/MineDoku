@@ -206,18 +206,17 @@ export function play(name) {
   SFX[name]?.();
 }
 
-// ---- Music: "Shift Work", an upbeat mine workers' stomp ----
-// Boot stomps, pickaxes ringing on the off-beat, an oom-pah tuba, a plucked
-// banjo and a whistled tune, 128 BPM, made by scripts/music/mine-song.py.
-// It is decoded once and loops seamlessly under everything else.
+// ---- Music: "Crystal Caverns: Gem", a calm cave loop (Hasan's pick) ----
+// By Tsorthan Grove, CC0 (see src/assets/music/CREDITS.md). It is decoded once
+// and loops quietly under everything else.
 
-const MUSIC_LEVEL = 0.34;
+const MUSIC_LEVEL = 0.4;
 let musicSong = null;
 let musicSrc = null;
 function loadSong() {
   const ac = audio();
   if (!ac) return null;
-  musicSong ||= fetch(new URL('../assets/music/mine-song.mp3', import.meta.url))
+  musicSong ||= fetch(new URL('../assets/music/crystal-cave.mp3', import.meta.url))
     .then((r) => r.arrayBuffer())
     .then((b) => new Promise((ok, no) => ac.decodeAudioData(b, ok, no)))
     .catch(() => null);
@@ -257,8 +256,16 @@ document.addEventListener('visibilitychange', () => {
   musicBus.gain.setTargetAtTime(document.hidden ? 0 : MUSIC_LEVEL, ctx.currentTime, 0.2);
 });
 
+// Music plays only on the landing page (the mine rail), never during a level
+// (Hasan 2026-12-08). The app says which screen is showing.
+let musicHere = true;
+export function setMusicScene(on) {
+  musicHere = !!on;
+  syncMusic();
+}
+
 function syncMusic() {
-  if (unlocked && getSetting('music')) startMusic();
+  if (unlocked && musicHere && getSetting('music')) startMusic();
   else stopMusic();
 }
 

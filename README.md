@@ -58,8 +58,9 @@ the player can watch an ad or pay 1 diamond for another life, or restart the lev
 
 ## Sound
 
-Sound effects and music are synthesised in the browser with the Web Audio API
-(`src/services/sound.js`), so there are no audio files to license. Finds play a chime and
+Small sounds are synthesised in the browser with the Web Audio API
+(`src/services/sound.js`); the bigger effects are generated files in `src/assets/sfx/`.
+The background music is a calm public-domain (CC0) cave loop in `src/assets/music/`. Finds play a chime and
 show a word of encouragement. Both can be muted in Settings.
 
 ## Rewards and power-ups
@@ -125,3 +126,4 @@ there are no model files. Without WebGL the game falls back to the flat drawings
 
 - The miner's face is the "Infinite" 3D head scan by Lee Perry-Smith, licensed
   CC BY 3.0. Details and the changes made are in `src/assets/miner/CREDITS.md`.
+- Music: "Gem" from *Crystal Caverns* by Tsorthan Grove (CC0), see `src/assets/music/CREDITS.md`.
