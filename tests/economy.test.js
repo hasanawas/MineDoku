@@ -1,3 +1,4 @@
+import { UNLOCK_AT } from '../src/core/schedule.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -24,7 +25,7 @@ test('clearing a level pays gold, moves on, and early levels pay more', () => {
 
 test('Solid Rock pays diamonds', () => {
   const p = newPlayer();
-  const { reward } = completeLevel(p, { level: 41, time: 30, usedPowerUps: true, items: [] });
+  const { reward } = completeLevel(p, { level: UNLOCK_AT[3], time: 30, usedPowerUps: true, items: [] });
   assert.ok(reward.diamonds >= 1);
 });
 

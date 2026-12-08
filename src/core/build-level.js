@@ -8,12 +8,12 @@ const MAX_ATTEMPTS = 1500;
 
 export function buildLevel(level, mineKey = 0) {
   const info = levelInfo(level, mineKey);
-  const { difficulty, size, seed } = info;
+  const { difficulty, size, seed, minTier, maxTier } = info;
   const puzzle = generatePuzzle({
     size,
     seed,
-    minTier: difficulty.minTier,
-    maxTier: difficulty.maxTier,
+    minTier,
+    maxTier,
     maxAttempts: MAX_ATTEMPTS,
   });
   const veins = [];

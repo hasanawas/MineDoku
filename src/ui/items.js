@@ -101,18 +101,20 @@ export const ITEMS = [
 // Pastel vein colours. Each treasure has its own colour (see VEIN_OF in
 // core/treasures.js), so a green vein hides the Emerald, a red one the Ruby.
 // Tiles are separate, so these are picked to stay easy to tell apart side by side.
+// Eleven colours picked to stay far apart (no two closer than 35 in CIELAB
+// distance), so two regions can never be mistaken for one. tests/levels.test.js checks it.
 export const VEIN_COLOURS = [
-  { fill: '#FFD25A', name: 'butter' },
-  { fill: '#A9BCD6', name: 'slate' },
-  { fill: '#FFA978', name: 'peach' },
-  { fill: '#86D9A0', name: 'mint' },
-  { fill: '#B49CF4', name: 'lavender' },
-  { fill: '#E2BE85', name: 'sand' },
-  { fill: '#F587AC', name: 'rose' },
-  { fill: '#74C6F0', name: 'sky' },
-  { fill: '#FF7070', name: 'red' },
-  { fill: '#D2ECFA', name: 'ice' },
-  { fill: '#E08FE6', name: 'orchid' },
+  { fill: '#FFDD3C', name: 'butter' },
+  { fill: '#8D97A5', name: 'slate' },
+  { fill: '#FF8F3A', name: 'peach' },
+  { fill: '#5ED68A', name: 'mint' },
+  { fill: '#9C86F2', name: 'lavender' },
+  { fill: '#B98C5E', name: 'sand' },
+  { fill: '#FF9CC8', name: 'rose' },
+  { fill: '#3FA8F5', name: 'sky' },
+  { fill: '#F04848', name: 'red' },
+  { fill: '#EEF8FF', name: 'ice' },
+  { fill: '#DA45C8', name: 'orchid' },
 ];
 
 // ---- Interface icons: one line set, 24 grid, 1.5 stroke, colour from the text ----
