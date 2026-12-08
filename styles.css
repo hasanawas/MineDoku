@@ -598,7 +598,7 @@ dialog form {
 .ad-overlay {
   position: fixed;
   inset: 0;
-  z-index: 100;
+  z-index: 160; /* above the screen-change curtain: a break between levels shows over it */
   background: rgba(30, 24, 21, 0.78);
   display: grid;
   place-items: center;
@@ -1834,8 +1834,7 @@ dialog::backdrop {
   bottom: 14%;
   padding: 14px 28px;
   border-radius: 14px;
-  background: rgba(15, 12, 10, 0.7);
-  backdrop-filter: blur(6px);
+  background: rgba(15, 12, 10, 0.8);
 }
 .ride .blast-title {
   animation: none;
@@ -2190,8 +2189,8 @@ body.on-landing .player {
   margin: 0;
   padding: 8px 16px;
   border-radius: 999px;
-  background: rgba(20, 16, 13, 0.55);
-  backdrop-filter: blur(6px);
+  /* a solid tint, not a blur: blurring the live 3D mine behind it cost a full redraw each frame */
+  background: rgba(20, 16, 13, 0.72);
   border: 1px solid rgba(255, 255, 255, 0.08);
   color: #f3e6cf;
   font-size: 0.95rem;
@@ -2471,7 +2470,7 @@ body.on-landing .player {
   gap: 10px;
   padding: 6px 18px 6px 10px;
   border-radius: 999px;
-  background: rgba(20, 12, 6, 0.6);
+  background: rgba(20, 12, 6, 0.7);
   border: 2px solid rgba(255, 210, 90, 0.5);
   animation: hint-in 0.6s 3.6s var(--ease) both;
 }
@@ -5397,6 +5396,16 @@ body.on-landing .topbar {
   background: radial-gradient(circle at 50% 35%, #e0782e, #9a3a12 70%);
   border-color: #4a1204;
   box-shadow: 0 6px 0 #4a1204, 0 0 18px rgba(255, 140, 50, 0.55), inset 0 3px 0 rgba(255, 255, 255, 0.25);
+}
+/* Its glow swells on a layer of its own (opacity only, no repaint each frame). */
+.tool-btn.lamp::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border-radius: inherit;
+  box-shadow: 0 0 30px rgba(255, 160, 60, 0.85);
+  opacity: 0;
+  pointer-events: none;
   animation: lamp-glow 2.2s ease-in-out infinite;
 }
 .tool-btn.lamp .ui-icon {
@@ -5409,7 +5418,7 @@ body.on-landing .topbar {
   font-size: 0.75rem;
 }
 @keyframes lamp-glow {
-  50% { box-shadow: 0 6px 0 #4a1204, 0 0 30px rgba(255, 160, 60, 0.85), inset 0 3px 0 rgba(255, 255, 255, 0.25); }
+  50% { opacity: 1; }
 }
 
 /* First-find trophy moment. */
@@ -5940,15 +5949,30 @@ body.on-landing .topbar {
 
 /* The map keeps every colour exact (no sepia wash), so the player can still
    tell the colours apart while choosing one. */
+/* The breathing glow is a faint light layer over each box that fades in and
+   out. Only opacity moves, so the graphics chip does it without repainting
+   the board on every frame (a filter on every box used to). */
 .board.map-mode .cell {
   filter: none;
-  animation: map-breathe-true 1.6s ease-in-out infinite;
-}
-.board.map-mode .cell.dug {
   animation: none;
 }
+.board.map-mode .cell:not(.dug):not(.bad):not(.blocked)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: #fff;
+  opacity: 0;
+  pointer-events: none;
+  animation: map-breathe-true 1.6s ease-in-out infinite;
+}
 @keyframes map-breathe-true {
-  50% { filter: brightness(1.08); }
+  50% { opacity: 0.07; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .board.map-mode .cell::after {
+    animation: none;
+  }
 }
 
 /* Settings: the account row. */

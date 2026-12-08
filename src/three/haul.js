@@ -7,15 +7,12 @@ import { rockTexture, gravelTexture, timberTexture } from './textures.js';
 import { BUILDERS } from './models.js';
 import * as T from './treasure.js';
 import { gemCubes, applyGemEnv } from './gems.js';
+import { makeRenderer, governor } from './quality.js';
 
 export function createHaul(canvas, { gold = 0, gems = 0, finds = [], reduceMotion = false, bottomInset = () => 0 } = {}) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  const { renderer, q: gfx } = makeRenderer(canvas, { alpha: true, shadows: true });
   renderer.toneMappingExposure = 1.1;
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
   const scene = new THREE.Scene();
   const pmrem = new THREE.PMREMGenerator(renderer);
@@ -30,7 +27,7 @@ export function createHaul(canvas, { gold = 0, gems = 0, finds = [], reduceMotio
   const key = new THREE.SpotLight(0xffe2b5, 60, 20, 0.6, 0.5, 1.4);
   key.position.set(-2.5, 6, 4);
   key.castShadow = true;
-  key.shadow.mapSize.set(1024, 1024);
+  key.shadow.mapSize.set(gfx.shadowSize, gfx.shadowSize);
   scene.add(key, new THREE.HemisphereLight(0xfff1dc, 0x1a120c, 0.5));
   const glow = new THREE.PointLight(0xffb347, 0, 5, 1.5);
   glow.position.set(0, 1.6, 0.2);
@@ -252,9 +249,11 @@ export function createHaul(canvas, { gold = 0, gems = 0, finds = [], reduceMotio
   const ease = (x) => 1 - Math.pow(1 - Math.min(1, Math.max(0, x)), 3);
 
   let started = false;
-  function frame() {
+  const gov = governor(renderer, gfx, resize);
+  function frame(now) {
     if (!running) return;
     raf = requestAnimationFrame(frame);
+    gov.tick(now);
     step();
   }
   function step() {
@@ -291,8 +290,9 @@ export function createHaul(canvas, { gold = 0, gems = 0, finds = [], reduceMotio
       if (p.landed) continue;
       p.vy -= 18 * dt;
       p.obj.position.y += p.vy * dt;
-      p.obj.position.x += (p.target.x - p.obj.position.x) * Math.min(1, dt * 5);
-      p.obj.position.z += (p.target.z - p.obj.position.z) * Math.min(1, dt * 5);
+      const pull = 1 - Math.exp(-dt * 5);
+      p.obj.position.x += (p.target.x - p.obj.position.x) * pull;
+      p.obj.position.z += (p.target.z - p.obj.position.z) * pull;
       p.obj.rotation.x += p.spin * dt;
       p.obj.rotation.z += p.spin * dt * 0.6;
       if (p.obj.position.y <= p.target.y) {

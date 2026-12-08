@@ -105,7 +105,12 @@ function tintedIcon(item) {
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const formatTime = (sec) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
-const today = () => new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD in the player's time zone
+// YYYY-MM-DD in the player's time zone (built by hand: the first date
+// formatting call loads the whole locale library, a visible pause as a level opens)
+const today = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
 const save = () => savePlayer(player);
 
 // ---------- Level loading (built in a worker, cached) ----------
@@ -401,13 +406,39 @@ async function mountMineNow() {
   }
 }
 
+// A sheet (Shop, Book, Settings...) over the home screen hides the mine behind a
+// dim, blurred backdrop. Redrawing a 3D scene that is under a blur costs the
+// phone twice over, so the mine holds still until the sheet closes (it keeps
+// its last frame, so nothing visibly changes). A cart that is mid-roll finishes first.
+let sheetHold = false;
+let sheetTimer = 0;
+function syncMineWithSheets() {
+  clearTimeout(sheetTimer);
+  const covered = !!document.querySelector('dialog[open]') && document.body.classList.contains('on-landing');
+  if (!mine) return;
+  if (covered && !sheetHold) {
+    if (mine.riding?.()) {
+      sheetTimer = setTimeout(syncMineWithSheets, 400);
+      return;
+    }
+    sheetHold = true;
+    mine.pause();
+  } else if (!covered && sheetHold) {
+    sheetHold = false;
+    if (document.body.classList.contains('on-landing')) mine.resume();
+  }
+}
+new MutationObserver(syncMineWithSheets).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['open'] });
+
 const trophiesNow = () => MYTHICALS.filter((m) => player.mythicals?.[m.id]?.found > 0).map((m) => m.id);
 const mineKeyNow = () => `${player.level}|${player.equipped?.helmet}|${player.equipped?.cart}|${trophiesNow().join(',')}`;
 // Leaving home: keep the mine, just stop drawing it.
 function parkMine() {
+  sheetHold = false;
   mine?.pause();
 }
 function disposeMine() {
+  sheetHold = false;
   mine?.dispose();
   mine = null;
 }
@@ -851,7 +882,10 @@ async function startLevel(levelNumber) {
   let slow = 0;
   if (animate) {
     slow = setTimeout(() => curtainNote(`Digging level ${levelNumber}`), 900);
-    await cover();
+    // The mine holds its last frame while the curtain falls, so the phone's
+    // full attention goes to a smooth fade.
+    parkMine();
+    if (!curtainCovered()) await cover();
   }
   const { d: data, err } = await building;
   clearTimeout(slow);
@@ -1736,10 +1770,9 @@ async function checkWin() {
   refreshWallet();
   session.reward = reward;
   const myth = finds.map((f) => f.id).find(mythicalOf);
-  await victoryRain(session.victoryWord, myth ? mythicalOf(myth) : null);
-  // The first time a Mythical is completed: a trophy moment, then it goes on the shelf.
-  if (reward.found?.firstTime) await trophyMoment(reward.found.id);
-  const blastDone = playDynamite(dynamiteCell, loot);
+  const rained = victoryRain(session.victoryWord, myth ? mythicalOf(myth) : null);
+  let blastOver;
+  const blastDone = new Promise((r) => (blastOver = r));
 
   const nextNumber = levelNumber + 1;
   const nextInfo = levelInfo(nextNumber);
@@ -1747,9 +1780,11 @@ async function checkWin() {
   const left = adsLeft(player, today());
 
   session.earned = wasReplay ? null : { gold: reward.gold + lootTotal.gold, diamonds: (reward.diamonds || 0) + lootTotal.diamonds };
-  // The cleared-mine screen is built (hidden) while the dynamite goes off, so
-  // the chest and the banner appear together when it opens.
-  const shown = openReward({
+  // The cleared-mine screen is built (hidden) while the treasure rain falls and
+  // the dynamite goes off, so its 3D chest is ready the moment the blast ends:
+  // the chest and the banner appear together, with no wait in between. It
+  // starts once the rain is under way (the rain runs on the graphics chip).
+  const shown = new Promise((r) => setTimeout(r, 700)).then(() => openReward({
     title: wasReplay ? 'Replay done!' : 'Mine cleared!',
     meta: `<span class="rw-chip rw-level">Level ${levelNumber}</span>${showsLayer(DIFFICULTIES.indexOf(info.difficulty)) ? `<span class="rw-chip rw-layer li-tier-${DIFFICULTIES.indexOf(info.difficulty)}">${esc(info.difficulty.name)}</span>` : ''}<span class="rw-chip rw-time"><span class="ui-icon">${CLOCK_ICON}</span>${formatTime(elapsed)}</span>`,
     finds: finds.map((f) => f.id),
@@ -1774,7 +1809,12 @@ async function checkWin() {
     after: blastDone.then(() => {
       play('reward');
     }),
-  });
+  }));
+  await rained;
+  // The first time a Mythical is completed: a trophy moment, then it goes on the shelf.
+  if (reward.found?.firstTime) await trophyMoment(reward.found.id);
+  await playDynamite(dynamiteCell, loot);
+  blastOver();
   await shown;
   session.rewardShown = true;
   // Home was tapped while the treasure rain or the blast played: ride home now.
@@ -1941,6 +1981,8 @@ async function rideToNext(from, to, bonus) {
   overlay.innerHTML = `<canvas></canvas>
     ${levelPlaque(to, info)}${haul}`;
   document.body.appendChild(overlay);
+  // the cleared-mine screen stays underneath until the ride has faded in over it
+  setTimeout(closeReward, 280);
   let ride = null;
   let reused = false;
   try {
@@ -1977,8 +2019,12 @@ async function rideToNext(from, to, bonus) {
     if (haul) toast(`Blast haul: ${describeReward(bonus).replace('diamond', 'gem')}`);
     return blast(to);
   }
-  overlay.classList.add('out');
-  await new Promise((r) => setTimeout(r, 300));
+  // The curtain falls over the ride, and the next screen is swapped in behind
+  // it (the cleared board never peeks through between the two).
+  if (calm()) {
+    overlay.classList.add('out');
+    await new Promise((r) => setTimeout(r, 300));
+  } else await cover();
   if (reused) ride.pause();
   else ride?.dispose();
   overlay.remove();
@@ -1991,10 +2037,10 @@ let riding = false;
 async function goNext({ home = false } = {}) {
   if (riding) return;
   if (modal.open) modal.close();
-  closeReward();
   const next = player.level;
   const from = session?.levelNumber ?? next - 1;
   const ride = from === next - 1 && !session?.collected;
+  if (!ride) closeReward();
   if (session) session.collected = true;
   if (!home) fetchLevel(next).catch(() => {});
   if (ride) {
@@ -2012,7 +2058,16 @@ async function goNext({ home = false } = {}) {
       riding = false;
     }
   }
-  if (home) return renderHome();
+  if (home) {
+    renderHome();
+    if (curtainCovered()) {
+      // lift the curtain once the mine has drawn (or after a moment, whatever happens)
+      await Promise.race([mineShown, new Promise((r) => setTimeout(r, 1500))]);
+      await twoFrames();
+      reveal();
+    }
+    return;
+  }
   if (shouldShowInterstitial(player, next)) {
     player.lastInterstitialLevel = next;
     save();
@@ -2324,16 +2379,23 @@ async function init() {
     .then((m) => m.preloadScanHead())
     .catch(() => {});
   // the pictures decode off the main thread, so they can load while the logo plays
-  await Promise.all([playerReady, landingCode, loadArt(), bootPlayed()]);
-  // The logo has landed: hold it still and do the heavy work behind it.
-  boot?.classList.add('hold');
-  bootProgress(0.7);
-  await twoFrames();
+  await Promise.all([playerReady, landingCode, loadArt()]);
+  // The home screen and its 3D mine start building behind the loader as soon
+  // as the player is known, not after the logo, so the mine is drawn by the
+  // time the bar fills (it used to come in late, over a dark screen). The
+  // logo's moves run on the graphics chip and carry on undisturbed.
+  // The bar never waits for anything: it fills at its own steady speed. Its
+  // finish (sparkle, then fade) is handed to the graphics chip now, before the
+  // heavy building starts, so it lands on time however busy the phone gets.
+  // If the mine is still being built when it's full, it fades in once drawn.
+  const finished = finishBootBar();
   document.getElementById('player-name').textContent = displayName();
   renderHome();
-  // The bar never waits for anything: it fills at its own steady speed. If the
-  // mine is still being built when it's full, the mine fades in once it's drawn.
-  await finishBootBar();
+  await bootPlayed();
+  // The logo has landed: hold it still while the rest finishes.
+  boot?.classList.add('hold');
+  bootProgress(0.7);
+  await finished;
   bootProgress(1);
   boot?.remove();
   // Left the game on the Mine cleared screen last time: the blast bonus is still theirs.
