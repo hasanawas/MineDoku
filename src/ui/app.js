@@ -33,7 +33,7 @@ import {
 } from '../core/economy.js';
 import { ITEMS, ITEM_BY_ID, VEIN_COLOURS, RUBBLE_ICON, COMPASS_ICON, MAP_ICON, UI } from './items.js';
 import { MINER_SCENE } from './miner.js';
-import { newAt, isRare, isMythical, isFragment, mythicalOf, nextMythical, seasonMythical, lightLamp, fragmentId, MYTHICALS, TREASURES, FRAGMENTS_TO_COMPLETE, TREASURE_BY_ID } from '../core/treasures.js';
+import { newAt, isRare, isMythical, isFragment, mythicalOf, veinColourOf, nextMythical, seasonMythical, lightLamp, fragmentId, MYTHICALS, TREASURES, FRAGMENTS_TO_COMPLETE, TREASURE_BY_ID } from '../core/treasures.js';
 import { loadPlayer, savePlayer } from '../services/progress.js';
 import { getCurrentUser } from '../services/auth.js';
 import { adsEnabled, showRewarded, showInterstitial, mountBanner } from '../services/ads.js';
@@ -487,6 +487,9 @@ async function useLamp(button) {
   const found = new Set(game.solution.filter((i) => marks[i] === DUG).map((i) => game.regions[i]));
   const v = lightLamp(game.veinItems, found, session.levelNumber, { next: Math.random }, seasonMythical(session.levelNumber));
   session.lamp = true;
+  // The fragment's vein turns to the Mythical colour.
+  game.veinColours = game.veinItems.map(veinColourOf);
+  buildBoard();
   await save();
   saveSession();
   button.remove();
@@ -817,6 +820,8 @@ async function startLevel(levelNumber) {
     session.lamp = !!saved.lamp;
     if (saved.veinItems?.length === game.veinItems.length) game.veinItems = saved.veinItems;
   }
+  // Each vein wears its treasure's colour (Emerald green, Ruby red, Sapphire blue).
+  game.veinColours = game.veinItems.map(veinColourOf);
   const timer = setInterval(() => {
     if (document.hidden || !session || session.solved || session.intro || howto.open) return;
     session.elapsed++;
