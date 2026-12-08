@@ -1,9 +1,9 @@
 // Game rules that don't touch the page: loading a level, checking the player's
 // marks, spotting conflicts, and working out hints.
 import { createRng } from './rng.js';
-import { pickTreasures } from './treasures.js';
+import { pickTreasures, veinColourOf } from './treasures.js';
 
-export const COLOUR_COUNT = 8;
+export const COLOUR_COUNT = 11;
 import {
   UNKNOWN,
   CLEARED,
@@ -32,9 +32,10 @@ export function loadLevel(level, { season = null } = {}) {
   result.state.forEach((v, i) => v === TREASURE && solution.push(i));
   // Which treasure each vein hides, shuffled per level so it never gives away a row.
   const rng = createRng((level.id * 31 + 7 + (level.key || 0)) >>> 0);
-  // veinItems[v] is the treasure id in vein v; veinColours[v] is its palette index.
+  // veinItems[v] is the treasure id in vein v; veinColours[v] is its palette
+  // index, which follows the treasure (an Emerald's vein is green).
   const veinItems = rng.shuffle(pickTreasures(size, rng, level.id, { season }));
-  const veinColours = rng.shuffle([...Array(COLOUR_COUNT).keys()]).slice(0, size);
+  const veinColours = veinItems.map(veinColourOf);
   return { ...puzzle, id: level.id, tier: level.tier, solution, veinItems, veinColours, units: buildUnits(size, regions) };
 }
 

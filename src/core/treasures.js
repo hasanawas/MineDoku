@@ -41,8 +41,17 @@ export const MYTHICALS = [
 export const FRAGMENT_EVERY = 3;
 export const WHOLE_EVERY = 15;
 export const FRAGMENTS_TO_COMPLETE = 5;
-// No treasure fills more than this many veins of one mine.
-export const MAX_SAME = 2;
+// Every vein of a mine hides a different treasure, so each vein's colour can
+// name its treasure. (Only if a mine had more veins than unlocked treasures
+// would one repeat; the level schedule never does that.)
+export const MAX_SAME = 1;
+
+// Each treasure's vein colour, as an index into the pastel palette
+// (VEIN_COLOURS in ui/items.js): Emerald green, Ruby red, Sapphire blue...
+// Every Mythical, whole or a fragment, sits in an orchid vein.
+const PALETTE = ['butter', 'slate', 'peach', 'mint', 'lavender', 'sand', 'rose', 'sky', 'red', 'ice', 'orchid'];
+const VEIN_NAME = { gold: 'butter', silver: 'slate', topaz: 'peach', emerald: 'mint', platinum: 'lavender', fossil: 'sand', garnet: 'rose', sapphire: 'sky', ruby: 'red', diamond: 'ice' };
+export const veinColourOf = (id) => PALETTE.indexOf(mythicalOf(id) ? 'orchid' : VEIN_NAME[id] || 'sand');
 
 export const TREASURE_IDS = TREASURES.map((t) => t.id);
 export const MYTHICAL_IDS = MYTHICALS.map((t) => t.id);
@@ -119,7 +128,9 @@ export function pickTreasures(size, rng, level = 1, { season = null } = {}) {
   if (fresh) chosen.push(fresh.id);
   const pool = unlockedTreasures(level);
   while (chosen.length < size) {
-    const open = pool.filter((t) => chosen.filter((id) => id === t.id).length < MAX_SAME);
+    const count = (t) => chosen.filter((id) => id === t.id).length;
+    let open = pool.filter((t) => count(t) < MAX_SAME);
+    if (!open.length) open = pool.filter((t) => count(t) < MAX_SAME + 1);
     const total = open.reduce((a, t) => a + t.weight, 0);
     let r = rng.next() * total;
     let pick = open[open.length - 1];

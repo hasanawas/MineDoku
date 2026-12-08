@@ -98,8 +98,9 @@ export const ITEMS = [
   { id: 'mountain-crown', name: 'Crown of the Mountain King', icon: coinIcon('#FFC23D', '#8C0F22') },
 ];
 
-// Pastel vein colours, one per vein. Tiles are separate, so these are picked to
-// stay easy to tell apart side by side.
+// Pastel vein colours. Each treasure has its own colour (see VEIN_OF in
+// core/treasures.js), so a green vein hides the Emerald, a red one the Ruby.
+// Tiles are separate, so these are picked to stay easy to tell apart side by side.
 export const VEIN_COLOURS = [
   { fill: '#FFD25A', name: 'butter' },
   { fill: '#A9BCD6', name: 'slate' },
@@ -109,6 +110,9 @@ export const VEIN_COLOURS = [
   { fill: '#E2BE85', name: 'sand' },
   { fill: '#F587AC', name: 'rose' },
   { fill: '#74C6F0', name: 'sky' },
+  { fill: '#FF7070', name: 'red' },
+  { fill: '#D2ECFA', name: 'ice' },
+  { fill: '#E08FE6', name: 'orchid' },
 ];
 
 // ---- Interface icons: one line set, 24 grid, 1.5 stroke, colour from the text ----
