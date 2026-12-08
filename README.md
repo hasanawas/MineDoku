@@ -99,9 +99,9 @@ Turn it on once in the repository under **Settings → Pages → Source: GitHub 
 
 ## Accounts and saving
 
-Progress is saved in the browser for now. Supabase (email login and unique usernames)
-plugs in later through `src/services/auth.js` and `src/services/progress.js`; see
-[docs/supabase-plan.md](docs/supabase-plan.md).
+Players sign in with an email code and pick a unique username (Supabase); progress is saved
+on the phone and synced to their account. Guests can still play with progress on the phone only.
+Setup steps: [docs/supabase-setup.md](docs/supabase-setup.md).
 
 ## Project layout
 

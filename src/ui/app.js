@@ -34,8 +34,9 @@ import {
 import { ITEMS, ITEM_BY_ID, VEIN_COLOURS, RUBBLE_ICON, COMPASS_ICON, MAP_ICON, UI } from './items.js';
 import { MINER_SCENE } from './miner.js';
 import { newAt, isRare, isMythical, isFragment, mythicalOf, veinColourOf, nextMythical, seasonMythical, lightLamp, fragmentId, MYTHICALS, TREASURES, FRAGMENTS_TO_COMPLETE, TREASURE_BY_ID } from '../core/treasures.js';
-import { loadPlayer, savePlayer } from '../services/progress.js';
-import { getCurrentUser } from '../services/auth.js';
+import { loadPlayer, savePlayer, pushNow } from '../services/progress.js';
+import { getCurrentUser, initAuth, accountsEnabled, choseGuest, needsUsername, signOut } from '../services/auth.js';
+import { openAuth } from './account.js';
 import { adsEnabled, showRewarded, showInterstitial, mountBanner } from '../services/ads.js';
 import { play, initSound } from '../services/sound.js';
 import { getSetting, setSetting } from '../services/settings.js';
@@ -436,12 +437,40 @@ function openSettings() {
       ${row('music', 'Music', 'Quiet background music')}
       ${row('voice', 'Voice', 'The commentator cheers every treasure you find')}
     </div>
+    ${accountHtml()}
     ${window.Capacitor ? '' : `<a class="apk-link" href="${TEST_APK_URL}" download>Download the Android test app (APK)</a>`}
     <p class="muted credits">Miner's face: "Infinite" head scan by Lee Perry-Smith, CC BY 3.0</p>
     <div class="win-actions">
       <button class="ghost" data-action="howto">How to play</button>
       <button class="primary" data-action="close-modal">Done</button>
     </div>`);
+}
+
+// Settings: who is playing, with sign in / sign out.
+function accountHtml() {
+  if (!accountsEnabled()) return '';
+  const me = getCurrentUser();
+  if (me.isGuest) {
+    return `<div class="account-row"><span><strong>Guest miner</strong><span class="muted">Progress is only on this phone</span></span>
+      <button class="primary small" data-action="sign-in">Sign in</button></div>`;
+  }
+  return `<div class="account-row"><span><strong>${esc(me.username)}</strong><span class="muted">${esc(me.email || '')}</span></span>
+    <button class="ghost small" data-action="sign-out">Sign out</button></div>`;
+}
+
+// Signed in or out: load that player's save and show their mine.
+async function switchedAccount() {
+  saveSession();
+  session?.stopTimer?.();
+  session = null;
+  player = await loadPlayer();
+  await save();
+  pruneLevelCache();
+  document.getElementById('player-name').textContent = getCurrentUser().username;
+  if (modal.open) modal.close();
+  renderHome();
+  refreshWallet();
+  if (!getCurrentUser().isGuest) toast(`Welcome, ${getCurrentUser().username}! Your mine is saved.`);
 }
 
 document.addEventListener('change', (e) => {
@@ -1979,6 +2008,13 @@ async function onAction(action, target) {
       return useLamp(target);
     case 'shop-tab':
       return openShop(target.dataset.tab);
+    case 'sign-in':
+      if (modal.open) modal.close();
+      openAuth({ onDone: switchedAccount });
+      break;
+    case 'sign-out':
+      pushNow().then(signOut).then(switchedAccount);
+      break;
     case 'settings':
       return openSettings();
     case 'track-back':
@@ -2213,7 +2249,7 @@ async function init() {
   // Light work runs while the logo plays: the player, the first mine (built in
   // a worker, off the main thread) and fetching the 3D code.
   bootProgress(0.05);
-  const playerReady = loadPlayer().then(async (p) => {
+  const playerReady = initAuth().then(loadPlayer).then(async (p) => {
     player = p;
     await save(); // also stores the mine key for players from before it existed
     pruneLevelCache();
@@ -2244,6 +2280,19 @@ async function init() {
     refreshWallet();
     if (missed && (missed.gold || missed.diamonds)) toast(`Blast haul collected: ${describeReward(missed)}`);
   }
+  // Accounts: ask a new player to sign in (or play as a guest) before anything else.
+  if (askToSignIn()) {
+    openAuth({ required: true, onDone: switchedAccount });
+    document.getElementById('auth').addEventListener('close', () => getCurrentUser().isGuest && afterBoot(), { once: true });
+    return;
+  }
+  afterBoot();
+}
+
+// Sign in at launch, unless they already did or chose to play as a guest.
+const askToSignIn = () => accountsEnabled() && (needsUsername() || (getCurrentUser().isGuest && !choseGuest()));
+
+function afterBoot() {
   if (!localStorage.getItem(SEEN_HOWTO)) openHowTo();
   else if (player.isNew) {
     player.isNew = false;
