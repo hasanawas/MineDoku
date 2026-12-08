@@ -35,7 +35,7 @@ import { ITEMS, ITEM_BY_ID, VEIN_COLOURS, RUBBLE_ICON, COMPASS_ICON, MAP_ICON, U
 import { MINER_SCENE } from './miner.js';
 import { newAt, isRare, isMythical, isFragment, mythicalOf, veinColourOf, nextMythical, seasonMythical, lightLamp, fragmentId, MYTHICALS, TREASURES, FRAGMENTS_TO_COMPLETE, TREASURE_BY_ID } from '../core/treasures.js';
 import { loadPlayer, savePlayer } from '../services/progress.js';
-import { getCurrentUser } from '../services/auth.js';
+import { getCurrentUser, initAuth, accountsEnabled, displayName, setName, cleanName, NAME_MAX } from '../services/auth.js';
 import { adsEnabled, showRewarded, showInterstitial, mountBanner } from '../services/ads.js';
 import { play, initSound, setMusicScene } from '../services/sound.js';
 import { getSetting, setSetting } from '../services/settings.js';
@@ -437,6 +437,7 @@ function openSettings() {
       ${row('music', 'Music', 'Quiet background music')}
       ${row('voice', 'Voice', 'The commentator cheers every treasure you find')}
     </div>
+    ${accountHtml()}
     ${window.Capacitor ? '' : `<a class="apk-link" href="${TEST_APK_URL}" download>Download the Android test app (APK)</a>`}
     <p class="muted credits">Miner's face: "Infinite" head scan by Lee Perry-Smith, CC BY 3.0</p>
     <p class="muted credits">Music: "Gem" (Crystal Caverns) by Tsorthan Grove, CC0</p>
@@ -445,6 +446,41 @@ function openSettings() {
       <button class="primary" data-action="close-modal">Done</button>
     </div>`);
 }
+
+// Settings: the player's unique username and a box for their own name.
+function accountHtml() {
+  if (!accountsEnabled()) return '';
+  const me = getCurrentUser();
+  if (me.isGuest) {
+    return `<div class="account-row"><span><strong>Guest miner</strong><span class="muted">Offline: your progress is saved on this phone</span></span></div>`;
+  }
+  return `<form class="account-row name-form" data-name-form>
+    <label class="name-field"><span class="muted">Your name</span>
+      <input name="name" maxlength="${NAME_MAX}" autocomplete="nickname" placeholder="Add your name" value="${esc(me.name)}" /></label>
+    <button class="primary small" type="submit">Save</button>
+    <span class="muted player-id">Username <b>${esc(me.username)}</b></span>
+  </form>`;
+}
+
+document.addEventListener('submit', async (e) => {
+  const form = e.target.closest?.('[data-name-form]');
+  if (!form) return;
+  e.preventDefault();
+  const button = form.querySelector('button');
+  const input = form.elements.name;
+  if (cleanName(input.value) === getCurrentUser().name) return;
+  button.disabled = true;
+  try {
+    await setName(input.value);
+    input.value = getCurrentUser().name;
+    document.getElementById('player-name').textContent = displayName();
+    play('reward');
+    toast(getCurrentUser().name ? `Hello, ${getCurrentUser().name}!` : 'Name removed');
+  } catch (err) {
+    toast(err.message);
+  }
+  button.disabled = false;
+});
 
 document.addEventListener('change', (e) => {
   const key = e.target.dataset?.setting;
@@ -2216,7 +2252,7 @@ async function init() {
   // Light work runs while the logo plays: the player, the first mine (built in
   // a worker, off the main thread) and fetching the 3D code.
   bootProgress(0.05);
-  const playerReady = loadPlayer().then(async (p) => {
+  const playerReady = initAuth().then(loadPlayer).then(async (p) => {
     player = p;
     await save(); // also stores the mine key for players from before it existed
     pruneLevelCache();
@@ -2233,7 +2269,7 @@ async function init() {
   boot?.classList.add('hold');
   bootProgress(0.7);
   await twoFrames();
-  document.getElementById('player-name').textContent = getCurrentUser().username;
+  document.getElementById('player-name').textContent = displayName();
   renderHome();
   // The bar never waits for anything: it fills at its own steady speed. If the
   // mine is still being built when it's full, the mine fades in once it's drawn.
