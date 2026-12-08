@@ -614,7 +614,93 @@ function prospectorPack() {
   return g;
 }
 
+
+// The gold you spend (top bar and shop): three minted coins, the front one
+// standing, each with a raised rim and a pickaxe stamped in the middle.
+function mintedCoin(material) {
+  const g = new THREE.Group();
+  const r = 0.5;
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.12, 48), material);
+  const rimTop = new THREE.Mesh(new THREE.TorusGeometry(r - 0.035, 0.035, 10, 48), material);
+  rimTop.rotation.x = Math.PI / 2;
+  rimTop.position.y = 0.06;
+  const rimBot = rimTop.clone();
+  rimBot.position.y = -0.06;
+  // A five-point star embossed on the face.
+  const star = new THREE.Shape();
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2 + Math.PI / 2;
+    const rr = i % 2 ? 0.12 : 0.27;
+    const x = Math.cos(a) * rr;
+    const y = Math.sin(a) * rr;
+    i ? star.lineTo(x, y) : star.moveTo(x, y);
+  }
+  const emb = new THREE.Mesh(new THREE.ExtrudeGeometry(star, { depth: 0.03, bevelEnabled: true, bevelSize: 0.015, bevelThickness: 0.015, bevelSegments: 2 }), material);
+  emb.rotation.x = -Math.PI / 2;
+  emb.position.y = 0.06;
+  g.add(body, rimTop, rimBot, emb);
+  return g;
+}
+export function goldCoins() {
+  const m = new THREE.MeshStandardMaterial({ color: 0xffc52e, metalness: 1, roughness: 0.2, emissive: 0x4a2a00, emissiveIntensity: 0.35 });
+  const g = new THREE.Group();
+  // A short stack lying flat...
+  [[0, 0, 0], [0.04, 0.13, 0.2], [-0.03, 0.26, 0.5], [0.02, 0.39, 0.9]].forEach(([x, y, ry]) => {
+    const c = mintedCoin(m);
+    c.position.set(x - 0.22, y - 0.2, -0.05);
+    c.rotation.y = ry;
+    g.add(c);
+  });
+  // ...and one coin leaning against it, face to the player.
+  const front = mintedCoin(m);
+  front.rotation.set(1.15, 0, -0.25);
+  front.position.set(0.3, 0.0, 0.32);
+  g.add(front);
+  g.rotation.set(0.42, -0.4, 0);
+  g.userData.artScale = 1.2;
+  return g;
+}
+
+// The diamond you spend: a classic side-on brilliant (flat table, pointed base)
+// in bright aqua, lit facet by facet so it reads even at 24 px.
+export function gemCurrency() {
+  const pts = [[0, -1.0], [1, 0.08], [1, 0.16], [0.58, 0.46], [0, 0.46]].map(([x, y]) => new THREE.Vector2(x, y));
+  const geo = new THREE.LatheGeometry(pts, 8).toNonIndexed();
+  geo.computeVertexNormals();
+  // Each facet gets one flat colour from how it faces a light up and to the
+  // left: deep blue in shadow, aqua mid-tones, near white where it catches.
+  const pos = geo.attributes.position;
+  const col = new Float32Array(pos.count * 3);
+  const light = new THREE.Vector3(-0.85, 0.15, 0.5).normalize();
+  const deep = new THREE.Color(0x0838a0);
+  const mid = new THREE.Color(0x2cc8ff);
+  const hi = new THREE.Color(0xe6fbff);
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), n = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i += 3) {
+    a.fromBufferAttribute(pos, i);
+    b.fromBufferAttribute(pos, i + 1);
+    c.fromBufferAttribute(pos, i + 2);
+    n.subVectors(c, b).cross(new THREE.Vector3().subVectors(a, b)).normalize();
+    const centreY = (a.y + b.y + c.y) / 3;
+    let d = n.dot(light);
+    if (centreY > 0.44) d = 0.45; // the table
+    const t = (d + 1) / 2;
+    const k = t < 0.55 ? deep.clone().lerp(mid, t / 0.55) : mid.clone().lerp(hi, (t - 0.55) / 0.45);
+    for (let j = 0; j < 3; j++) k.toArray(col, (i + j) * 3);
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  const body = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, toneMapped: false }));
+  const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 1), new THREE.LineBasicMaterial({ color: 0xf2feff, transparent: true, opacity: 0.6 }));
+  const g = new THREE.Group();
+  g.add(body, edges);
+  g.rotation.set(0.32, Math.PI / 8, 0);
+  g.userData.artScale = 1.15;
+  return g;
+}
+
 export const BUILDERS = {
+  'cur-gold': goldCoins,
+  'cur-gem': gemCurrency,
   dynamite,
   gold,
   silver,

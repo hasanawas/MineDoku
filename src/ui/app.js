@@ -59,7 +59,7 @@ let threeOk = true;
 // The 3D pictures of every treasure, power-up and shop item are rendered ahead
 // of time (scripts/render-art.cjs) into src/assets/art, so the phone never has
 // to draw them while the game loads.
-const ART_IDS = ['dynamite', 'silver', 'gold', 'garnet', 'topaz', 'fossil', 'platinum', 'emerald', 'sapphire', 'ruby', 'diamond', 'ancient-chest', 'pharaoh-mask', 'dragon-egg', 'mountain-crown', 'ancient-chest-piece', 'pharaoh-mask-piece', 'dragon-egg-piece', 'mountain-crown-piece', 'compass', 'map', 'heart', 'chest', 'pack', 'helmet-classic', 'helmet-ember', 'helmet-cobalt', 'helmet-frost', 'helmet-golden', 'helmet-gemstone', 'cart-timber', 'cart-iron', 'cart-copper', 'cart-golden', 'cart-mythic'];
+const ART_IDS = ['cur-gold', 'cur-gem', 'dynamite', 'silver', 'gold', 'garnet', 'topaz', 'fossil', 'platinum', 'emerald', 'sapphire', 'ruby', 'diamond', 'ancient-chest', 'pharaoh-mask', 'dragon-egg', 'mountain-crown', 'ancient-chest-piece', 'pharaoh-mask-piece', 'dragon-egg-piece', 'mountain-crown-piece', 'compass', 'map', 'heart', 'chest', 'pack', 'helmet-classic', 'helmet-ember', 'helmet-cobalt', 'helmet-frost', 'helmet-golden', 'helmet-gemstone', 'cart-timber', 'cart-iron', 'cart-copper', 'cart-golden', 'cart-mythic'];
 const artUrl = (id) => `src/assets/art/${mythicalOf(id) || id}.webp`;
 async function ensureArt(ids) {
   for (const id of ids) if (!ART[id] && ART_IDS.includes(id)) ART[id] = artUrl(id);
@@ -69,7 +69,7 @@ async function ensureArt(ids) {
 // while the loader is still up, so they show at once later.
 async function loadArt() {
   localStorage.removeItem('minedoku.art.v4'); // the old in-browser renders
-  const ids = [...ITEMS.map((i) => i.id), 'compass', 'map', 'heart'];
+  const ids = [...ITEMS.map((i) => i.id), 'compass', 'map', 'heart', 'cur-gold', 'cur-gem'];
   await Promise.all(
     ids.map((id) => {
       const im = new Image();
@@ -79,8 +79,9 @@ async function loadArt() {
   );
   const img = (id, alt = '') => `<img src="${ART[id]}" alt="${alt}" draggable="false" />`;
   for (const item of ITEMS) if (ART[item.id]) item.icon = img(item.id);
-  GOLD_ICON = ITEM_BY_ID.gold.icon;
-  DIAMOND_ICON = ITEM_BY_ID.diamond.icon;
+  // Money has its own pictures (minted coins, a bright aqua diamond), not the treasures'.
+  GOLD_ICON = ART['cur-gold'] ? img('cur-gold') : ITEM_BY_ID.gold.icon;
+  DIAMOND_ICON = ART['cur-gem'] ? img('cur-gem') : ITEM_BY_ID.diamond.icon;
   if (ART.compass) COMPASS = img('compass');
   if (ART.map) MAP = img('map');
   if (ART.heart) HEART = img('heart');
@@ -209,8 +210,8 @@ const UNDO_ICON = `<svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5" fill="none" 
 function walletHtml() {
   return `
     <button class="wallet" data-action="shop" aria-label="Your treasure. Open the shop">
-      <span class="pill" title="Gold"><span class="item-icon">${GOLD_ICON}</span><b id="w-gold">${player.gold}</b></span>
-      <span class="pill" title="Diamonds"><span class="item-icon">${DIAMOND_ICON}</span><b id="w-diamonds">${player.diamonds}</b></span>
+      <span class="pill money gold-pill" title="Gold"><span class="item-icon">${GOLD_ICON}</span><b id="w-gold">${player.gold}</b></span>
+      <span class="pill money gem-pill" title="Diamonds"><span class="item-icon">${DIAMOND_ICON}</span><b id="w-diamonds">${player.diamonds}</b></span>
       <span class="pill shop-pill"><span class="ui-icon">${UI.bag}</span><span class="shop-word">Shop</span></span>
     </button>`;
 }
@@ -1474,16 +1475,35 @@ function syncMapSheet() {
   }
 }
 
+let mapMsgTimer = 0;
+function mapMessage(title, sub) {
+  const scroll = document.querySelector('.tool-row .map-scroll');
+  if (!scroll) return toast(`${title} ${sub}`);
+  scroll.querySelector('.map-msg')?.remove();
+  const el = document.createElement('div');
+  el.className = 'map-msg';
+  el.setAttribute('role', 'alert');
+  el.innerHTML = `<strong>${esc(title)}</strong><span>${esc(sub)}</span>`;
+  scroll.appendChild(el);
+  clearTimeout(mapMsgTimer);
+  mapMsgTimer = setTimeout(() => {
+    el.classList.add('out');
+    setTimeout(() => el.remove(), 300);
+  }, 2200);
+}
+
 function useMapOn(i) {
   if (session.mapBusy) return;
   const { game, marks } = session;
   const vein = game.regions[i];
   const spot = treasureOfVein(game, vein);
   if (marks[spot] === DUG) {
-    // This colour's treasure is already out: wiggle the box, keep the map open.
-    const el = document.querySelector(`#board [data-cell="${i}"]`);
-    el?.classList.add('map-nope');
-    setTimeout(() => el?.classList.remove('map-nope'), 450);
+    // This colour's treasure is already out: wiggle that colour, say so on the
+    // map scroll (under the board, never over it), charge nothing and keep the map open.
+    const cells = [...document.querySelectorAll('#board .cell')].filter((c) => game.regions[Number(c.dataset.cell)] === vein);
+    cells.forEach((c) => c.classList.add('map-nope'));
+    setTimeout(() => cells.forEach((c) => c.classList.remove('map-nope')), 450);
+    mapMessage('Treasure already found!', 'Pick a different colour');
     play('untick');
     return;
   }

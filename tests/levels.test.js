@@ -152,3 +152,41 @@ test('a smart cross is a logical, correct cross and never a treasure or a trivia
     for (let c = 0; c < game.size; c++) if (r * game.size + c !== t) assert.equal(isSmartCross(game, marks, r * game.size + c), false);
   }
 });
+
+// Hasan (2026-12-08): every colour on the board must hide exactly one
+// treasure, and no two colours may look alike.
+test('every colour region hides exactly one treasure, each in its own colour', async () => {
+  const { buildLevel } = await import('../src/core/build-level.js');
+  const { loadLevel } = await import('../src/core/game.js');
+  for (let l = 1; l <= 24; l++) {
+    for (const key of [0, 4242]) {
+      const g = loadLevel(buildLevel(l, key));
+      const regionIds = new Set(g.regions);
+      assert.equal(regionIds.size, g.size, `level ${l}: ${g.size} colours`);
+      const perRegion = new Map();
+      for (const i of g.solution) perRegion.set(g.regions[i], (perRegion.get(g.regions[i]) || 0) + 1);
+      for (const r of regionIds) assert.equal(perRegion.get(r), 1, `level ${l} key ${key}: colour ${r} has ${perRegion.get(r) || 0} treasures`);
+      assert.equal(g.veinItems.length, g.size);
+      assert.equal(new Set(g.veinColours).size, g.size, `level ${l}: two regions share a colour`);
+    }
+  }
+});
+
+test('the region colours stay far apart', async () => {
+  const { VEIN_COLOURS } = await import('../src/ui/items.js');
+  const lab = (hex) => {
+    const f = (c) => (c > 0.04045 ? ((c + 0.055) / 1.055) ** 2.4 : c / 12.92);
+    const [r, g, b] = [1, 3, 5].map((i) => f(parseInt(hex.slice(i, i + 2), 16) / 255));
+    const t = (v) => (v > 0.008856 ? Math.cbrt(v) : 7.787 * v + 16 / 116);
+    const X = t((0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047);
+    const Y = t(0.2126 * r + 0.7152 * g + 0.0722 * b);
+    const Z = t((0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883);
+    return [116 * Y - 16, 500 * (X - Y), 200 * (Y - Z)];
+  };
+  const cols = VEIN_COLOURS.map((c) => [c.name, lab(c.fill)]);
+  for (let a = 0; a < cols.length; a++)
+    for (let b = a + 1; b < cols.length; b++) {
+      const d = Math.hypot(...cols[a][1].map((v, i) => v - cols[b][1][i]));
+      assert.ok(d >= 30, `${cols[a][0]} and ${cols[b][0]} look alike (${d.toFixed(1)})`);
+    }
+});

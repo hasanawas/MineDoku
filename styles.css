@@ -5786,3 +5786,152 @@ body.on-landing .topbar {
     font-size: 1.2rem;
   }
 }
+
+/* ---------- Money pills and found boxes (Hasan 2026-12-08) ---------- */
+
+/* Gold and diamonds: a big 3D coin stack or diamond that pops out over the
+   left end of a carved pill with a gold (or aqua) trim and a bold number. */
+.wallet .pill.money {
+  position: relative;
+  height: 36px;
+  min-width: 74px;
+  padding: 0 12px 0 34px;
+  margin-left: 12px;
+  border-radius: 18px;
+  background: linear-gradient(#4a3322, #2a1b10);
+  border: 2px solid #120a04;
+  box-shadow:
+    inset 0 0 0 2px var(--trim),
+    inset 0 3px 0 rgba(255, 255, 255, 0.12),
+    0 3px 0 #120a04;
+  --trim: rgba(255, 196, 60, 0.55);
+  backdrop-filter: none;
+}
+.wallet .pill.gem-pill {
+  --trim: rgba(90, 210, 255, 0.55);
+}
+.wallet .pill.money .item-icon {
+  position: absolute;
+  left: -14px;
+  top: 50%;
+  width: 46px;
+  height: 46px;
+  transform: translateY(-52%);
+  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.7)) drop-shadow(0 0 6px var(--glowc));
+  --glowc: rgba(255, 190, 40, 0.45);
+}
+.wallet .pill.gem-pill .item-icon {
+  --glowc: rgba(80, 200, 255, 0.5);
+}
+.wallet .pill.money b {
+  font-family: var(--game);
+  font-weight: 400;
+  font-size: 1.25rem;
+  line-height: 1;
+  color: #fff;
+  -webkit-text-stroke: 1px #120a04;
+  paint-order: stroke fill;
+  text-shadow: 0 2px 0 #120a04;
+  font-variant-numeric: tabular-nums;
+}
+.hud .wallet .pill.money {
+  height: 34px;
+  padding-left: 30px;
+  margin-left: 10px;
+}
+.hud .wallet .pill.money .item-icon {
+  width: 40px;
+  height: 40px;
+  left: -12px;
+}
+.hud .wallet .pill.money b {
+  font-size: 1.15rem;
+}
+@media (max-width: 380px) {
+  .wallet .pill.money,
+  .landing-money .wallet .pill.money {
+    min-width: 62px;
+    padding-left: 28px;
+    padding-right: 9px;
+    margin-left: 10px;
+  }
+  .wallet .pill.money .item-icon,
+  .landing-money .wallet .pill.money .item-icon {
+    width: 38px;
+    height: 38px;
+    left: -12px;
+  }
+}
+.price .item-icon img {
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.6));
+}
+
+/* A found box keeps its colour region's exact colour, so the player always
+   sees which colour the treasure belongs to. It is pressed flat (no lift)
+   with the treasure sitting on top. */
+.cell.dug,
+.board.solved .cell.dug,
+.board.map-mode .cell.dug {
+  --lift: 0px;
+  background: linear-gradient(170deg, color-mix(in srgb, var(--vein) 88%, white) 0%, var(--vein) 55%, color-mix(in srgb, var(--vein) 85%, #3a2a1c) 100%);
+  transform: translateY(1px);
+  filter: none;
+  box-shadow:
+    inset 0 2px 5px rgba(0, 0, 0, 0.28),
+    inset 0 0 0 2px color-mix(in srgb, var(--vein) 70%, #3a2a1c);
+}
+.board.solved .cell.loot {
+  background: linear-gradient(170deg, color-mix(in srgb, var(--vein) 88%, white) 0%, var(--vein) 55%, color-mix(in srgb, var(--vein) 85%, #3a2a1c) 100%);
+}
+.cell.dug .item-icon {
+  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.45));
+}
+
+/* Treasure Map: "already found" note, written on the map scroll itself. */
+.map-scroll .map-msg {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-content: center;
+  text-align: center;
+  gap: 1px;
+  border-radius: 12px;
+  background: radial-gradient(140% 100% at 50% 0%, #f8e9c4, #e6c98c);
+  color: #5a2e0c;
+  font-family: var(--game);
+  animation: map-msg-in 0.25s cubic-bezier(0.2, 1.5, 0.4, 1) both;
+  transition: opacity 0.3s;
+}
+.map-scroll .map-msg strong {
+  font-weight: 400;
+  font-size: 1.05rem;
+  color: #a3261a;
+  line-height: 1.1;
+}
+.map-scroll .map-msg span {
+  font-size: 0.85rem;
+  line-height: 1.1;
+}
+.map-scroll .map-msg.out {
+  opacity: 0;
+}
+@keyframes map-msg-in {
+  from {
+    transform: scale(0.85);
+    opacity: 0;
+  }
+}
+
+/* The map keeps every colour exact (no sepia wash), so the player can still
+   tell the colours apart while choosing one. */
+.board.map-mode .cell {
+  filter: none;
+  animation: map-breathe-true 1.6s ease-in-out infinite;
+}
+.board.map-mode .cell.dug {
+  animation: none;
+}
+@keyframes map-breathe-true {
+  50% { filter: brightness(1.08); }
+}

@@ -15,7 +15,8 @@ export const DIFFICULTIES = [
 ];
 
 // The level at which each difficulty joins the mix.
-export const UNLOCK_AT = [1, 9, 21, 41];
+// (Hasan 2026-12-08: levels must get harder sooner, so the hard layers join earlier.)
+export const UNLOCK_AT = [1, 7, 16, 32];
 
 // How many difficulties can come up at this level.
 export function rotationSize(level) {
@@ -31,10 +32,10 @@ function roll(level, salt = 0) {
 }
 
 // How likely each layer is at a level. Easy layers fade a little and hard ones
-// grow as the levels go up, levelling off around level 200.
+// grow as the levels go up, levelling off around level 100.
 export function layerWeights(level) {
   const cap = rotationSize(level);
-  const f = Math.min(1, Math.max(0, (level - UNLOCK_AT[1]) / 190));
+  const f = Math.min(1, Math.max(0, (level - UNLOCK_AT[1]) / 93));
   const w = [1.1 - 0.7 * f, 0.9 - 0.2 * f, 0.55 + 0.5 * f, 0.3 + 0.9 * f];
   return w.slice(0, cap);
 }
@@ -90,10 +91,23 @@ export function levelInfo(level, mineKey = 0) {
   if (!Number.isInteger(level) || level < 1) throw new Error(`Bad level ${level}`);
   const index = difficultyIndex(level);
   const difficulty = DIFFICULTIES[index];
-  // The first few mines of each difficulty use the smaller grid.
+  // The first mines of each difficulty use the smaller grid. The soil layers
+  // move to their bigger grid sooner; the rock layers keep the old mix, as an
+  // 8x8 rock mine takes much longer to build.
   const seen = timesSeen(level, index);
-  const size = seen < 4 ? difficulty.sizes[0] : difficulty.sizes[seen % 3 === 0 ? 0 : 1];
-  return { level, difficulty, size, seed: levelSeed(level, mineKey) };
+  const soil = index < 2;
+  const size = seen < (soil ? 2 : 4) ? difficulty.sizes[0] : difficulty.sizes[seen % (soil ? 4 : 3) === 0 ? 0 : 1];
+  return { level, difficulty, size, seed: levelSeed(level, mineKey), ...tiersAt(level, difficulty) };
+}
+
+// The trick a level must need grows with the level, whatever its layer: from
+// level 4 even Soft Soil needs more than the first rule, and from level 25
+// every mine needs a real chain of deductions.
+export function tiersAt(level, difficulty) {
+  let minTier = difficulty.minTier;
+  if (level >= 4) minTier = Math.max(minTier, 2);
+  if (level >= 25) minTier = Math.max(minTier, 3);
+  return { minTier, maxTier: Math.max(difficulty.maxTier, minTier) };
 }
 
 // The first level that uses a grid of this size (that's where its new treasure appears).

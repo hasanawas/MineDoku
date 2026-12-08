@@ -197,8 +197,8 @@ export function duck(seconds = 2.5) {
   if (!ctx || !musicTimer) return;
   const t = ctx.currentTime;
   musicBus.gain.cancelScheduledValues(t);
-  musicBus.gain.setTargetAtTime(0.25, t, 0.08);
-  musicBus.gain.setTargetAtTime(1, t + seconds, 0.6);
+  musicBus.gain.setTargetAtTime(MUSIC_LEVEL * 0.3, t, 0.08);
+  musicBus.gain.setTargetAtTime(MUSIC_LEVEL, t + seconds, 0.6);
 }
 
 export function play(name) {
@@ -206,44 +206,56 @@ export function play(name) {
   SFX[name]?.();
 }
 
-// ---- Music: a slow, quiet loop of soft chords and a few bell notes ----
+// ---- Music: "Shift Work", an upbeat mine workers' stomp ----
+// Boot stomps, pickaxes ringing on the off-beat, an oom-pah tuba, a plucked
+// banjo and a whistled tune, 128 BPM, made by scripts/music/mine-song.py.
+// It is decoded once and loops seamlessly under everything else.
 
-const CHORDS = [
-  [N.C4, N.E4, N.G4],
-  [N.A4 / 2, N.C4, N.E4],
-  [174.61, N.A4 / 2 * 1.2, N.C4],
-  [196, 246.94, 293.66],
-];
-const BELLS = [N.E5, N.G5, N.A5, N.C6, N.D5];
-
-function musicBar(bar) {
-  const chord = CHORDS[bar % CHORDS.length];
-  chord.forEach((f) => note(f, { dur: 3.6, gain: 0.05, bus: musicBus }));
-  [0.0, 1.0, 2.0, 2.5].forEach((at, k) => {
-    if ((bar + k) % 3 === 0) return;
-    note(BELLS[(bar * 3 + k) % BELLS.length], { at, dur: 1.4, gain: 0.025, bus: musicBus });
-  });
+const MUSIC_LEVEL = 0.34;
+let musicSong = null;
+let musicSrc = null;
+function loadSong() {
+  const ac = audio();
+  if (!ac) return null;
+  musicSong ||= fetch(new URL('../assets/music/mine-song.mp3', import.meta.url))
+    .then((r) => r.arrayBuffer())
+    .then((b) => new Promise((ok, no) => ac.decodeAudioData(b, ok, no)))
+    .catch(() => null);
+  return musicSong;
 }
 
 function startMusic() {
   const ac = audio();
   if (!ac || musicTimer) return;
-  musicBus.gain.cancelScheduledValues(ac.currentTime);
-  musicBus.gain.setTargetAtTime(1, ac.currentTime, 1.2);
-  let bar = 0;
-  musicBar(bar++);
-  musicTimer = setInterval(() => {
-    if (document.hidden) return;
-    musicBar(bar++);
-  }, 3200);
+  musicTimer = true; // playing (or about to)
+  loadSong()?.then((buf) => {
+    if (!buf || !musicTimer || musicSrc) return;
+    musicSrc = ac.createBufferSource();
+    musicSrc.buffer = buf;
+    musicSrc.loop = true;
+    musicSrc.connect(musicBus);
+    musicBus.gain.cancelScheduledValues(ac.currentTime);
+    musicBus.gain.setValueAtTime(0, ac.currentTime);
+    musicBus.gain.setTargetAtTime(MUSIC_LEVEL, ac.currentTime, 0.6);
+    musicSrc.start();
+  });
 }
 
 function stopMusic() {
   if (!musicTimer) return;
-  clearInterval(musicTimer);
   musicTimer = null;
-  if (ctx) musicBus.gain.setTargetAtTime(0, ctx.currentTime, 0.3);
+  if (!ctx) return;
+  musicBus.gain.setTargetAtTime(0, ctx.currentTime, 0.3);
+  const src = musicSrc;
+  musicSrc = null;
+  if (src) setTimeout(() => src.stop(), 1500);
 }
+
+// Pauses the music while the app is in the background.
+document.addEventListener('visibilitychange', () => {
+  if (!ctx || !musicSrc) return;
+  musicBus.gain.setTargetAtTime(document.hidden ? 0 : MUSIC_LEVEL, ctx.currentTime, 0.2);
+});
 
 function syncMusic() {
   if (unlocked && getSetting('music')) startMusic();
