@@ -938,6 +938,8 @@ async function startLevel(levelNumber) {
   document.body.classList.remove('on-landing');
   document.body.classList.add('in-game');
   renderGame();
+  // the board stays out of sight until the level title fades (see levelIntro)
+  if (!calm()) document.getElementById('board')?.classList.add('pre-drop');
   if (animate) {
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     reveal();
@@ -1029,11 +1031,18 @@ function levelIntro(layer, tier) {
   document.body.appendChild(el);
   play('levelStart');
   const me = session;
-  setTimeout(() => el.classList.add('out'), reduce ? 500 : 1500);
+  // The board waits out of sight under the title, then drops in as the title
+  // fades (it used to show, vanish, then drop: a blink at the start of play).
+  const board = document.getElementById('board');
+  if (!reduce) board?.classList.add('pre-drop');
+  setTimeout(() => {
+    el.classList.add('out');
+    if (!reduce) board?.classList.replace('pre-drop', 'drop-in');
+  }, reduce ? 500 : 1500);
   setTimeout(() => {
     el.remove();
     me.intro = false;
-    document.getElementById('board')?.classList.add('drop-in');
+    if (reduce) board?.classList.add('drop-in');
   }, reduce ? 700 : 1900);
 }
 

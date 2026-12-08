@@ -2873,8 +2873,11 @@ body.on-landing .player {
     opacity: 0;
   }
 }
+.board.pre-drop {
+  opacity: 0;
+}
 .board.drop-in {
-  animation: board-drop 0.45s cubic-bezier(0.3, 1.5, 0.5, 1);
+  animation: board-drop 0.5s 0.08s cubic-bezier(0.3, 1.5, 0.5, 1) both;
 }
 @keyframes board-drop {
   from {
