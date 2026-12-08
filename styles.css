@@ -5936,279 +5936,6 @@ body.on-landing .topbar {
   50% { filter: brightness(1.08); }
 }
 
-/* ---------- Sign in: email -> code -> username ---------- */
-dialog.auth-sheet {
-  width: min(380px, 92vw);
-  max-height: 96dvh;
-  padding: 1.4rem 1.3rem 1.1rem;
-  text-align: center;
-  overflow: visible;
-}
-dialog.auth-sheet::backdrop {
-  background: radial-gradient(ellipse at 50% 40%, rgba(20, 12, 6, 0.55), rgba(8, 5, 2, 0.88));
-  backdrop-filter: blur(3px);
-}
-.auth-sheet h2 {
-  margin: 0.2rem 0 0.3rem;
-}
-.auth-logo,
-.auth-icon {
-  display: grid;
-  place-items: center;
-  margin: -3.2rem auto 0.2rem;
-  width: 84px;
-  height: 84px;
-  border-radius: 50%;
-  background: radial-gradient(circle at 50% 35%, #5a3d24, #2a1a0d);
-  border: 3px solid #120a05;
-  box-shadow: 0 5px 0 #120a05, 0 0 0 5px rgba(255, 210, 90, 0.18), inset 0 2px 0 rgba(255, 220, 170, 0.2);
-}
-.auth-logo img {
-  width: 58px;
-  height: 58px;
-  filter: drop-shadow(0 3px 0 rgba(0, 0, 0, 0.4));
-}
-.auth-icon svg {
-  width: 52px;
-  height: 52px;
-}
-.auth-lead {
-  margin: 0 0 1rem;
-  line-height: 1.4;
-}
-.auth-email {
-  color: #ffe9c4;
-  word-break: break-all;
-}
-.auth-form {
-  display: flex;
-  flex-direction: column;
-  gap: 0.55rem;
-  margin: 0;
-  text-align: center;
-}
-.auth-field {
-  position: relative;
-  display: block;
-}
-.auth-field input {
-  width: 100%;
-  box-sizing: border-box;
-  height: 54px;
-  padding: 0 1rem;
-  font: 600 1.1rem/1 system-ui, sans-serif;
-  color: #2a1608;
-  background: linear-gradient(#fff8ea, #f3e3c6);
-  border: 3px solid #120a05;
-  border-radius: 14px;
-  box-shadow: inset 0 3px 0 rgba(0, 0, 0, 0.12), 0 3px 0 #120a05;
-  outline: none;
-  text-align: center;
-}
-.auth-field input:focus {
-  border-color: #ffb03a;
-  box-shadow: inset 0 3px 0 rgba(0, 0, 0, 0.12), 0 3px 0 #120a05, 0 0 0 4px rgba(255, 176, 58, 0.3);
-}
-.auth-field input::placeholder {
-  color: #a8916f;
-}
-.auth-go {
-  width: 100%;
-  margin-top: 0.2rem;
-}
-.auth-go:disabled {
-  filter: grayscale(0.7) brightness(0.8);
-  opacity: 0.75;
-}
-.auth-error {
-  min-height: 1.2em;
-  margin: 0;
-  font-size: 0.9rem;
-  font-weight: 600;
-  color: #ff8a7a;
-}
-.auth-error[data-kind='ok'] {
-  color: #8fe3a4;
-}
-.auth-error:empty {
-  min-height: 0;
-}
-.auth-small {
-  margin: 0.7rem 0 0;
-  font-size: 0.85rem;
-}
-.auth-guest {
-  margin-top: 0.4rem;
-  font-size: 1rem;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  opacity: 0.85;
-}
-.auth-row {
-  display: flex;
-  justify-content: space-between;
-  margin-top: 0.6rem;
-}
-.auth-row button {
-  font-size: 0.95rem;
-  padding: 0.4rem 0.5rem;
-}
-.auth-row button:disabled {
-  opacity: 0.55;
-}
-.auth-x {
-  position: absolute;
-  top: 0.5rem;
-  right: 0.6rem;
-  width: 36px;
-  height: 36px;
-  font-size: 1.1rem;
-  border-radius: 50%;
-}
-.sr {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-}
-.busy .auth-go {
-  animation: auth-pulse 0.9s ease-in-out infinite;
-}
-@keyframes auth-pulse {
-  50% {
-    filter: brightness(1.2);
-  }
-}
-
-/* Six chunky code slots; one real input sits invisibly on top. */
-.auth-code {
-  position: relative;
-  display: block;
-  height: 62px;
-}
-.auth-code input {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  opacity: 0;
-  font-size: 16px; /* no zoom on iPhone */
-  caret-color: transparent;
-}
-.code-boxes {
-  display: grid;
-  grid-template-columns: repeat(6, 1fr);
-  gap: 7px;
-  height: 100%;
-  pointer-events: none;
-}
-.code-boxes i {
-  display: grid;
-  place-items: center;
-  font: 400 2rem/1 var(--game);
-  font-style: normal;
-  color: #2a1608;
-  background: linear-gradient(#fff8ea, #f3e3c6);
-  border: 3px solid #120a05;
-  border-radius: 12px;
-  box-shadow: inset 0 3px 0 rgba(0, 0, 0, 0.12), 0 3px 0 #120a05;
-  transition: transform 0.12s, border-color 0.12s;
-}
-.code-boxes i.full {
-  background: linear-gradient(#ffe9a8, #ffc93a);
-  transform: translateY(-2px);
-}
-.auth-code:focus-within .code-boxes i.on {
-  border-color: #ffb03a;
-  box-shadow: inset 0 3px 0 rgba(0, 0, 0, 0.12), 0 3px 0 #120a05, 0 0 0 3px rgba(255, 176, 58, 0.45);
-}
-.auth-code:focus-within .code-boxes i.on:not(.full)::after {
-  content: '';
-  width: 3px;
-  height: 26px;
-  border-radius: 2px;
-  background: #f06a1a;
-  animation: caret 1s steps(1) infinite;
-}
-@keyframes caret {
-  50% {
-    opacity: 0;
-  }
-}
-.code-boxes.shake {
-  animation: code-shake 0.4s;
-}
-@keyframes code-shake {
-  20%,
-  60% {
-    transform: translateX(-7px);
-  }
-  40%,
-  80% {
-    transform: translateX(7px);
-  }
-}
-
-/* Username: a live tick or cross while typing. */
-.auth-name input {
-  padding-right: 3rem;
-  padding-left: 3rem;
-}
-.name-badge {
-  position: absolute;
-  right: 12px;
-  top: 50%;
-  width: 28px;
-  height: 28px;
-  margin-top: -16px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  font: 400 1rem/1 var(--game);
-  color: #fff;
-  border: 2px solid #120a05;
-  transform: scale(0);
-  transition: transform 0.2s cubic-bezier(0.3, 1.6, 0.5, 1);
-}
-.auth-name[data-kind='ok'] .name-badge {
-  transform: scale(1);
-  background: #3bb36a;
-}
-.auth-name[data-kind='ok'] .name-badge::after {
-  content: '✓';
-}
-.auth-name[data-kind='bad'] .name-badge {
-  transform: scale(1);
-  background: #e0503a;
-}
-.auth-name[data-kind='bad'] .name-badge::after {
-  content: '✕';
-}
-.auth-name[data-kind='ok'] input {
-  border-color: #3bb36a;
-}
-.auth-hint {
-  margin: 0;
-  min-height: 1.6em;
-  font-size: 0.95rem;
-  color: #c9b296;
-}
-.auth-hint[data-kind='ok'] {
-  color: #8fe3a4;
-}
-.auth-hint[data-kind='bad'] {
-  color: #ff9a86;
-}
-.name-alt {
-  font: 400 1rem/1 var(--game);
-  color: #ffd25a;
-  background: rgba(255, 210, 90, 0.12);
-  border: 2px solid rgba(255, 210, 90, 0.5);
-  border-radius: 999px;
-  padding: 0.2rem 0.6rem;
-  margin-left: 0.2rem;
-}
-
 /* Settings: the account row. */
 .account-row {
   display: flex;
@@ -6243,4 +5970,47 @@ dialog .account-row button.small {
   flex: none;
   padding: 0.45rem 0.9rem;
   font-size: 1rem;
+}
+
+/* The name box. */
+.name-form {
+  flex-wrap: wrap;
+  align-items: flex-end;
+}
+.name-field {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+.name-field input {
+  width: 100%;
+  box-sizing: border-box;
+  height: 44px;
+  padding: 0 0.8rem;
+  font: 400 1.15rem/1 var(--game);
+  color: #2a1608;
+  background: linear-gradient(#fff8ea, #f3e3c6);
+  border: 3px solid #120a05;
+  border-radius: 12px;
+  box-shadow: inset 0 3px 0 rgba(0, 0, 0, 0.12);
+  outline: none;
+}
+.name-field input:focus {
+  border-color: #ffb03a;
+  box-shadow: inset 0 3px 0 rgba(0, 0, 0, 0.12), 0 0 0 3px rgba(255, 176, 58, 0.35);
+}
+.name-field input::placeholder {
+  color: #a8916f;
+}
+.player-id {
+  flex-basis: 100%;
+  font-size: 0.85rem;
+}
+.player-id b {
+  color: #ffe9c4;
+  font-family: var(--game);
+  font-weight: 400;
+  letter-spacing: 0.03em;
 }

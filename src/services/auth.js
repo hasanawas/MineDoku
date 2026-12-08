@@ -1,17 +1,16 @@
-// Player identity: a Supabase account (email code + unique username), or a
-// local guest when accounts are off or the player chose to play as a guest.
-//
-// Sign-in is one flow for new and returning players: we email a 6-digit code
-// (supabase.auth.signInWithOtp), the player types it in (verifyOtp), and a new
-// player then picks a username. See supabase/setup.sql for the tables.
+// Player identity, with no email or password: each phone signs in on its own
+// (Supabase anonymous sign-in) and gets a unique username like Miner48213.
+// Players can add their own name, shown in the game instead of the username.
+// With no connection (or accounts off) they play as a local guest; the next
+// launch with a connection signs them in and their guest progress moves over.
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 
-const GUEST = { id: 'guest', username: 'Guest miner', isGuest: true };
-const GUEST_KEY = 'minedoku.guest';
+const GUEST = { id: 'guest', username: 'Guest miner', name: '', isGuest: true };
+const CACHE = 'minedoku.profile.v1';
+const SIGN_IN_WAIT = 6000; // never hold the loader longer than this
 
 let client = null;
-let user = GUEST; // { id, email, username, isGuest }
-let authUser = null; // signed in to Supabase (may still need a username)
+let user = GUEST; // { id, username, name, isGuest }
 
 export const accountsEnabled = () => Boolean(SUPABASE_URL && SUPABASE_KEY);
 
@@ -30,126 +29,74 @@ export function getCurrentUser() {
   return user;
 }
 
-// Signed in, but has not picked a username yet.
-export const needsUsername = () => Boolean(authUser && user.isGuest);
+// What the game shows: their name if they gave one, else the username.
+export const displayName = (u = user) => u.name || u.username;
 
-// The player said "play as guest" on this device: don't ask again at launch.
-export const choseGuest = () => localStorage.getItem(GUEST_KEY) === '1';
-export function playAsGuest() {
-  localStorage.setItem(GUEST_KEY, '1');
-}
-
-// At launch: pick up a saved session (no network needed for that) and its profile.
+// At launch: sign this phone in (first time) or pick up its session, then its profile.
 export async function initAuth() {
-  const sb = await supabase();
-  if (!sb) return user;
+  if (!accountsEnabled()) return user;
+  const cached = readCache();
   try {
-    const { data } = await sb.auth.getSession();
-    if (data.session) await useSession(data.session);
-  } catch {}
+    await withTimeout(signIn(), SIGN_IN_WAIT);
+  } catch {
+    // Offline or slow: keep playing as the profile we knew, if any.
+    if (cached) user = cached;
+  }
   return user;
 }
 
-async function useSession(session) {
-  authUser = session.user;
-  const cached = readProfileCache(authUser.id);
+async function signIn() {
+  const sb = await supabase();
+  let { data } = await sb.auth.getSession();
+  let session = data.session;
+  if (!session) {
+    const res = await sb.auth.signInAnonymously();
+    if (res.error) throw res.error;
+    session = res.data.session;
+  }
+  const { data: profile, error } = await sb.rpc('claim_profile');
+  if (error) throw error;
+  setUser(profile);
+}
+
+function setUser(p) {
+  user = { id: p.id, username: p.username, name: p.display_name || '', isGuest: false };
+  localStorage.setItem(CACHE, JSON.stringify(user));
+}
+function readCache() {
   try {
-    const sb = await supabase();
-    const { data, error } = await sb.from('profiles').select('username').eq('id', authUser.id).maybeSingle();
-    if (error) throw error;
-    if (data) setUser(data.username);
+    const u = JSON.parse(localStorage.getItem(CACHE));
+    return u && u.id && u.username ? u : null;
   } catch {
-    // Offline: carry on with the name we knew last time.
-    if (cached) setUser(cached);
+    return null;
   }
 }
 
-function setUser(username) {
-  user = { id: authUser.id, email: authUser.email, username, isGuest: false };
-  localStorage.setItem(`minedoku.profile.${authUser.id}`, username);
+// The player's own name: 1 to 20 characters, any letters. Empty clears it.
+export const NAME_MAX = 20;
+export function cleanName(name) {
+  return String(name || '')
+    .replace(/[\u0000-\u001f<>]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, NAME_MAX);
 }
-const readProfileCache = (id) => localStorage.getItem(`minedoku.profile.${id}`);
 
-// Step 1: email the player a code. Same call for new and returning players.
-export async function sendCode(email) {
+export async function setName(name) {
+  if (user.isGuest) throw new Error('No connection. Try again in a moment.');
+  const clean = cleanName(name);
   const sb = await supabase();
-  const { error } = await sb.auth.signInWithOtp({ email, options: { shouldCreateUser: true } });
-  if (error) throw friendly(error);
+  const { data, error } = await sb
+    .from('profiles')
+    .update({ display_name: clean || null })
+    .eq('id', user.id)
+    .select()
+    .single();
+  if (error) throw new Error('Could not save your name. Check your connection.');
+  setUser(data);
+  return user;
 }
 
-// Step 2: check the code. Returns true when the player still needs a username.
-export async function verifyCode(email, code) {
-  const sb = await supabase();
-  const { data, error } = await sb.auth.verifyOtp({ email, token: code, type: 'email' });
-  if (error) throw friendly(error);
-  await useSession(data.session);
-  return needsUsername();
-}
-
-// Usernames: 3 to 16 letters, digits or _. Unique, whatever the letter case.
-export const USERNAME_RULE = /^[A-Za-z0-9_]{3,16}$/;
-export const validUsername = (name) => USERNAME_RULE.test(name);
-
-// A name to start from, made from the email: hasan.n@... -> hasan_n
-export function suggestUsername(email = '') {
-  let base = String(email).split('@')[0].toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
-  base = base.slice(0, 12).replace(/_+$/, '');
-  if (base.length < 3) base = `miner${base ? `_${base}` : ''}`;
-  return base;
-}
-// The same name with a few digits on the end, for when it is taken.
-export const withDigits = (base, rnd = Math.random) =>
-  `${base.slice(0, 12)}${String(Math.floor(rnd() * 900) + 100)}`;
-
-export async function usernameAvailable(name) {
-  if (!validUsername(name)) return false;
-  const sb = await supabase();
-  const { data, error } = await sb.rpc('username_available', { name });
-  if (error) throw friendly(error);
-  return data === true;
-}
-
-// The first free name: the suggestion itself, else it with digits.
-export async function freeSuggestion(email) {
-  const base = suggestUsername(email);
-  try {
-    if (await usernameAvailable(base)) return base;
-    for (let i = 0; i < 4; i++) {
-      const name = withDigits(base);
-      if (await usernameAvailable(name)) return name;
-    }
-  } catch {}
-  return base;
-}
-
-// Step 3 (new players): claim the username. Throws { taken: true } if someone got it first.
-export async function setUsername(name) {
-  if (!validUsername(name)) throw new Error('Use 3 to 16 letters, numbers or _');
-  const sb = await supabase();
-  const { error } = await sb.from('profiles').insert({ id: authUser.id, username: name });
-  if (error) {
-    if (error.code === '23505') throw Object.assign(new Error('That name is taken'), { taken: true });
-    throw friendly(error);
-  }
-  setUser(name);
-}
-
-export async function signOut() {
-  const sb = await supabase();
-  try {
-    await sb?.auth.signOut();
-  } catch {}
-  authUser = null;
-  user = GUEST;
-  playAsGuest();
-}
-
-// Supabase's messages, in the game's words.
-function friendly(error) {
-  const msg = String(error?.message || error || '');
-  if (/rate limit|security purposes|only request this after/i.test(msg)) return new Error('Too many tries. Wait a minute, then try again.');
-  if (/expired|invalid|token/i.test(msg)) return new Error('That code is wrong or has expired.');
-  if (/fetch|network|Failed to/i.test(msg)) return new Error('No connection. Check your internet and try again.');
-  if (/email/i.test(msg)) return new Error('Please check your email address.');
-  return new Error(msg || 'Something went wrong. Try again.');
+function withTimeout(promise, ms) {
+  return Promise.race([promise, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), ms))]);
 }

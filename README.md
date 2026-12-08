@@ -99,8 +99,8 @@ Turn it on once in the repository under **Settings → Pages → Source: GitHub 
 
 ## Accounts and saving
 
-Players sign in with an email code and pick a unique username (Supabase); progress is saved
-on the phone and synced to their account. Guests can still play with progress on the phone only.
+Each phone gets its own account automatically (Supabase, no email or password) with a unique
+username, and players can add their name in Settings. Progress is saved on the phone and synced.
 Setup steps: [docs/supabase-setup.md](docs/supabase-setup.md).
 
 ## Project layout

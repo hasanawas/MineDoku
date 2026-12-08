@@ -34,9 +34,8 @@ import {
 import { ITEMS, ITEM_BY_ID, VEIN_COLOURS, RUBBLE_ICON, COMPASS_ICON, MAP_ICON, UI } from './items.js';
 import { MINER_SCENE } from './miner.js';
 import { newAt, isRare, isMythical, isFragment, mythicalOf, veinColourOf, nextMythical, seasonMythical, lightLamp, fragmentId, MYTHICALS, TREASURES, FRAGMENTS_TO_COMPLETE, TREASURE_BY_ID } from '../core/treasures.js';
-import { loadPlayer, savePlayer, pushNow } from '../services/progress.js';
-import { getCurrentUser, initAuth, accountsEnabled, choseGuest, needsUsername, signOut } from '../services/auth.js';
-import { openAuth } from './account.js';
+import { loadPlayer, savePlayer } from '../services/progress.js';
+import { getCurrentUser, initAuth, accountsEnabled, displayName, setName, cleanName, NAME_MAX } from '../services/auth.js';
 import { adsEnabled, showRewarded, showInterstitial, mountBanner } from '../services/ads.js';
 import { play, initSound } from '../services/sound.js';
 import { getSetting, setSetting } from '../services/settings.js';
@@ -446,32 +445,40 @@ function openSettings() {
     </div>`);
 }
 
-// Settings: who is playing, with sign in / sign out.
+// Settings: the player's unique username and a box for their own name.
 function accountHtml() {
   if (!accountsEnabled()) return '';
   const me = getCurrentUser();
   if (me.isGuest) {
-    return `<div class="account-row"><span><strong>Guest miner</strong><span class="muted">Progress is only on this phone</span></span>
-      <button class="primary small" data-action="sign-in">Sign in</button></div>`;
+    return `<div class="account-row"><span><strong>Guest miner</strong><span class="muted">Offline: your progress is saved on this phone</span></span></div>`;
   }
-  return `<div class="account-row"><span><strong>${esc(me.username)}</strong><span class="muted">${esc(me.email || '')}</span></span>
-    <button class="ghost small" data-action="sign-out">Sign out</button></div>`;
+  return `<form class="account-row name-form" data-name-form>
+    <label class="name-field"><span class="muted">Your name</span>
+      <input name="name" maxlength="${NAME_MAX}" autocomplete="nickname" placeholder="Add your name" value="${esc(me.name)}" /></label>
+    <button class="primary small" type="submit">Save</button>
+    <span class="muted player-id">Username <b>${esc(me.username)}</b></span>
+  </form>`;
 }
 
-// Signed in or out: load that player's save and show their mine.
-async function switchedAccount() {
-  saveSession();
-  session?.stopTimer?.();
-  session = null;
-  player = await loadPlayer();
-  await save();
-  pruneLevelCache();
-  document.getElementById('player-name').textContent = getCurrentUser().username;
-  if (modal.open) modal.close();
-  renderHome();
-  refreshWallet();
-  if (!getCurrentUser().isGuest) toast(`Welcome, ${getCurrentUser().username}! Your mine is saved.`);
-}
+document.addEventListener('submit', async (e) => {
+  const form = e.target.closest?.('[data-name-form]');
+  if (!form) return;
+  e.preventDefault();
+  const button = form.querySelector('button');
+  const input = form.elements.name;
+  if (cleanName(input.value) === getCurrentUser().name) return;
+  button.disabled = true;
+  try {
+    await setName(input.value);
+    input.value = getCurrentUser().name;
+    document.getElementById('player-name').textContent = displayName();
+    play('reward');
+    toast(getCurrentUser().name ? `Hello, ${getCurrentUser().name}!` : 'Name removed');
+  } catch (err) {
+    toast(err.message);
+  }
+  button.disabled = false;
+});
 
 document.addEventListener('change', (e) => {
   const key = e.target.dataset?.setting;
@@ -2008,13 +2015,6 @@ async function onAction(action, target) {
       return useLamp(target);
     case 'shop-tab':
       return openShop(target.dataset.tab);
-    case 'sign-in':
-      if (modal.open) modal.close();
-      openAuth({ onDone: switchedAccount });
-      break;
-    case 'sign-out':
-      pushNow().then(signOut).then(switchedAccount);
-      break;
     case 'settings':
       return openSettings();
     case 'track-back':
@@ -2266,7 +2266,7 @@ async function init() {
   boot?.classList.add('hold');
   bootProgress(0.7);
   await twoFrames();
-  document.getElementById('player-name').textContent = getCurrentUser().username;
+  document.getElementById('player-name').textContent = displayName();
   renderHome();
   // The bar never waits for anything: it fills at its own steady speed. If the
   // mine is still being built when it's full, the mine fades in once it's drawn.
@@ -2280,19 +2280,6 @@ async function init() {
     refreshWallet();
     if (missed && (missed.gold || missed.diamonds)) toast(`Blast haul collected: ${describeReward(missed)}`);
   }
-  // Accounts: ask a new player to sign in (or play as a guest) before anything else.
-  if (askToSignIn()) {
-    openAuth({ required: true, onDone: switchedAccount });
-    document.getElementById('auth').addEventListener('close', () => getCurrentUser().isGuest && afterBoot(), { once: true });
-    return;
-  }
-  afterBoot();
-}
-
-// Sign in at launch, unless they already did or chose to play as a guest.
-const askToSignIn = () => accountsEnabled() && (needsUsername() || (getCurrentUser().isGuest && !choseGuest()));
-
-function afterBoot() {
   if (!localStorage.getItem(SEEN_HOWTO)) openHowTo();
   else if (player.isNew) {
     player.isNew = false;

@@ -1,27 +1,18 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { suggestUsername, validUsername, withDigits } from '../src/services/auth.js';
+import { cleanName, displayName } from '../src/services/auth.js';
 import { chooseSave, progressScore } from '../src/services/progress.js';
 
-test('username suggestion comes from the email', () => {
-  assert.equal(suggestUsername('hasan.n@gmail.com'), 'hasan_n');
-  assert.equal(suggestUsername('Big-Digger+games@x.io'), 'big_digger_g');
-  assert.equal(suggestUsername('jo@x.io'), 'miner_jo');
-  assert.equal(suggestUsername('..@x.io'), 'miner');
-  for (const e of ['hasan.n@gmail.com', 'a@b.c', 'ÄÖÜ@x.de', 'very.long.name.indeed.yes@x.com']) assert.ok(validUsername(suggestUsername(e)), e);
+test('player names are tidied', () => {
+  assert.equal(cleanName('  Hasan   N  '), 'Hasan N');
+  assert.equal(cleanName('<b>x</b>'), 'bx/b');
+  assert.equal(cleanName('x'.repeat(30)).length, 20);
+  assert.equal(cleanName(''), '');
 });
 
-test('taken names get three digits and stay valid', () => {
-  const name = withDigits('hasan_n', () => 0.5);
-  assert.equal(name, 'hasan_n550');
-  assert.ok(validUsername(withDigits('abcdefghijklmnop')));
-});
-
-test('username rules', () => {
-  assert.ok(validUsername('Miner_42'));
-  assert.ok(!validUsername('ab'));
-  assert.ok(!validUsername('has an'));
-  assert.ok(!validUsername('x'.repeat(17)));
+test('the game shows the name, else the username', () => {
+  assert.equal(displayName({ username: 'Miner01234', name: '' }), 'Miner01234');
+  assert.equal(displayName({ username: 'Miner01234', name: 'Hasan' }), 'Hasan');
 });
 
 test('the right save wins', () => {
