@@ -1075,11 +1075,18 @@ function paintBoard() {
     el.classList.toggle('focus', focus.has(i));
     el.classList.toggle('suggest-clear', toClear.has(i));
     el.classList.toggle('suggest-dig', toPlace.has(i));
-    el.innerHTML = m === DUG ? `<span class="item-icon tinted">${tintedIcon(item)}</span>` : m === RUBBLE ? `<span class="rubble-icon">${RUBBLE_ICON}</span>` : '';
-    const r = Math.floor(i / game.size) + 1;
-    const c = (i % game.size) + 1;
-    el.setAttribute('aria-label', `Row ${r}, column ${c}, ${m === DUG ? item.name + ' found' : m === RUBBLE ? 'crossed out' : 'unknown'}`);
-    el.disabled = solved;
+    // Only a box whose contents changed is redrawn. Redrawing every box on
+    // every move replayed each cross's and treasure's pop-in, so the whole
+    // board flickered a little with each tap.
+    const key = m === DUG ? `d${item.id}` : m === RUBBLE ? 'r' : '';
+    if (el.dataset.k !== key) {
+      el.dataset.k = key;
+      el.innerHTML = m === DUG ? `<span class="item-icon tinted">${tintedIcon(item)}</span>` : m === RUBBLE ? `<span class="rubble-icon">${RUBBLE_ICON}</span>` : '';
+      const r = Math.floor(i / game.size) + 1;
+      const c = (i % game.size) + 1;
+      el.setAttribute('aria-label', `Row ${r}, column ${c}, ${m === DUG ? item.name + ' found' : m === RUBBLE ? 'crossed out' : 'unknown'}`);
+    }
+    if (el.disabled !== solved) el.disabled = solved;
   });
   saveSession();
 }
@@ -1420,6 +1427,9 @@ function applyDragPreview(i, value) {
   const el = document.querySelector(`#board [data-cell="${i}"]`);
   if (!el) return;
   el.classList.toggle('rubble', value === RUBBLE);
+  const key = value === RUBBLE ? 'r' : '';
+  if (el.dataset.k === key) return;
+  el.dataset.k = key;
   el.innerHTML = value === RUBBLE ? `<span class="rubble-icon">${RUBBLE_ICON}</span>` : '';
 }
 
@@ -1885,7 +1895,8 @@ function countUp(tally) {
   let lastTick = 0;
   const step = (now) => {
     if (!tally.isConnected) return;
-    const k = dur ? Math.min(1, (now - t0) / dur) : 1;
+    // (the frame's time can be a hair before t0: never count below zero, it showed "+-1")
+    const k = dur ? Math.min(1, Math.max(0, (now - t0) / dur)) : 1;
     const e = 1 - Math.pow(1 - k, 3);
     nums.forEach((b) => (b.textContent = `+${Math.round(Number(b.dataset.to) * e)}`));
     if (now - lastTick > 90 && k < 1) {
@@ -1923,6 +1934,7 @@ function playDynamite(cell, loot) {
           if (!el) return;
           el.classList.add('loot');
           el.style.setProperty('--d', `${k * 120}ms`);
+          el.dataset.k = 'loot';
           el.innerHTML = `<span class="item-icon">${kind === 'gem' ? DIAMOND_ICON : GOLD_ICON}</span>`;
           el.setAttribute('aria-label', kind === 'gem' ? 'Loose gem, +1 diamond' : 'Gold nugget, +5 gold');
         });

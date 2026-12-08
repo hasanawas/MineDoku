@@ -810,7 +810,8 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
       clock.getDelta(); // no jump after the pause
       gov.reset();
       resize();
-      raf = requestAnimationFrame(frame);
+      // draw at once, so a canvas just moved onto a new screen is never blank for a frame
+      frame(performance.now());
     },
     setInteractive(on) {
       busy = !on;
