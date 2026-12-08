@@ -438,6 +438,7 @@ function openSettings() {
     </div>
     ${window.Capacitor ? '' : `<a class="apk-link" href="${TEST_APK_URL}" download>Download the Android test app (APK)</a>`}
     <p class="muted credits">Miner's face: "Infinite" head scan by Lee Perry-Smith, CC BY 3.0</p>
+    <p class="muted credits">Music: "Gem" (Crystal Caverns) by Tsorthan Grove, CC0</p>
     <div class="win-actions">
       <button class="ghost" data-action="howto">How to play</button>
       <button class="primary" data-action="close-modal">Done</button>
