@@ -89,14 +89,15 @@ async function loadArt() {
 let player = null;
 let session = null; // the level being played
 
-// A found treasure keeps its real colour (a ruby stays red), with a soft glow
-// in its vein's colour behind it, so it's clear at a glance which colour it
-// belongs to.
-function tintedIcon(item, veinHex) {
+// A found treasure keeps its real colour, with a soft halo in its own colour
+// behind it (a ruby glows charm red, an emerald green). The vein's colour shows
+// as the thin ring around the hole, so the board stays easy to read.
+function tintedIcon(item) {
   const src = ART[item.id];
-  if (!src || !veinHex) return item.icon;
+  if (!src) return item.icon;
+  const tc = TREASURE_BY_ID[item.id]?.color || '#FFE7A0';
   // A Mythical fragment shows as a broken shard of the Mythical.
-  return `<i class="vglow" style="--glow:${veinHex}"></i><img src="${src}" alt="" draggable="false"${isFragment(item.id) ? ' class="shard"' : ''} />`;
+  return `<i class="vglow" style="--glow:${tc}"></i><img src="${src}" alt="" draggable="false"${isFragment(item.id) ? ' class="shard"' : ''} />`;
 }
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -277,7 +278,10 @@ function renderHomeNow() {
       </p>
       ${seasonRibbon()}
       <div class="landing-bar">
-        ${walletHtml()}
+        <div class="landing-money">
+          ${walletHtml()}
+          <button class="book-pill" data-action="book" aria-label="Treasure Book"><span class="ui-icon">${UI.book}</span><span>Book</span></button>
+        </div>
         <div class="station-picker">
           <button class="ghost" data-action="track-back" aria-label="Earlier levels"><span class="ui-icon">${UI.back}</span></button>
           <button class="ghost station-label" data-action="track-home" id="station-label"></button>
@@ -554,7 +558,7 @@ function openBook() {
     const n = player.finds?.[t.id] || 0;
     const open = t.unlock <= lv;
     const known = open || n || t === nextT;
-    return `<li class="bk-card ${n ? 'found' : open ? 'open' : 'locked'}">
+    return `<li class="bk-card ${n ? 'found' : open ? 'open' : 'locked'}" style="--tc:${t.color}">
       <div class="bk-art">${known ? `<img src="${artUrl(t.id)}" alt="" />` : '<span class="bk-q">?</span>'}</div>
       <strong>${known ? esc(t.name) : '???'}</strong>
       <span class="bk-rarity r-${t.rarity.toLowerCase()}">${t.rarity}</span>
@@ -962,7 +966,7 @@ function paintBoard() {
     el.classList.toggle('focus', focus.has(i));
     el.classList.toggle('suggest-clear', toClear.has(i));
     el.classList.toggle('suggest-dig', toPlace.has(i));
-    el.innerHTML = m === DUG ? `<span class="item-icon tinted">${tintedIcon(item, VEIN_COLOURS[game.veinColours[game.regions[i]]].fill)}</span>` : m === RUBBLE ? `<span class="rubble-icon">${RUBBLE_ICON}</span>` : '';
+    el.innerHTML = m === DUG ? `<span class="item-icon tinted">${tintedIcon(item)}</span>` : m === RUBBLE ? `<span class="rubble-icon">${RUBBLE_ICON}</span>` : '';
     const r = Math.floor(i / game.size) + 1;
     const c = (i % game.size) + 1;
     el.setAttribute('aria-label', `Row ${r}, column ${c}, ${m === DUG ? item.name + ' found' : m === RUBBLE ? 'crossed out' : 'unknown'}`);
@@ -1078,7 +1082,7 @@ function celebrate(i) {
   burst.innerHTML = `
     <div class="stage">
       <span class="rays"></span><span class="glow"></span>${sparks}
-      ${ART[id] ? `<span class="item-icon tinted burst-art">${tintedIcon(item, VEIN_COLOURS[game.veinColours[game.regions[i]]].fill)}</span>` : `<span class="item-icon big-icon">${item.icon}</span>`}
+      ${ART[id] ? `<span class="item-icon tinted burst-art">${tintedIcon(item)}</span>` : `<span class="item-icon big-icon">${item.icon}</span>`}
       <span class="word">${esc(word)}</span>
       <span class="sub">${mythical ? mythicalSub(id) : rare ? `${esc(TREASURE_BY_ID[id]?.rarity || 'Rare')} find: ${esc(item.name)}` : `You found the ${esc(item.name)}`}</span>
     </div>`;
@@ -1673,6 +1677,9 @@ async function checkWin() {
     }),
   });
   await shown;
+  session.rewardShown = true;
+  // Home was tapped while the treasure rain or the blast played: ride home now.
+  if (session.wantsHome) goNext({ home: true });
 }
 
 // The cleared-mine screen: a 3D chest fills with what was earned.
@@ -1878,22 +1885,35 @@ async function rideToNext(from, to, bonus) {
   overlay.remove();
 }
 
-async function goNext() {
+// After a cleared mine, Blast and Home both ride the cart down the rail: the
+// dynamite goes off and the gold and gems are collected. Blast then starts the
+// next mine; Home stops at the home screen. Nothing earned is ever skipped.
+let riding = false;
+async function goNext({ home = false } = {}) {
+  if (riding) return;
   if (modal.open) modal.close();
   closeReward();
   const next = player.level;
   const from = session?.levelNumber ?? next - 1;
-  fetchLevel(next).catch(() => {});
-  if (from === next - 1) {
-    // Gold and gems fly out of the rock as the cart blasts through.
-    // Everything earned in the mine is collected in the blast, plus the breakthrough bonus.
-    const bonus = claimBreakthrough(player, next);
-    if (bonus) await save();
-    const earned = session?.earned || { gold: 0, diamonds: 0 };
-    const haul = { gold: earned.gold + (bonus?.gold || 0), diamonds: earned.diamonds + (bonus?.diamonds || 0) };
-    await rideToNext(from, next, haul.gold || haul.diamonds ? haul : null);
-    refreshWallet();
+  const ride = from === next - 1 && !session?.collected;
+  if (session) session.collected = true;
+  if (!home) fetchLevel(next).catch(() => {});
+  if (ride) {
+    riding = true;
+    try {
+      // Gold and gems fly out of the rock as the cart blasts through.
+      // Everything earned in the mine is collected in the blast, plus the breakthrough bonus.
+      const bonus = claimBreakthrough(player, next);
+      if (bonus) await save();
+      const earned = session?.earned || { gold: 0, diamonds: 0 };
+      const haul = { gold: earned.gold + (bonus?.gold || 0), diamonds: earned.diamonds + (bonus?.diamonds || 0) };
+      await rideToNext(from, next, haul.gold || haul.diamonds ? haul : null);
+      refreshWallet();
+    } finally {
+      riding = false;
+    }
   }
+  if (home) return renderHome();
   if (shouldShowInterstitial(player, next)) {
     player.lastInterstitialLevel = next;
     save();
@@ -1907,7 +1927,14 @@ async function goNext() {
 async function onAction(action, target) {
   switch (action) {
     case 'home':
+      if (riding) return;
       if (modal.open) modal.close();
+      // Leaving a cleared mine still rides the rail, blasts and collects the haul.
+      if (session?.solved && !session.collected && session.levelNumber === player.level - 1) {
+        // Still celebrating: ride home as soon as the Mine cleared screen is ready.
+        if (!session.rewardShown) return void (session.wantsHome = true);
+        return goNext({ home: true });
+      }
       closeReward();
       return renderHome();
     case 'howto':
@@ -2185,6 +2212,13 @@ async function init() {
   await finishBootBar();
   bootProgress(1);
   boot?.remove();
+  // Left the game on the Mine cleared screen last time: the blast bonus is still theirs.
+  if (player.level > 1 && (player.lastBreakthrough || 0) < player.level) {
+    const missed = claimBreakthrough(player, player.level);
+    await save();
+    refreshWallet();
+    if (missed && (missed.gold || missed.diamonds)) toast(`Blast haul collected: ${describeReward(missed)}`);
+  }
   if (!localStorage.getItem(SEEN_HOWTO)) openHowTo();
   else if (player.isNew) {
     player.isNew = false;

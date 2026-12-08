@@ -14,7 +14,10 @@ const { chromium } = require('playwright');
   const art = await p.evaluate(async () => {
     const { BUILDERS } = await import('/src/three/models.js');
     const { renderArt } = await import('/src/three/art.js');
-    return renderArt(Object.keys(BUILDERS));
+    const { TREASURES, MYTHICALS } = await import('/src/core/treasures.js');
+    // Treasures are cropped and centred so they fill their box on the board.
+    const fit = [...TREASURES, ...MYTHICALS].map((t) => t.id);
+    return renderArt(Object.keys(BUILDERS), { fit });
   });
   const dir = path.join(__dirname, '..', 'src', 'assets', 'art');
   fs.mkdirSync(dir, { recursive: true });

@@ -128,7 +128,7 @@ export const STONES = {
   ruby: { cut: 'oval', color: 0xf0102e, deep: 0x9c0624, fire: 0.25, ior: 1.77, N: 8 },
   sapphire: { cut: 'cushion', color: 0x1f4dff, deep: 0x0a1f9e, fire: 0.25, ior: 1.77, N: 8 },
   emerald: { cut: 'step', color: 0x0fc060, deep: 0x05663a, fire: 0.1, ior: 1.58 },
-  garnet: { cut: 'pear', color: 0x8a0420, deep: 0x4a0414, fire: 0.2, ior: 1.75, N: 8 },
+  garnet: { cut: 'pear', color: 0x7d0b3e, deep: 0x3e0420, fire: 0.2, ior: 1.75, N: 8 },
   topaz: { cut: 'princess', color: 0xff8a10, deep: 0xc95a00, fire: 0.3, ior: 1.62, N: 8 },
 };
 
@@ -202,12 +202,12 @@ export function platinum() {
     ['Pt', 120, 104],
     ['999.5', 54, 186],
   ]);
-  const metal = new THREE.MeshPhysicalMaterial({ color: 0xe7e8ea, metalness: 1, roughness: 0.12, clearcoat: 0.6, clearcoatRoughness: 0.08, envMapIntensity: 1.8 });
+  const metal = new THREE.MeshPhysicalMaterial({ color: 0xe6dcff, metalness: 1, roughness: 0.12, clearcoat: 0.6, clearcoatRoughness: 0.08, envMapIntensity: 1.8 });
   const face = metal.clone();
   if (stamp) {
     face.bumpMap = stamp;
     face.bumpScale = -2.5;
-    face.color = new THREE.Color(0xdcdde0);
+    face.color = new THREE.Color(0xd8ccfa); // platinum: a pearly lavender sheen, so it never looks like silver
   }
   const geo = new RoundedBoxGeometry(2, 1.05, 0.24, 4, 0.08);
   const bar = new THREE.Mesh(geo, metal);
