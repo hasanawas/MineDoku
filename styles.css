@@ -6026,3 +6026,10 @@ dialog .account-row button.small {
   font-weight: 400;
   letter-spacing: 0.03em;
 }
+
+/* In the Android app the banner is a real AdMob view drawn over this slot. */
+body.in-game .banner-slot.native {
+  background: none;
+  border: 0;
+  box-shadow: none;
+}

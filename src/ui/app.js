@@ -36,7 +36,7 @@ import { MINER_SCENE } from './miner.js';
 import { newAt, isRare, isMythical, isFragment, mythicalOf, veinColourOf, nextMythical, seasonMythical, lightLamp, fragmentId, MYTHICALS, TREASURES, FRAGMENTS_TO_COMPLETE, TREASURE_BY_ID } from '../core/treasures.js';
 import { loadPlayer, savePlayer } from '../services/progress.js';
 import { getCurrentUser, initAuth, accountsEnabled, displayName, setName, cleanName, NAME_MAX, deleteAccount } from '../services/auth.js';
-import { adsEnabled, showRewarded, showInterstitial, mountBanner } from '../services/ads.js';
+import { adsEnabled, showRewarded, showInterstitial, mountBanner, initAds, privacyChoicesAvailable, showPrivacyChoices } from '../services/ads.js';
 import { play, initSound, setMusicScene } from '../services/sound.js';
 import { getSetting, setSetting } from '../services/settings.js';
 import { commentate, preloadVoice } from '../services/voice.js';
@@ -437,6 +437,7 @@ function openSettings() {
     ${accountHtml()}
     <div class="settings-links">
       <a href="privacy.html" target="_blank" rel="noopener">Privacy policy</a>
+      ${privacyChoicesAvailable() ? '<button class="link-button" data-action="ad-privacy">Ad privacy choices</button>' : ''}
       <button class="link-button" data-action="delete-data">Delete my data</button>
     </div>
     <p class="muted credits">Miner's face: "Infinite" head scan by Lee Perry-Smith, CC BY 3.0</p>
@@ -2047,6 +2048,9 @@ async function onAction(action, target) {
       return useLamp(target);
     case 'shop-tab':
       return openShop(target.dataset.tab);
+    case 'ad-privacy':
+      if (modal.open) modal.close();
+      return showPrivacyChoices();
     case 'delete-data':
       return confirmDelete();
     case 'delete-data-yes':
@@ -2316,6 +2320,8 @@ async function init() {
     refreshWallet();
     if (missed && (missed.gold || missed.diamonds)) toast(`Blast haul collected: ${describeReward(missed)}`);
   }
+  // Android app: Google's ad consent form (where required), then AdMob loads its first ads.
+  initAds();
   if (!localStorage.getItem(SEEN_HOWTO)) openHowTo();
   else if (player.isNew) {
     player.isNew = false;
