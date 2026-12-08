@@ -100,3 +100,16 @@ export async function setName(name) {
 function withTimeout(promise, ms) {
   return Promise.race([promise, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), ms))]);
 }
+
+// "Delete my data": removes this player's account online (profile and save go
+// with it). A guest has nothing online, so there is nothing to do there.
+export async function deleteAccount() {
+  if (user.isGuest) return;
+  const sb = await supabase();
+  const { error } = await sb.rpc('delete_me');
+  if (error) throw new Error('Could not delete right now. Check your connection and try again.');
+  try {
+    await sb.auth.signOut({ scope: 'local' });
+  } catch {}
+  user = GUEST;
+}

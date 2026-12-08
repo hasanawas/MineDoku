@@ -127,3 +127,11 @@ there are no model files. Without WebGL the game falls back to the flat drawings
 - The miner's face is the "Infinite" 3D head scan by Lee Perry-Smith, licensed
   CC BY 3.0. Details and the changes made are in `src/assets/miner/CREDITS.md`.
 - Music: "Gem" from *Crystal Caverns* by Tsorthan Grove (CC0), see `src/assets/music/CREDITS.md`.
+
+## Android app (Google Play)
+
+`.github/workflows/android.yml` wraps the game with Capacitor 8 (targets Android 16 / API 36) and,
+on every push to main, builds a signed release bundle (`.aab`, for Play Console) and a signed `.apk`
+(to install on a phone). Download them from the workflow run's Artifacts. Signing uses the repository
+secrets `ANDROID_KEYSTORE` (the upload key as base64) and `ANDROID_KEY_PASSWORD` (alias `minedoku`).
+Privacy policy: `privacy.html` (served by GitHub Pages).

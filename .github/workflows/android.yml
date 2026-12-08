@@ -1,0 +1,89 @@
+# Builds the Android app for Google Play: a signed release bundle (.aab) to upload
+# to Play Console, plus a signed .apk to install on a phone for a quick check.
+# Download both from this workflow run's "Artifacts" on GitHub (Actions tab).
+#
+# Signing needs two repository secrets (Settings > Secrets and variables > Actions):
+#   ANDROID_KEYSTORE      the upload key (.p12) as one base64 line
+#   ANDROID_KEY_PASSWORD  its password (alias "minedoku")
+# Without them (for example on pull requests) the app is only built, not signed.
+name: Android
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Wrap the game in an Android app
+        run: |
+          mkdir -p apk/www
+          cp -r index.html styles.css favicon.svg privacy.html src apk/www/
+          cd apk
+          npm init -y > /dev/null
+          # Capacitor 8 targets Android 16 (API 36), which Google Play requires.
+          npm install --no-audit --no-fund @capacitor/core@8 @capacitor/cli@8 @capacitor/android@8
+          cat > capacitor.config.json <<'JSON'
+          {
+            "appId": "io.github.hasanawas.minedoku",
+            "appName": "MineDoku",
+            "webDir": "www",
+            "android": { "backgroundColor": "#0f0c0a", "adjustMarginsForEdgeToEdge": "force" }
+          }
+          JSON
+          npx cap add android
+          # App icon and splash from the game logo (app-icon/*.png, made from src/assets/logo-icon.svg)
+          mkdir -p assets && cp ../app-icon/*.png assets/
+          cp assets/splash.png assets/splash-dark.png
+          npx --yes @capacitor/assets@3 generate --android --iconBackgroundColor '#241c15' --iconBackgroundColorDark '#241c15' --splashBackgroundColor '#0f0c0a' --splashBackgroundColorDark '#0f0c0a'
+          npx cap sync android
+      - name: Version
+        working-directory: apk/android/app
+        run: |
+          # Every build gets a higher version code, which Play needs for each upload.
+          CODE=$((100 + ${{ github.run_number }}))
+          NAME="1.0.${{ github.run_number }}"
+          sed -i -E "s/versionCode [0-9]+/versionCode $CODE/; s/versionName \"[^\"]*\"/versionName \"$NAME\"/" build.gradle
+          grep -E "versionCode|versionName|targetSdk" build.gradle ../variables.gradle || true
+          echo "VERSION_NAME=$NAME" >> "$GITHUB_ENV"
+      - name: Build
+        working-directory: apk/android
+        run: ./gradlew bundleRelease assembleRelease --no-daemon -q
+      - name: Sign
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+          PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          mkdir out
+          if [ -z "$KEYSTORE" ] || [ -z "$PASS" ]; then
+            echo "::warning::No signing secrets: built but not signed."
+            exit 0
+          fi
+          echo "$KEYSTORE" | base64 -d > upload.p12
+          BT="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          cp apk/android/app/build/outputs/bundle/release/app-release.aab "out/MineDoku-$VERSION_NAME.aab"
+          jarsigner -keystore upload.p12 -storetype PKCS12 -storepass "$PASS" -keypass "$PASS" -sigalg SHA256withRSA -digestalg SHA-256 "out/MineDoku-$VERSION_NAME.aab" minedoku
+          "$BT/zipalign" -f -p 4 apk/android/app/build/outputs/apk/release/app-release-unsigned.apk aligned.apk
+          "$BT/apksigner" sign --ks upload.p12 --ks-type PKCS12 --ks-pass "pass:$PASS" --ks-key-alias minedoku --out "out/MineDoku-$VERSION_NAME.apk" aligned.apk
+          rm upload.p12
+          ls -l out
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('out/*') != ''
+        with:
+          name: MineDoku-${{ env.VERSION_NAME }}
+          path: out/
