@@ -91,5 +91,14 @@ export function generatePuzzle({ size, minTier = 1, maxTier = 4, seed = 1, maxAt
     }
   }
   if (fallback) return fallback;
+  // Nothing in range: keep digging for any puzzle that logic alone can finish,
+  // so a level never fails to build.
+  for (let attempt = 0; attempt < 20000; attempt++) {
+    const solution = buryTreasures(size, rng);
+    const regions = growVeins(size, solution, rng);
+    const puzzle = { size, regions, solution };
+    const result = solveLogically(puzzle, maxTier);
+    if (result.solved) return { ...puzzle, tier: result.hardest, steps: result.steps };
+  }
   throw new Error(`Could not generate a ${size}x${size} puzzle`);
 }

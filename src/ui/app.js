@@ -53,6 +53,7 @@ import { submitWeek } from '../services/leaderboard.js';
 import { stageOf, goldBonus, warns } from '../core/pet.js';
 import { setupPet, openPet, petAction } from './pet-ui.js';
 import { setupReveal, revealReward } from './reveal.js';
+import { setupHelp, openHelp, helpEvents } from './help.js';
 
 const app = document.getElementById('app');
 const howto = document.getElementById('howto');
@@ -135,6 +136,34 @@ const waiting = new Map();
 // v2: levels after the layer mix change (a cached mine from before may have the old layer)
 const cacheKey = (level) => `minedoku.level.v2.${player.mineKey}.${level}`;
 
+// If the worker can't build a mine (it failed to load, crashed, or is taking far
+// too long), the mine is built on the page instead, so Play never hangs.
+const WORKER_PATIENCE_MS = 25000;
+function buildHere(name, level, key) {
+  return import('../core/build-level.js').then(({ buildLevel }) => {
+    const data = buildLevel(level, key);
+    levelCache.set(name, data);
+    try {
+      localStorage.setItem(cacheKey(name), JSON.stringify(data));
+    } catch {}
+    return data;
+  });
+}
+function rescueWaiting(reason) {
+  try {
+    worker?.terminate();
+  } catch {}
+  worker = null;
+  const jobs = [...waiting.entries()];
+  waiting.clear();
+  jobs.forEach(([name, { level, key, cbs }]) =>
+    buildHere(name, level, key).then(
+      (data) => cbs.forEach(([resolve]) => resolve(data)),
+      (err) => cbs.forEach(([, reject]) => reject(err || new Error(reason))),
+    ),
+  );
+}
+
 function getWorker() {
   if (worker) return worker;
   try {
@@ -142,20 +171,50 @@ function getWorker() {
     worker.onmessage = (e) => {
       const { level, id, data, error } = e.data;
       const name = id ?? level;
-      const cbs = waiting.get(name) || [];
+      const job = waiting.get(name);
       waiting.delete(name);
+      if (!job) return;
+      clearTimeout(job.timer);
       if (data) {
         levelCache.set(name, data);
         try {
           localStorage.setItem(cacheKey(name), JSON.stringify(data));
         } catch {}
+        job.cbs.forEach(([resolve]) => resolve(data));
+      } else {
+        // the worker gave up: try once more on the page
+        buildHere(name, job.level, job.key).then(
+          (d) => job.cbs.forEach(([resolve]) => resolve(d)),
+          () => job.cbs.forEach(([, reject]) => reject(new Error(error))),
+        );
       }
-      cbs.forEach(([resolve, reject]) => (data ? resolve(data) : reject(new Error(error))));
     };
+    worker.onerror = () => rescueWaiting('worker failed');
+    worker.onmessageerror = () => rescueWaiting('worker message failed');
   } catch {
     worker = null;
   }
   return worker;
+}
+
+// Asks the worker for a mine (or builds it here if there's no worker).
+function requestBuild(name, level, key, message) {
+  return new Promise((resolve, reject) => {
+    const w = getWorker();
+    if (!w) {
+      buildHere(name, level, key).then(resolve, reject);
+      return;
+    }
+    if (!waiting.has(name)) {
+      const job = { level, key, cbs: [] };
+      job.timer = setTimeout(() => {
+        if (waiting.get(name) === job) rescueWaiting('worker too slow');
+      }, WORKER_PATIENCE_MS);
+      waiting.set(name, job);
+      w.postMessage(message);
+    }
+    waiting.get(name).cbs.push([resolve, reject]);
+  });
 }
 
 function fetchLevel(level) {
@@ -168,23 +227,7 @@ function fetchLevel(level) {
       return Promise.resolve(data);
     } catch {}
   }
-  return new Promise((resolve, reject) => {
-    const w = getWorker();
-    if (!w) {
-      // No worker support: build on the main thread.
-      import('../core/build-level.js').then(({ buildLevel }) => {
-        const data = buildLevel(level, player.mineKey);
-        levelCache.set(level, data);
-        resolve(data);
-      }, reject);
-      return;
-    }
-    if (!waiting.has(level)) {
-      waiting.set(level, []);
-      w.postMessage({ level, key: player.mineKey });
-    }
-    waiting.get(level).push([resolve, reject]);
-  });
+  return requestBuild(level, level, player.mineKey, { level, key: player.mineKey });
 }
 
 // A Daily Dig or boss mine: the same puzzle for everyone (see challenges.js).
@@ -199,22 +242,7 @@ function fetchSpecial(plan) {
       return Promise.resolve(data);
     } catch {}
   }
-  return new Promise((resolve, reject) => {
-    const w = getWorker();
-    if (!w) {
-      import('../core/build-level.js').then(({ buildLevel }) => {
-        const data = buildLevel(plan.level, plan.key);
-        levelCache.set(name, data);
-        resolve(data);
-      }, reject);
-      return;
-    }
-    if (!waiting.has(name)) {
-      waiting.set(name, []);
-      w.postMessage({ level: plan.level, key: plan.key, id: name });
-    }
-    waiting.get(name).push([resolve, reject]);
-  });
+  return requestBuild(name, plan.level, plan.key, { level: plan.level, key: plan.key, id: name });
 }
 
 // Drops cached mines from older versions and from levels already cleared.
@@ -293,8 +321,53 @@ function toast(text) {
 
 function openModal(html) {
   modal.innerHTML = html;
+  // One box around the content, so the auto-fit can shrink it as a whole.
+  if (modal.children.length > 1) {
+    const wrap = document.createElement('div');
+    wrap.className = 'fit-box';
+    wrap.append(...modal.childNodes);
+    modal.append(wrap);
+  }
   if (!modal.open) modal.showModal();
+  fitModal();
+  // Pictures and 3D views fill in a moment later and can change the height.
+  const box = modal.firstElementChild;
+  const again = () => modal.firstElementChild === box && fitModal();
+  box?.querySelectorAll('img').forEach((img) => img.addEventListener('load', again, { once: true }));
+  setTimeout(again, 350);
+  setTimeout(again, 1200);
 }
+
+// Hasan: a pop-up that only runs a little past the phone screen must fit it
+// exactly, with no scrolling. Long lists (Shop, Book, Trophies...) still scroll.
+// We open every inner scroller, measure, and shrink the whole sheet to fit
+// when it is at most FIT_MAX taller than the screen.
+const FIT_MAX = 1.4;
+function fitModal() {
+  const box = modal.firstElementChild;
+  if (!box || !modal.open) return;
+  box.style.zoom = '';
+  box.classList.add('fit-open');
+  const ratio = () => modal.scrollHeight / Math.max(1, modal.clientHeight);
+  let r = ratio();
+  if (r <= 1.005) return;
+  if (r > FIT_MAX) {
+    box.classList.remove('fit-open');
+    return;
+  }
+  let z = 1;
+  for (let i = 0; i < 6 && r > 1.005; i++) {
+    z = Math.max(0.6, z / r - 0.004);
+    box.style.zoom = String(z);
+    r = ratio();
+  }
+  modal.scrollTop = 0;
+}
+// Skip while typing: the phone keyboard shrinks the screen and the form would shrink with it.
+addEventListener('resize', () => {
+  if (!modal.contains(document.activeElement) || !/^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName)) fitModal();
+});
+document.fonts?.ready?.then(() => fitModal());
 
 // ---------- Screen changes ----------
 
@@ -527,6 +600,7 @@ function openSettings() {
     <div class="settings-links">
       <a href="privacy.html" target="_blank" rel="noopener">Privacy policy</a>
       ${privacyChoicesAvailable() ? '<button class="link-button" data-action="ad-privacy">Ad privacy choices</button>' : ''}
+      <button class="link-button" data-action="help">Help &amp; report</button>
       <button class="link-button" data-action="delete-data">Delete my data</button>
     </div>
     <p class="muted credits">Miner's face: "Infinite" head scan by Lee Perry-Smith, CC BY 3.0</p>
@@ -929,7 +1003,28 @@ async function startSpecial(plan) {
   return startLevel(plan.level, plan);
 }
 
+// Any failure while opening a mine shows a way out instead of leaving the
+// loading screen up: the cached mine is dropped and the player can try again.
 async function startLevel(levelNumber, special = null) {
+  try {
+    return await openLevel(levelNumber, special);
+  } catch (err) {
+    console.error('startLevel failed', err);
+    const name = special ? special.id : player.level;
+    levelCache.delete(name);
+    try {
+      localStorage.removeItem(cacheKey(name));
+    } catch {}
+    session?.stopTimer?.();
+    session = null;
+    disposeMine();
+    document.body.classList.remove('on-landing');
+    document.body.classList.add('in-game');
+    app.innerHTML = `<section class="loading stuck-mine"><p>This mine caved in while loading.</p><div class="stuck-actions"><button class="primary" data-action="retry-level">Try again</button><button data-action="home">Home</button></div></section>`;
+    reveal();
+  }
+}
+async function openLevel(levelNumber, special = null) {
   // Cleared mines can't be played again: it's always the player's own level.
   if (!special) levelNumber = player.level;
   // fetch the cleared-mine scene's code while the player thinks, so it's ready at the end
@@ -954,7 +1049,26 @@ async function startLevel(levelNumber, special = null) {
     parkMine();
     if (!curtainCovered()) await cover();
   }
-  const { d: data, err } = await building;
+  // If the mine still isn't ready after 10 s, offer a way out on the loading screen.
+  const stuckBtn = setTimeout(() => {
+    const b = document.createElement('button');
+    b.className = 'stuck-restart primary';
+    b.textContent = 'Restart level';
+    b.addEventListener('click', () => {
+      b.disabled = true;
+      levelCache.delete(special ? special.id : levelNumber);
+      try {
+        localStorage.removeItem(cacheKey(special ? special.id : levelNumber));
+      } catch {}
+      if (waiting.size) rescueWaiting('player restart');
+      else location.reload();
+    });
+    document.body.appendChild(b);
+  }, 10000);
+  const { d: data, err } = await building.finally(() => {
+    clearTimeout(stuckBtn);
+    document.querySelector('.stuck-restart')?.remove();
+  });
   clearTimeout(slow);
   if (err) {
     disposeMine();
@@ -2311,6 +2425,9 @@ async function goNext({ home = false } = {}) {
 
 async function onAction(action, target) {
   switch (action) {
+    case 'retry-level':
+      startLevel(player.level);
+      break;
     case 'home':
       if (riding) return;
       if (modal.open) modal.close();
@@ -2342,6 +2459,8 @@ async function onAction(action, target) {
     case 'ad-privacy':
       if (modal.open) modal.close();
       return showPrivacyChoices();
+    case 'help':
+      return openHelp();
     case 'delete-data':
       return confirmDelete();
     case 'delete-data-yes':
@@ -2666,6 +2785,26 @@ async function init() {
   // finish (sparkle, then fade) is handed to the graphics chip now, before the
   // heavy building starts, so it lands on time however busy the phone gets.
   // If the mine is still being built when it's full, it fades in once drawn.
+  setupHelp({
+    openModal,
+    play,
+    toast,
+    details: () => {
+      const me = getCurrentUser();
+      return {
+        Player: me.username,
+        Name: me.name || '-',
+        Level: player.level,
+        Gold: player.gold,
+        Diamonds: player.diamonds,
+        App: window.Capacitor?.isNativePlatform?.() ? 'Android app' : 'Website',
+        Phone: navigator.userAgent,
+        Screen: `${innerWidth}x${innerHeight} @${devicePixelRatio}`,
+        Sent: new Date().toISOString(),
+      };
+    },
+  });
+  helpEvents(modal);
   setupReveal({
     modal,
     wallet: () => ({ gold: player.gold, diamonds: player.diamonds }),
