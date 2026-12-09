@@ -175,7 +175,7 @@ export const RIDE_SECONDS = 3.6;
 // Eases towards a target at the same speed whatever the frame rate.
 const follow = (dt, rate) => 1 - Math.exp(-dt * rate);
 
-export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = false, interactive = true, helmet = 'classic', cartStyle = 'timber', intro = false, introDelay = 0, onDoubleTap, mythicLevel = 0, trophies = [], pet = null, petStyle = '', gpuGate = null, quickCompile = false } = {}) {
+export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = false, interactive = true, helmet = 'classic', cartStyle = 'timber', intro = false, introDelay = 0, onDoubleTap, mythicLevel = 0, trophies = [], pet = null, petStyle = '', gpuGate = null } = {}) {
   // Sharpness suits the phone, and a governor steps it down if frames run slow.
   // (No light here casts shadows, so the shadow pass stays off.)
   const { renderer, q: gfx } = makeRenderer(canvas);
@@ -190,6 +190,9 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
   // gpuGate with the shaders (see the end).
   let pmrem = null;
   let env = null;
+  // graphics-chip drawing that waits for gpuGate (see the end)
+  let gpuOpen = !gpuGate;
+  const gpuLater = [];
   const makeEnv = () => {
     pmrem = new THREE.PMREMGenerator(renderer);
     env = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
@@ -342,7 +345,7 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
       leg.position.set(x, -0.55, 0);
       shelf.add(leg);
     }
-    const cubes = gemCubes(renderer);
+    const cubes = gemCubes(renderer, gpuOpen ? null : gpuLater);
     disposables.push(cubes);
     ids.slice(0, 4).forEach((id, k) => {
       const obj = TROPHY[id]?.();
@@ -868,15 +871,21 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
     if (running && !paused) raf = requestAnimationFrame(frame);
   };
   let paused = false;
-  // gpuGate: the loading screen builds everything above while its bar still
-  // moves, but holds the graphics-chip work (light map, shaders) until it rests
-  // still, since compiling shaders can stall what moves on screen. Behind a
-  // still loader all shaders compile in one go (quickCompile), which is fastest.
+  // Shaders are built before the first frame. Where the phone can compile them
+  // in the background (KHR_parallel_shader_compile), that runs first, so what
+  // moves on screen meanwhile doesn't stall; compileGently then catches any
+  // left (shadow / glass variants), one per frame. gpuGate can hold the
+  // graphics-chip work back until a caller is ready for it.
   Promise.resolve(gpuGate).then(() => {
     if (!running) return;
+    gpuOpen = true;
     makeEnv();
-    if (quickCompile) start();
-    else compileGently(renderer, scene, camera).then(start, start);
+    gpuLater.splice(0).forEach((f) => f());
+    const parallel = renderer.extensions.has('KHR_parallel_shader_compile');
+    const warm = parallel
+      ? renderer.compileAsync(scene, camera).catch(() => {}).then(() => compileGently(renderer, scene, camera))
+      : compileGently(renderer, scene, camera);
+    warm.then(start, start);
   });
 
   return {

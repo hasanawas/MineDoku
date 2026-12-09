@@ -499,7 +499,6 @@ async function mountMineNow() {
     canvas = fresh;
   }
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const underBoot = !!boot?.isConnected && !boot.classList.contains('gone');
   try {
     if (!threeOk) throw new Error('no WebGL');
     const { createMine } = await import('../three/mine.js');
@@ -518,9 +517,6 @@ async function mountMineNow() {
       trophies: trophiesNow(),
       pet: player.pet ? stageOf(player.pet.level).id : null,
       petStyle: PET_FLY,
-      // first mine behind the loader: its graphics work waits for the loader to rest
-      gpuGate: underBoot ? bootGpuGate : null,
-      quickCompile: underBoot,
     });
     mine.key = key;
     if (document.getElementById('boot')?.isConnected) {
@@ -2948,12 +2944,13 @@ const boot = document.getElementById('boot');
 // Hasan (2026-12-09): "butter smooth, it's the first impression; okay even if
 // 1 second is added". So the logo plays slow enough to see the pickaxe swing,
 // and nothing heavy runs while anything on the loader moves: building the 3D
-// mine stalls the phone's graphics chip too (its shaders compile there), which
-// froze the loader mid-move. Now the bar fills (2.4 s), sparkles, and the whole
-// loader rests perfectly still on "100%" while the mine is built behind it, then
-// fades straight into the drawn mine (never into a dark screen).
-const LOGO_RATE = 2.2;
-const BAR_RATE = 2.5;
+// mine stalls the phone's graphics chip too (its shaders compile there). The
+// mine is built once the diamond has popped (shaders in the background where
+// the phone allows), and the moment the bar is full (2.7 s) the loader fades
+// into the home screen: no waiting at 100% (Hasan, 2026-12-09).
+// Logo at 1.5x (was 2.2): Hasan wants the pickaxe's whole swing to flow smoothly.
+const LOGO_RATE = 1.5;
+const BAR_RATE = 2.2;
 const BAR_WRITTEN = 6000;
 const BOOT_MIN = 3650 / LOGO_RATE;
 const BOOT_FADE = 300;
@@ -2970,16 +2967,20 @@ function bootLeft() {
   return BOOT_FADE;
 }
 const calmBoot = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-function bootPlayed() {
-  if (calmBoot()) return new Promise((r) => setTimeout(r, 300));
-  // wait for the loader to start (first frame drawn), then for the logo to land
+// Waits until the loader's own clock (CSS as written, in ms) reaches t.
+function bootAt(t) {
+  if (calmBoot()) return Promise.resolve();
   return new Promise((r) => {
     const check = () => {
       if (window.bootT0 == null) return setTimeout(check, 50);
-      setTimeout(r, Math.max(0, BOOT_MIN - bootSince()));
+      setTimeout(r, Math.max(0, t / LOGO_RATE - bootSince()));
     };
     check();
   });
+}
+function bootPlayed() {
+  if (calmBoot()) return new Promise((r) => setTimeout(r, 300));
+  return bootAt(BOOT_MIN * LOGO_RATE);
 }
 const twoFrames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 // The bar fills at one steady speed and is full BAR_TOTAL ms after the start,
@@ -2990,10 +2991,7 @@ function msUntilFull() {
   if (anim?.startTime == null) return barLeft();
   return Math.max(0, (250 + BAR_WRITTEN - (performance.now() - anim.startTime) * anim.playbackRate) / anim.playbackRate);
 }
-const SPARKLE_MS = 550;
-// Opened once the loader rests still: the first mine's graphics work waits for it.
-let openGpuGate;
-const bootGpuGate = new Promise((r) => (openGpuGate = r));
+const SPARKLE_MS = 120; // the sparkle keeps playing while the loader fades
 function finishBootBar() {
   if (!boot || calmBoot()) return Promise.resolve();
   const full = msUntilFull();
@@ -3107,25 +3105,19 @@ async function init() {
     icons: { gold: GOLD_ICON, diamond: DIAMOND_ICON },
   });
   document.getElementById('player-name').textContent = displayName();
-  // Nothing heavy while the logo plays: building the 3D mine takes the phone's
-  // full attention for a moment, and the pickaxe swing would stutter.
+  // Nothing heavy while the pickaxe swings and the diamond pops. Then the mine
+  // is built behind the loader while the name lands and the bar fills, so it
+  // is ready by 100%: the loader goes straight on to the home screen.
+  await bootAt(1750);
+  renderHome();
   await bootPlayed();
-  // The logo has landed: hold it still while the bar finishes (only the bar
-  // moves, on the graphics chip). The mine's scene is put together now, on the
-  // main thread, which the bar doesn't need; its graphics-chip work waits.
+  // The logo has landed: it holds still while the bar finishes.
   boot?.classList.add('hold');
   bootProgress(0.7);
-  const full = finishBootBar();
-  await twoFrames();
-  renderHome();
-  await full;
-  // Full and sparkled: everything on the loader now rests still, so the short
-  // moment the graphics chip spends on the mine's shaders can't show.
-  boot?.classList.add('still');
-  await twoFrames();
-  openGpuGate();
-  // Fade into a drawn mine, but never wait more than a few seconds for it.
-  await Promise.race([mineShown, new Promise((r) => setTimeout(r, 6000))]);
+  await finishBootBar();
+  // Full: on to the home screen at once (a moment's grace if the mine is
+  // nearly drawn; if not, it fades in on its own).
+  await Promise.race([mineShown, new Promise((r) => setTimeout(r, 250))]);
   await fadeBoot();
   bootProgress(1);
   boot?.remove();
@@ -3136,8 +3128,11 @@ async function init() {
     refreshWallet();
     if (missed && (missed.gold || missed.diamonds)) toast(`Blast haul collected: ${describeReward(missed)}`);
   }
-  // Android app: Google's ad consent form (where required), then AdMob loads its first ads.
-  initAds();
+  // Android app: Google's ad consent form (where required), then AdMob loads its
+  // first ads. Loading an ad spins up a whole extra web page inside the phone,
+  // which made the home screen stutter right as the loader faded. So it waits
+  // until the cart's arrival has played and the phone is idle.
+  setTimeout(() => (window.requestIdleCallback ? requestIdleCallback(() => initAds(), { timeout: 3000 }) : initAds()), 4500);
   // New players get the hands-on practice mine first (the video is in Settings).
   if (!localStorage.getItem(SEEN_HOWTO)) openPractice();
   else if (player.isNew) {
