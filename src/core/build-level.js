@@ -4,7 +4,7 @@ import { levelInfo } from './schedule.js';
 // Hard mines get a fixed number of tries to find a puzzle that needs the hardest
 // trick; after that the best puzzle found so far is used. A count (not a time
 // limit) keeps every level identical on every device.
-const MAX_ATTEMPTS = 1500;
+const MAX_ATTEMPTS = 500;
 
 export function buildLevel(level, mineKey = 0) {
   const info = levelInfo(level, mineKey);

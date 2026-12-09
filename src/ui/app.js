@@ -135,6 +135,34 @@ const waiting = new Map();
 // v2: levels after the layer mix change (a cached mine from before may have the old layer)
 const cacheKey = (level) => `minedoku.level.v2.${player.mineKey}.${level}`;
 
+// If the worker can't build a mine (it failed to load, crashed, or is taking far
+// too long), the mine is built on the page instead, so Play never hangs.
+const WORKER_PATIENCE_MS = 25000;
+function buildHere(name, level, key) {
+  return import('../core/build-level.js').then(({ buildLevel }) => {
+    const data = buildLevel(level, key);
+    levelCache.set(name, data);
+    try {
+      localStorage.setItem(cacheKey(name), JSON.stringify(data));
+    } catch {}
+    return data;
+  });
+}
+function rescueWaiting(reason) {
+  try {
+    worker?.terminate();
+  } catch {}
+  worker = null;
+  const jobs = [...waiting.entries()];
+  waiting.clear();
+  jobs.forEach(([name, { level, key, cbs }]) =>
+    buildHere(name, level, key).then(
+      (data) => cbs.forEach(([resolve]) => resolve(data)),
+      (err) => cbs.forEach(([, reject]) => reject(err || new Error(reason))),
+    ),
+  );
+}
+
 function getWorker() {
   if (worker) return worker;
   try {
@@ -142,20 +170,50 @@ function getWorker() {
     worker.onmessage = (e) => {
       const { level, id, data, error } = e.data;
       const name = id ?? level;
-      const cbs = waiting.get(name) || [];
+      const job = waiting.get(name);
       waiting.delete(name);
+      if (!job) return;
+      clearTimeout(job.timer);
       if (data) {
         levelCache.set(name, data);
         try {
           localStorage.setItem(cacheKey(name), JSON.stringify(data));
         } catch {}
+        job.cbs.forEach(([resolve]) => resolve(data));
+      } else {
+        // the worker gave up: try once more on the page
+        buildHere(name, job.level, job.key).then(
+          (d) => job.cbs.forEach(([resolve]) => resolve(d)),
+          () => job.cbs.forEach(([, reject]) => reject(new Error(error))),
+        );
       }
-      cbs.forEach(([resolve, reject]) => (data ? resolve(data) : reject(new Error(error))));
     };
+    worker.onerror = () => rescueWaiting('worker failed');
+    worker.onmessageerror = () => rescueWaiting('worker message failed');
   } catch {
     worker = null;
   }
   return worker;
+}
+
+// Asks the worker for a mine (or builds it here if there's no worker).
+function requestBuild(name, level, key, message) {
+  return new Promise((resolve, reject) => {
+    const w = getWorker();
+    if (!w) {
+      buildHere(name, level, key).then(resolve, reject);
+      return;
+    }
+    if (!waiting.has(name)) {
+      const job = { level, key, cbs: [] };
+      job.timer = setTimeout(() => {
+        if (waiting.get(name) === job) rescueWaiting('worker too slow');
+      }, WORKER_PATIENCE_MS);
+      waiting.set(name, job);
+      w.postMessage(message);
+    }
+    waiting.get(name).cbs.push([resolve, reject]);
+  });
 }
 
 function fetchLevel(level) {
@@ -168,23 +226,7 @@ function fetchLevel(level) {
       return Promise.resolve(data);
     } catch {}
   }
-  return new Promise((resolve, reject) => {
-    const w = getWorker();
-    if (!w) {
-      // No worker support: build on the main thread.
-      import('../core/build-level.js').then(({ buildLevel }) => {
-        const data = buildLevel(level, player.mineKey);
-        levelCache.set(level, data);
-        resolve(data);
-      }, reject);
-      return;
-    }
-    if (!waiting.has(level)) {
-      waiting.set(level, []);
-      w.postMessage({ level, key: player.mineKey });
-    }
-    waiting.get(level).push([resolve, reject]);
-  });
+  return requestBuild(level, level, player.mineKey, { level, key: player.mineKey });
 }
 
 // A Daily Dig or boss mine: the same puzzle for everyone (see challenges.js).
@@ -199,22 +241,7 @@ function fetchSpecial(plan) {
       return Promise.resolve(data);
     } catch {}
   }
-  return new Promise((resolve, reject) => {
-    const w = getWorker();
-    if (!w) {
-      import('../core/build-level.js').then(({ buildLevel }) => {
-        const data = buildLevel(plan.level, plan.key);
-        levelCache.set(name, data);
-        resolve(data);
-      }, reject);
-      return;
-    }
-    if (!waiting.has(name)) {
-      waiting.set(name, []);
-      w.postMessage({ level: plan.level, key: plan.key, id: name });
-    }
-    waiting.get(name).push([resolve, reject]);
-  });
+  return requestBuild(name, plan.level, plan.key, { level: plan.level, key: plan.key, id: name });
 }
 
 // Drops cached mines from older versions and from levels already cleared.
@@ -929,7 +956,28 @@ async function startSpecial(plan) {
   return startLevel(plan.level, plan);
 }
 
+// Any failure while opening a mine shows a way out instead of leaving the
+// loading screen up: the cached mine is dropped and the player can try again.
 async function startLevel(levelNumber, special = null) {
+  try {
+    return await openLevel(levelNumber, special);
+  } catch (err) {
+    console.error('startLevel failed', err);
+    const name = special ? special.id : player.level;
+    levelCache.delete(name);
+    try {
+      localStorage.removeItem(cacheKey(name));
+    } catch {}
+    session?.stopTimer?.();
+    session = null;
+    disposeMine();
+    document.body.classList.remove('on-landing');
+    document.body.classList.add('in-game');
+    app.innerHTML = `<section class="loading stuck-mine"><p>This mine caved in while loading.</p><div class="stuck-actions"><button class="primary" data-action="retry-level">Try again</button><button data-action="home">Home</button></div></section>`;
+    reveal();
+  }
+}
+async function openLevel(levelNumber, special = null) {
   // Cleared mines can't be played again: it's always the player's own level.
   if (!special) levelNumber = player.level;
   // fetch the cleared-mine scene's code while the player thinks, so it's ready at the end
@@ -2311,6 +2359,9 @@ async function goNext({ home = false } = {}) {
 
 async function onAction(action, target) {
   switch (action) {
+    case 'retry-level':
+      startLevel(player.level);
+      break;
     case 'home':
       if (riding) return;
       if (modal.open) modal.close();

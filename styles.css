@@ -6912,3 +6912,8 @@ dialog button.x-gold:disabled { opacity: 0.5; }
 .reveal.open .rv-glow { animation: rv-beam 1.6s ease-out forwards; transform-box: fill-box; transform-origin: 50% 100%; }
 @keyframes rv-beam { 0% { opacity: 0; transform: scaleY(0.2); } 25% { opacity: 1; transform: scaleY(1.05); } 100% { opacity: 0.7; transform: scaleY(1); } }
 @media (prefers-reduced-motion: reduce) { .reveal.open .rv-glow { animation: none; opacity: 0.7; } }
+
+/* A mine that failed to load: a way out instead of a stuck screen. */
+.stuck-mine { display: grid; place-items: center; align-content: center; gap: 16px; min-height: 100dvh; text-align: center; font-family: var(--game); color: #fff4dd; }
+.stuck-mine p { margin: 0; font-size: 1.3rem; }
+.stuck-actions { display: flex; gap: 12px; }
