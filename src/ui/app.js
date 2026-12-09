@@ -1184,6 +1184,8 @@ function renderGame() {
         ${newFind ? `<p class="new-find"><span class="mystery">?</span><span>Something new is buried here</span></p>` : ''}
       </div>
 
+      <div class="vein-shelf" id="vein-shelf" style="--n:${game.size}" aria-label="Treasures still to find"></div>
+
       <div class="tool-row">
         <button class="tool-btn undo" data-action="undo" aria-label="Undo"><span class="ui-icon">${UNDO_ICON}</span></button>
         <button class="tool-btn compass" data-action="compass" aria-label="Use a Compass">
@@ -1288,7 +1290,96 @@ function paintBoard() {
     }
     if (el.disabled !== solved) el.disabled = solved;
   });
+  paintShelf();
   saveSession();
+}
+
+// The treasure shelf under the board (Hasan 2026-12-09, option C): one slot per
+// colour. A slot fills with its treasure once it is dug up, the treasure flying
+// down from its box into the slot. Tapping a slot makes that colour glow.
+function veinOrder(game) {
+  const seen = [];
+  for (const r of game.regions) if (!seen.includes(r)) seen.push(r);
+  return seen;
+}
+function paintShelf() {
+  const shelf = document.getElementById('vein-shelf');
+  if (!shelf || !session) return;
+  const { game, marks } = session;
+  const order = veinOrder(game);
+  if (shelf.childElementCount !== order.length) {
+    shelf.innerHTML = order
+      .map((r) => `<button class="vslot" data-action="vein-glow" data-vein="${r}" style="--c:${VEIN_COLOURS[game.veinColours[r]].fill}" aria-label="Show this colour"></button>`)
+      .join('');
+  }
+  order.forEach((r, k) => {
+    const slot = shelf.children[k];
+    const at = marks.findIndex((m, i) => m === DUG && game.regions[i] === r);
+    const found = at >= 0;
+    if (slot.classList.contains('found') === found) return;
+    slot.classList.toggle('found', found);
+    slot.classList.remove('pop');
+    if (!found) {
+      slot.innerHTML = '';
+      slot.setAttribute('aria-label', 'Show this colour');
+      return;
+    }
+    const icon = document.querySelector(`#board .cell[data-cell="${at}"] .item-icon`);
+    slot.innerHTML = `<span class="vs-art">${icon ? icon.innerHTML : ''}</span>`;
+    slot.setAttribute('aria-label', `${ITEM_BY_ID[game.veinItems[r]].name} found`);
+    // Restoring a saved mine fills the shelf quietly; a fresh find flies in.
+    if (shelf.dataset.ready) flyToSlot(at, slot);
+    else slot.classList.add('settled');
+  });
+  shelf.dataset.ready = '1';
+}
+function flyToSlot(cellIndex, slot) {
+  const cell = document.querySelector(`#board .cell[data-cell="${cellIndex}"]`);
+  const img = cell?.querySelector('img');
+  if (!img || calm()) {
+    slot.classList.add('pop');
+    return;
+  }
+  slot.classList.add('waiting');
+  setTimeout(() => {
+    const a = cell.getBoundingClientRect();
+    const b = slot.getBoundingClientRect();
+    const fly = img.cloneNode();
+    fly.className = 'vs-fly';
+    const size = Math.min(a.width, a.height) * 0.8;
+    Object.assign(fly.style, { left: `${a.left + a.width / 2 - size / 2}px`, top: `${a.top + a.height / 2 - size / 2}px`, width: `${size}px`, height: `${size}px` });
+    document.body.appendChild(fly);
+    const dx = b.left + b.width / 2 - (a.left + a.width / 2);
+    const dy = b.top + b.height / 2 - (a.top + a.height / 2);
+    const s = (b.width * 0.8) / size;
+    const anim = fly.animate(
+      [
+        { transform: 'translate(0, 0) scale(1) rotate(0deg)' },
+        { transform: `translate(${dx * 0.45}px, ${dy * 0.45 - 60}px) scale(${(1 + s) / 2 + 0.25}) rotate(-12deg)`, offset: 0.45 },
+        { transform: `translate(${dx}px, ${dy}px) scale(${s}) rotate(0deg)` },
+      ],
+      { duration: 650, easing: 'cubic-bezier(0.45, 0, 0.3, 1)' },
+    );
+    const land = () => {
+      fly.remove();
+      slot.classList.remove('waiting');
+      slot.classList.add('pop');
+    };
+    anim.onfinish = land;
+    anim.oncancel = land;
+  }, 380);
+}
+function glowVein(r) {
+  if (!session) return;
+  const cells = document.querySelectorAll('#board .cell');
+  session.game.regions.forEach((reg, i) => {
+    const el = cells[i];
+    if (!el || reg !== r) return;
+    el.classList.remove('vein-hi');
+    void el.offsetWidth;
+    el.classList.add('vein-hi');
+    setTimeout(() => el.classList.remove('vein-hi'), 1300);
+  });
 }
 
 
@@ -2615,6 +2706,9 @@ async function onAction(action, target) {
   if (action?.startsWith('pet-')) return petAction(action, target);
   if (!session) return;
   switch (action) {
+    case 'vein-glow':
+      glowVein(Number(target.dataset.vein));
+      break;
     case 'undo':
       return undo();
     case 'restart':
