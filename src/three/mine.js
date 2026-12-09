@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from '../vendor/three/RoomEnvironment.js';
 import { makeMiner } from './miner-rig.js';
 import { makeCanary } from './canary.js';
+import { makeFlyingCanary } from './canary-flight.js';
 import { buildTunnel, shellPoint } from './tunnel.js';
 import { makeRenderer, governor } from './quality.js';
 import { rockTexture, gravelTexture, timberTexture } from './textures.js';
@@ -464,7 +465,8 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
   let canary = null;
   let petPath = null;
   if (pet) {
-    canary = makeCanary(pet, { lite: true });
+    const style = petStyle || 'glide';
+    canary = style === 'shoulder' ? makeCanary(pet, { lite: true }) : makeFlyingCanary(pet, { lite: true });
     const perch = new THREE.Group(); // holds the size and place (the bird animates its own scale)
     // top of the helmet (the lamp's light cone is left out of the measure)
     const box = new THREE.Box3();
@@ -473,15 +475,15 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
     const top = box.max.y;
     const sh = { x: 0.22, y: top - 0.4, z: 0.1 }; // his right shoulder (he faces -z)
     perch.rotation.y = Math.PI; // same way as the miner
-    const style = petStyle || 'hover';
     if (style === 'shoulder') {
       perch.scale.setScalar(0.11);
       perch.position.set(sh.x, sh.y, sh.z);
       canary.setMode('perch');
     } else {
-      perch.scale.setScalar(0.12);
+      perch.scale.setScalar(0.135);
+      perch.rotation.y = Math.PI + 0.55; // heading down the track, turned a little so its side shows
       canary.setMode(style === 'glide' ? 'glide' : 'hover');
-      const base = new THREE.Vector3(sh.x + 0.08, sh.y + 0.22, sh.z + 0.05);
+      const base = new THREE.Vector3(sh.x + 0.2, sh.y + 0.16, sh.z + 0.05);
       perch.position.copy(base);
       petPath = (t) => {
         if (style === 'circle') {
@@ -492,7 +494,7 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
           perch.rotation.z = 0.25;
         } else if (style === 'glide') {
           // drifts in a lazy figure of eight beside his head
-          perch.position.set(base.x + Math.sin(t * 0.7) * 0.14, base.y + Math.sin(t * 1.4) * 0.05, base.z + Math.sin(t * 0.35) * 0.06);
+          perch.position.set(base.x + Math.sin(t * 0.7) * 0.07, base.y + Math.sin(t * 1.4) * 0.05, base.z + Math.sin(t * 0.35) * 0.06);
           perch.rotation.z = Math.cos(t * 0.7) * 0.25;
         } else {
           // hovers on the spot like a hummingbird, bobbing gently

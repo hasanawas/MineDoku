@@ -58,7 +58,7 @@ export const STAGE_LOOKS = {
   crystal: { body: 0xbfefff, belly: 0xf2fdff, wing: 0x8fdcff, tip: 0x4a9bff, beak: 0xffd447, cheek: 0xffb3e6, head: 0.4, fluff: 0.8, tail: 1.4, wingSize: 1.15, crystal: true, crown: true },
 };
 
-function featherMat(color, look, lite, { part = 'body' } = {}) {
+export function featherMat(color, look, lite, { part = 'body' } = {}) {
   const tex = feathers();
   if (look.metal) {
     return new THREE.MeshPhysicalMaterial({ color, map: tex, bumpMap: tex, bumpScale: 0.35, metalness: 0.85, roughness: part === 'belly' ? 0.34 : 0.26, clearcoat: lite ? 0 : 0.7, clearcoatRoughness: 0.2, envMapIntensity: 1.6 });
@@ -81,11 +81,11 @@ function featherMat(color, look, lite, { part = 'body' } = {}) {
   });
 }
 
-const sphere = (r, mat, seg = 32) => new THREE.Mesh(new THREE.SphereGeometry(r, seg, Math.round(seg * 0.75)), mat);
+export const sphere = (r, mat, seg = 32) => new THREE.Mesh(new THREE.SphereGeometry(r, seg, Math.round(seg * 0.75)), mat);
 
 // One feather blade: a flattened, pointed ellipsoid, rooted at the origin and
 // running along -y.
-function blade(len, width, mat) {
+export function blade(len, width, mat) {
   const geo = new THREE.SphereGeometry(1, 18, 12);
   const pos = geo.attributes.position;
   for (let i = 0; i < pos.count; i++) {
