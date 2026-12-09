@@ -6956,3 +6956,9 @@ dialog button.x-gold:disabled { opacity: 0.5; }
   width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center;
   font-size: 2rem; color: #fff; background: #1ea862; border: 3px solid #0b4a2a;
 }
+
+/* Shown on the loading screen if a mine takes more than 10 s. */
+.stuck-restart {
+  position: fixed; left: 50%; bottom: calc(40px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+  z-index: 170; animation: x-rails-in 0.4s ease-out both;
+}

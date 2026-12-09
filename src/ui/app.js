@@ -561,9 +561,40 @@ function openSettings() {
     <p class="muted credits">Miner's face: "Infinite" head scan by Lee Perry-Smith, CC BY 3.0</p>
     <p class="muted credits">Music: "Gem" (Crystal Caverns) by Tsorthan Grove, CC0</p>
     <div class="win-actions">
-      <button class="ghost" data-action="howto">How to play</button>
+      ${session && !session.solved && !session.special ? '<button class="ghost" data-action="restart-level">Restart level</button>' : '<button class="ghost" data-action="howto">How to play</button>'}
       <button class="primary" data-action="close-modal">Done</button>
     </div>`);
+}
+
+// Restart level: clears every cross, find and Treasure Map reveal and builds the
+// mine fresh. Hearts already lost stay lost, so it can't be used to win lives back.
+function confirmRestart() {
+  openModal(`
+    <h2>Restart level ${session?.levelNumber ?? player.level}?</h2>
+    <p class="muted">Your crosses and finds on this level are cleared and the mine is dug out fresh. Hearts you've lost stay lost.</p>
+    <div class="win-actions">
+      <button class="ghost" data-action="settings">Keep playing</button>
+      <button class="primary" data-action="restart-yes">Restart</button>
+    </div>`);
+}
+function restartLevel() {
+  const lv = player.level;
+  const lives = session ? session.lives : null;
+  session?.stopTimer?.();
+  session = null;
+  clearSession(lv);
+  if (lives !== null && lives < LIVES_PER_LEVEL) {
+    // keep the hearts: a blank save that remembers only the lives
+    try {
+      localStorage.setItem(sessionKey(lv), JSON.stringify({ restart: true, lives }));
+    } catch {}
+  }
+  levelCache.delete(lv);
+  try {
+    localStorage.removeItem(cacheKey(lv));
+  } catch {}
+  if (modal.open) modal.close();
+  startLevel(lv);
 }
 
 // Settings: the player's unique username and a box for their own name.
@@ -1004,7 +1035,26 @@ async function openLevel(levelNumber, special = null) {
     parkMine();
     if (!curtainCovered()) await cover();
   }
-  const { d: data, err } = await building;
+  // If the mine still isn't ready after 10 s, offer a way out on the loading screen.
+  const stuckBtn = setTimeout(() => {
+    const b = document.createElement('button');
+    b.className = 'stuck-restart primary';
+    b.textContent = 'Restart level';
+    b.addEventListener('click', () => {
+      b.disabled = true;
+      levelCache.delete(special ? special.id : levelNumber);
+      try {
+        localStorage.removeItem(cacheKey(special ? special.id : levelNumber));
+      } catch {}
+      if (waiting.size) rescueWaiting('player restart');
+      else location.reload();
+    });
+    document.body.appendChild(b);
+  }, 10000);
+  const { d: data, err } = await building.finally(() => {
+    clearTimeout(stuckBtn);
+    document.querySelector('.stuck-restart')?.remove();
+  });
   clearTimeout(slow);
   if (err) {
     disposeMine();
@@ -1037,6 +1087,7 @@ async function openLevel(levelNumber, special = null) {
     livesLost: 0,
   };
   const saved = loadSession(special?.id || levelNumber);
+  if (saved?.restart && saved.lives > 0) session.lives = saved.lives;
   if (saved && saved.marks?.length === n && saved.lives > 0) {
     session.marks = saved.marks;
     session.revealed = new Set(saved.revealed || []);
@@ -2361,6 +2412,10 @@ async function goNext({ home = false } = {}) {
 
 async function onAction(action, target) {
   switch (action) {
+    case 'restart-level':
+      return confirmRestart();
+    case 'restart-yes':
+      return restartLevel();
     case 'retry-level':
       startLevel(player.level);
       break;
