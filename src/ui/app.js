@@ -2949,11 +2949,12 @@ const boot = document.getElementById('boot');
 // 1 second is added". So the logo plays slow enough to see the pickaxe swing,
 // and nothing heavy runs while anything on the loader moves: building the 3D
 // mine stalls the phone's graphics chip too (its shaders compile there), which
-// froze the loader mid-move. Now the bar fills (2.4 s), sparkles, and the whole
+// froze the loader mid-move. Now the bar fills (2.7 s), sparkles, and the whole
 // loader rests perfectly still on "100%" while the mine is built behind it, then
 // fades straight into the drawn mine (never into a dark screen).
-const LOGO_RATE = 2.2;
-const BAR_RATE = 2.5;
+// Logo at 1.5x (was 2.2): Hasan wants the pickaxe's whole swing to flow smoothly.
+const LOGO_RATE = 1.5;
+const BAR_RATE = 2.2;
 const BAR_WRITTEN = 6000;
 const BOOT_MIN = 3650 / LOGO_RATE;
 const BOOT_FADE = 300;
