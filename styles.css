@@ -5502,9 +5502,12 @@ body.on-landing .topbar {
   padding: 4px 14px 4px 6px;
   border-radius: 999px;
   font-family: var(--game);
-  font-size: 0.85rem;
+  font-size: min(0.85rem, 3.3vw);
   color: #fff3c4;
   white-space: nowrap;
+  max-width: calc(100vw - 24px);
+  overflow: hidden;
+  text-overflow: ellipsis;
   background: linear-gradient(#d0541c, #8a2a0a);
   border: 2px solid #3a1004;
   box-shadow: 0 3px 0 #3a1004, 0 0 16px rgba(255, 120, 40, 0.45);
@@ -6419,7 +6422,7 @@ body.on-landing .top-wallet {
 /* Side buttons on the home screen: round wooden badges with a picture and a word. */
 .x-rail {
   position: fixed;
-  top: calc(env(safe-area-inset-top, 0px) + 104px);
+  top: var(--rail-top, calc(env(safe-area-inset-top, 0px) + 104px));
   z-index: 5;
   display: flex;
   flex-direction: column;
@@ -6494,11 +6497,13 @@ body.on-landing .top-wallet {
   89% { transform: rotate(-6deg); }
 }
 @keyframes x-pulse { 50% { transform: scale(1.2); } }
-@media (max-height: 700px) {
-  .x-rail { top: calc(env(safe-area-inset-top, 0px) + 96px); gap: 6px; }
-  .xr-btn { width: 54px; padding: 4px 0; }
-  .xr-icon svg { width: 28px; height: 28px; }
-}
+/* Less room (short phone, big text): smaller buttons, then tighter still. */
+.x-rails.tight .x-rail { gap: 6px; }
+.x-rails.tight .xr-btn { width: 54px; padding: 4px 0 3px; border-radius: 15px; }
+.x-rails.tight .xr-icon svg { width: 28px; height: 28px; }
+.x-rails.tighter .xr-btn { width: 48px; }
+.x-rails.tighter .xr-icon svg { width: 24px; height: 24px; }
+.x-rails.tighter .xr-word { font-size: 0.62rem; }
 @media (prefers-reduced-motion: reduce) {
   .xr-icon, .xr-dot, .xr-count, .x-rails { animation: none !important; }
 }

@@ -43,7 +43,7 @@ import { commentate, preloadVoice } from '../services/voice.js';
 import { howToHtml, mountWalkthrough } from './tutorial.js';
 import { practiceHtml, mountPractice } from './practice.js';
 import { cover, reveal, transition, curtainNote, curtainCovered } from './curtain.js';
-import { setupExtras, railsHtml, refreshRails, extrasAction, maybeDailyWelcome, payLastWeek, scheduleMystery, watchExtraAd } from './extras.js';
+import { setupExtras, railsHtml, refreshRails, placeRails, extrasAction, maybeDailyWelcome, payLastWeek, scheduleMystery, watchExtraAd } from './extras.js';
 import {
   dayKey, weekKey, isWeekend, GOLD_RUSH, recordClear, record, earnChest, completeSpecial, startBossTry, bossTriesLeft,
   specialTreasureLevel, extraAdsLeft, addTokens, isOpen, weekState, currentEvent,
@@ -349,6 +349,8 @@ function renderHomeNow() {
       </div>
     </section>
   `;
+  requestAnimationFrame(() => placeRails());
+  document.fonts?.ready.then(() => placeRails());
   selectStation(level);
   mountMine();
   scheduleMystery();

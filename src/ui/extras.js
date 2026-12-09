@@ -124,7 +124,33 @@ export function railsHtml() {
 export function refreshRails() {
   const host = document.getElementById('x-rails');
   if (host) host.innerHTML = railsHtml();
+  placeRails();
 }
+
+// Keeps the side buttons clear of everything else on the home screen: they
+// start below the top bar and the season ribbon, and get smaller (then tighter)
+// when the phone is short or the text is scaled up, so they never reach the
+// Double tap hint or the bottom buttons.
+export function placeRails() {
+  const host = document.getElementById('x-rails');
+  if (!host) return;
+  host.classList.remove('tight', 'tighter');
+  const bar = document.querySelector('.topbar');
+  const rib = document.querySelector('.season-ribbon');
+  let top = 0;
+  for (const el of [bar, rib]) if (el) top = Math.max(top, el.getBoundingClientRect().bottom);
+  host.style.setProperty('--rail-top', `${Math.round(top + 16)}px`);
+  const floor = Math.min(
+    ...[document.getElementById('tap-hint'), document.querySelector('.landing-bar')]
+      .filter(Boolean)
+      .map((el) => el.getBoundingClientRect().top),
+    innerHeight,
+  ) - 10;
+  const lowest = () => Math.max(...[...host.querySelectorAll('.x-rail')].map((r) => r.getBoundingClientRect().bottom));
+  if (lowest() > floor) host.classList.add('tight');
+  if (lowest() > floor) host.classList.add('tighter');
+}
+addEventListener('resize', () => placeRails());
 // The gift timer on the home screen counts down.
 setInterval(() => {
   if (!ctx || !document.body.classList.contains('on-landing')) return;
