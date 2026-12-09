@@ -101,7 +101,7 @@ async function loadArt() {
 
 let player = null;
 // How the pet canary flies beside the miner: 'hover', 'glide', 'circle' or 'shoulder'.
-const PET_FLY = 'hover';
+const PET_FLY = 'glide';
 let session = null; // the level being played
 
 // A found treasure keeps its real colour, with a soft halo in its own colour
