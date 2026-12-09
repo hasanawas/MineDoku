@@ -55,10 +55,24 @@ test('rewarded ads are capped per day', () => {
   assert.equal(adsLeft(p, '2026-12-02').compass, AD_LIMITS.compassPerDay);
 });
 
-test('no interstitial ads for new players', () => {
+test('between-level ads start at level 30, every 2nd level, every level from 60, 3 minutes apart', () => {
   const p = newPlayer();
-  for (let l = 1; l < 12; l++) assert.equal(shouldShowInterstitial(p, l), false);
-  assert.equal(shouldShowInterstitial(p, 12), true);
+  const now = 10 * 60 * 1000;
+  for (let l = 1; l < 30; l++) assert.equal(shouldShowInterstitial(p, l, now), false);
+  assert.equal(shouldShowInterstitial(p, 30, now), true);
+  p.lastInterstitialLevel = 30;
+  p.lastInterstitialAt = now;
+  assert.equal(shouldShowInterstitial(p, 31, now + 4 * 60000), false);
+  assert.equal(shouldShowInterstitial(p, 32, now + 4 * 60000), true);
+  assert.equal(shouldShowInterstitial(p, 32, now + 60000), false, 'never twice in 3 minutes');
+  p.lastInterstitialLevel = 60;
+  assert.equal(shouldShowInterstitial(p, 61, now + 4 * 60000), true);
+});
+
+test('weekend Gold Rush pays 1.5x gold', () => {
+  const a = completeLevel(newPlayer(), { level: 1, time: 30, usedPowerUps: true, items: [] }).reward.gold;
+  const b = completeLevel(newPlayer(), { level: 1, time: 30, usedPowerUps: true, items: [], rush: 1.5 }).reward.gold;
+  assert.equal(b, Math.round(a * 1.5));
 });
 
 import { blastLoot, lootValue } from '../src/core/economy.js';

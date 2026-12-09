@@ -3,10 +3,11 @@
 import { buildLevel } from './build-level.js';
 
 self.onmessage = (e) => {
-  const { level, key } = e.data;
+  // `id` names a Daily Dig or boss mine (built from a stand-in level number).
+  const { level, key, id } = e.data;
   try {
-    self.postMessage({ level, data: buildLevel(level, key) });
+    self.postMessage({ level, id, data: buildLevel(level, key) });
   } catch (err) {
-    self.postMessage({ level, error: String(err) });
+    self.postMessage({ level, id, error: String(err) });
   }
 };

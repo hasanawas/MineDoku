@@ -78,12 +78,23 @@ export async function showRewarded(kind) {
   const title = {
     compass: 'Watch to earn a free Compass',
     life: 'Watch to get one more life',
-    doubleGold: 'Watch to double your gold',
+    doubleGold: 'Watch to double your loot',
     freeGold: 'Watch to get free gold',
     freeDiamond: 'Watch to get a free diamond',
     doubleDaily: 'Watch to open your daily chest again',
     doubleMythical: 'Watch to double your Mythical treasure',
-  }[kind];
+    wheel: 'Watch for another spin of the lucky wheel',
+    gift: 'Watch to open your free gift now',
+    chest: 'Watch to open this chest now',
+    mystery: 'Watch to open the mystery cart',
+    task: 'Watch to finish this task now',
+    track: 'Watch to jump one step on the weekly track',
+    boss: 'Watch for one more try at the boss mine',
+    streak: 'Watch to save your login streak',
+    special2x: 'Watch to double your reward',
+    achieve2x: 'Watch to double your trophy reward',
+    stuck: 'Watch for a free Compass',
+  }[kind] || 'Watch for a reward';
   return mockAd({ title, seconds: 5, skippable: false });
 }
 

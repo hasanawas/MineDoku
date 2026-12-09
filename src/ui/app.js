@@ -43,6 +43,13 @@ import { commentate, preloadVoice } from '../services/voice.js';
 import { howToHtml, mountWalkthrough } from './tutorial.js';
 import { practiceHtml, mountPractice } from './practice.js';
 import { cover, reveal, transition, curtainNote, curtainCovered } from './curtain.js';
+import { setupExtras, railsHtml, extrasAction, maybeDailyWelcome, payLastWeek, scheduleMystery, watchExtraAd } from './extras.js';
+import {
+  dayKey, weekKey, isWeekend, GOLD_RUSH, recordClear, record, earnChest, completeSpecial, startBossTry, bossTriesLeft,
+  specialTreasureLevel, extraAdsLeft, addTokens, isOpen, weekState, currentEvent,
+  streakMissed, dailyDigPlan, bossPlan,
+} from '../core/challenges.js';
+import { submitWeek } from '../services/leaderboard.js';
 
 const app = document.getElementById('app');
 const howto = document.getElementById('howto');
@@ -128,13 +135,14 @@ function getWorker() {
   try {
     worker = new Worker(new URL('../core/worker.js', import.meta.url), { type: 'module' });
     worker.onmessage = (e) => {
-      const { level, data, error } = e.data;
-      const cbs = waiting.get(level) || [];
-      waiting.delete(level);
+      const { level, id, data, error } = e.data;
+      const name = id ?? level;
+      const cbs = waiting.get(name) || [];
+      waiting.delete(name);
       if (data) {
-        levelCache.set(level, data);
+        levelCache.set(name, data);
         try {
-          localStorage.setItem(cacheKey(level), JSON.stringify(data));
+          localStorage.setItem(cacheKey(name), JSON.stringify(data));
         } catch {}
       }
       cbs.forEach(([resolve, reject]) => (data ? resolve(data) : reject(new Error(error))));
@@ -174,6 +182,36 @@ function fetchLevel(level) {
   });
 }
 
+// A Daily Dig or boss mine: the same puzzle for everyone (see challenges.js).
+function fetchSpecial(plan) {
+  const name = plan.id;
+  if (levelCache.has(name)) return Promise.resolve(levelCache.get(name));
+  const stored = localStorage.getItem(cacheKey(name));
+  if (stored) {
+    try {
+      const data = JSON.parse(stored);
+      levelCache.set(name, data);
+      return Promise.resolve(data);
+    } catch {}
+  }
+  return new Promise((resolve, reject) => {
+    const w = getWorker();
+    if (!w) {
+      import('../core/build-level.js').then(({ buildLevel }) => {
+        const data = buildLevel(plan.level, plan.key);
+        levelCache.set(name, data);
+        resolve(data);
+      }, reject);
+      return;
+    }
+    if (!waiting.has(name)) {
+      waiting.set(name, []);
+      w.postMessage({ level: plan.level, key: plan.key, id: name });
+    }
+    waiting.get(name).push([resolve, reject]);
+  });
+}
+
 // Drops cached mines from older versions and from levels already cleared.
 function pruneLevelCache() {
   const keep = `minedoku.level.v2.${player.mineKey}.`;
@@ -181,6 +219,12 @@ function pruneLevelCache() {
     const name = localStorage.key(k);
     if (!name?.startsWith('minedoku.level.')) continue;
     const level = Number(name.slice(keep.length));
+    const special = name.slice(keep.length);
+    if (/^(daily|boss)-/.test(special)) {
+      // keep only today's Daily Dig and this week's boss
+      if (special !== `daily-${dayKey()}` && special !== `boss-${weekKey()}`) localStorage.removeItem(name);
+      continue;
+    }
     if (!name.startsWith(keep) || level < player.level - 1) localStorage.removeItem(name);
   }
 }
@@ -285,6 +329,7 @@ function renderHomeNow() {
         <span class="tap-words">Double tap!</span>
       </p>
       ${seasonRibbon()}
+      <div id="x-rails" class="x-rails">${railsHtml()}</div>
       <div class="landing-bar home-tiles">
         <div class="home-tile tile-level">
           <button class="tile-level-main" data-action="track-home" id="station-label" aria-label="Your level"></button>
@@ -301,6 +346,7 @@ function renderHomeNow() {
   `;
   selectStation(level);
   mountMine();
+  scheduleMystery();
 }
 
 // This week's Mythical season, as a small ribbon under the top bar.
@@ -445,6 +491,8 @@ function disposeMine() {
 
 // The daily chest opens itself the first time a player starts a level each day.
 function openDailyChest() {
+  // A missed day can be saved with an ad on the calendar: leave it for the player.
+  if (adsEnabled() && streakMissed(player, today()) && extraAdsLeft(player, today(), 'streak') > 0) return;
   const got = claimDaily(player, today());
   if (!got) return;
   save();
@@ -571,7 +619,7 @@ const LAMP_ICON = `<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M10 9h12
 // The Lucky lamp is offered in mines that hold no Mythical yet, once Mythicals
 // are unlocked: watch an ad and a fragment is buried in this mine for sure.
 function lampOffer() {
-  if (!session || session.lamp || !adsEnabled()) return false;
+  if (!session || session.lamp || session.special || !adsEnabled()) return false;
   if (!MYTHICALS.some((m) => m.unlock <= session.levelNumber)) return false;
   if (session.game.veinItems.some(mythicalOf)) return false;
   return adsLeft(player, today()).luckyLamp > 0;
@@ -837,11 +885,11 @@ const sessionKey = (lv) => `minedoku.inprogress.${player.mineKey}.${lv}`;
 
 function saveSession() {
   if (!session || session.solved) return;
-  const { levelNumber, marks, revealed, lives, elapsed, usedPowerUps, lamp } = session;
+  const { levelNumber, marks, revealed, lives, elapsed, usedPowerUps, lamp, livesLost } = session;
   if (!marks.some((m) => m !== EMPTY) && elapsed < 5 && !lamp) return;
   try {
     // The treasures are saved too: the season or a Lucky lamp may have changed them.
-    localStorage.setItem(sessionKey(levelNumber), JSON.stringify({ marks, revealed: [...revealed], lives, elapsed, usedPowerUps, lamp, veinItems: session.game.veinItems }));
+    localStorage.setItem(sessionKey(session.special?.id || levelNumber), JSON.stringify({ marks, revealed: [...revealed], lives, elapsed, usedPowerUps, lamp, livesLost, veinItems: session.game.veinItems }));
   } catch {}
 }
 
@@ -862,9 +910,19 @@ document.addEventListener('visibilitychange', () => document.hidden && saveSessi
 
 // ---------- Game ----------
 
-async function startLevel(levelNumber) {
+// Daily Dig and boss mine: played like a level, paid by challenges.js.
+// A boss try is used when the mine starts (a saved try in progress carries on).
+async function startSpecial(plan) {
+  if (plan.kind === 'boss' && !loadSession(plan.id)) {
+    if (!startBossTry(player, plan.week)) return toast('No boss tries left this week');
+    await save();
+  }
+  return startLevel(plan.level, plan);
+}
+
+async function startLevel(levelNumber, special = null) {
   // Cleared mines can't be played again: it's always the player's own level.
-  levelNumber = player.level;
+  if (!special) levelNumber = player.level;
   // fetch the cleared-mine scene's code while the player thinks, so it's ready at the end
   setTimeout(() => threeOk && import('../three/haul.js').catch(() => {}), 2500);
   thumbs = { count: 0, at: -1e9 };
@@ -875,13 +933,13 @@ async function startLevel(levelNumber) {
   const info = levelInfo(levelNumber);
   // The tiles sweep in straight away while the mine is fetched (it's usually built already).
   const animate = !calm() && !document.getElementById('boot')?.isConnected;
-  const building = fetchLevel(levelNumber).then(
+  const building = (special ? fetchSpecial(special) : fetchLevel(levelNumber)).then(
     (d) => ({ d }),
     (err) => ({ err }),
   );
   let slow = 0;
   if (animate) {
-    slow = setTimeout(() => curtainNote(`Digging level ${levelNumber}`), 900);
+    slow = setTimeout(() => curtainNote(special ? (special.kind === 'boss' ? 'Digging out the boss mine' : "Digging today's puzzle") : `Digging level ${levelNumber}`), 900);
     // The mine holds its last frame while the curtain falls, so the phone's
     // full attention goes to a smooth fade.
     parkMine();
@@ -897,8 +955,11 @@ async function startLevel(levelNumber) {
     if (animate) reveal();
     return;
   }
-  // The Mythical in season this week drops more fragments.
-  const game = loadLevel(data, { season: seasonMythical(levelNumber) });
+  // The Mythical in season this week drops more fragments. Special mines show
+  // only treasures the player has unlocked, never a Mythical.
+  const game = special
+    ? loadLevel({ ...data, id: specialTreasureLevel(player.level), key: special.key })
+    : loadLevel(data, { season: seasonMythical(levelNumber) });
   const n = game.size * game.size;
   session = {
     levelNumber,
@@ -913,8 +974,10 @@ async function startLevel(levelNumber) {
     mapMode: false,
     elapsed: 0,
     solved: false,
+    special,
+    livesLost: 0,
   };
-  const saved = loadSession(levelNumber);
+  const saved = loadSession(special?.id || levelNumber);
   if (saved && saved.marks?.length === n && saved.lives > 0) {
     session.marks = saved.marks;
     session.revealed = new Set(saved.revealed || []);
@@ -922,6 +985,7 @@ async function startLevel(levelNumber) {
     session.elapsed = saved.elapsed || 0;
     session.usedPowerUps = saved.usedPowerUps || 0;
     session.lamp = !!saved.lamp;
+    session.livesLost = saved.livesLost || 0;
     if (saved.veinItems?.length === game.veinItems.length) game.veinItems = saved.veinItems;
   }
   // Each vein wears its treasure's colour (Emerald green, Ruby red, Sapphire blue).
@@ -948,7 +1012,9 @@ async function startLevel(levelNumber) {
   openDailyChest();
   // The layer is announced only on the two hardest layers; easier mines just show the level.
   const tier = DIFFICULTIES.indexOf(session.info.difficulty);
-  levelIntro(showsLayer(tier) ? session.info.difficulty.name : `Level ${levelNumber}`, tier);
+  levelIntro(special ? (special.kind === 'boss' ? 'Boss mine' : 'Daily Dig') : showsLayer(tier) ? session.info.difficulty.name : `Level ${levelNumber}`, tier);
+  watchForStuck();
+  if (special) return;
   // A mine holding a Mythical (or a fragment) shimmers orange as play starts.
   if (game.veinItems.some(mythicalOf)) setTimeout(() => mythicShimmer(), calm() ? 800 : 2100);
   // Get the next mine ready in the background.
@@ -959,7 +1025,7 @@ function renderGame() {
   setMusicScene(false);
   const { levelNumber, info, game } = session;
   // A treasure or Mythical that unlocks on this level is always buried in it.
-  const newFind = newAt(levelNumber) && game.veinItems.includes(newAt(levelNumber).id);
+  const newFind = !session.special && newAt(levelNumber) && game.veinItems.includes(newAt(levelNumber).id);
 
   app.innerHTML = `
     <section class="game">
@@ -967,7 +1033,7 @@ function renderGame() {
         <div class="hud-top">
           <button class="hud-btn" data-action="home" aria-label="Back to the mine"><span class="ui-icon">${UI.back}</span></button>
           <div class="hud-plaque li-tier-${DIFFICULTIES.indexOf(info.difficulty)}">
-            <span class="hud-level">Level <b>${levelNumber}</b></span>
+            ${session.special ? `<span class="hud-level"><b>${session.special.kind === 'boss' ? 'Boss mine' : 'Daily Dig'}</b></span>` : `<span class="hud-level">Level <b>${levelNumber}</b></span>`}
             ${showsLayer(DIFFICULTIES.indexOf(info.difficulty)) ? `<span class="hud-layer">${esc(info.difficulty.name)}</span>` : ''}
           </div>
           <span class="hud-timer" aria-label="Time"><span class="ui-icon">${CLOCK_ICON}</span><b id="timer">${formatTime(session.elapsed)}</b></span>
@@ -1002,6 +1068,7 @@ function renderGame() {
         <button class="tool-btn map" data-action="map" aria-label="Use a Treasure Map">
           <span class="item-icon">${MAP}</span><span class="badge" id="h-maps">${player.maps}</span>
         </button>
+        <button class="tool-btn stuck" data-action="stuck-compass" id="stuck-btn" hidden aria-label="Stuck? Watch an ad for a free Compass"><span class="item-icon">${COMPASS}</span><span class="stuck-word">Free</span><span class="badge ad">AD</span></button>
         ${lampOffer() ? `<button class="tool-btn lamp" data-action="lamp" id="lamp-btn" aria-label="Watch an ad to light the Lucky lamp: a Mythical fragment in this mine"><span class="ui-icon">${LAMP_ICON}</span><span class="badge ad">AD</span></button>` : ''}
       </div>
 
@@ -1138,7 +1205,11 @@ function setMarks(changes) {
   const real = changes.filter(([i, m]) => marks[i] !== m && !(session.revealed.has(i) && m !== DUG));
   if (!real.length) return;
   session.history.push(real.map(([i]) => [i, marks[i]]));
+  const crosses = real.filter(([i, m]) => m === RUBBLE && marks[i] === EMPTY).length;
+  if (crosses) noteTasks(record(player, 'cross', crosses));
   for (const [i, m] of real) marks[i] = m;
+  session.lastChangeAt = performance.now();
+  hideStuck();
   session.hint = null;
   saveSession();
   showHint();
@@ -1236,6 +1307,7 @@ function mythicalSub(id) {
 function wrongDig(i) {
   play('sad');
   session.lives--;
+  session.livesLost = (session.livesLost || 0) + 1;
   session.history = session.history.filter((step) => !step.some(([j]) => j === i));
   session.marks[i] = RUBBLE;
   session.hint = null;
@@ -1539,6 +1611,7 @@ function applyCompass() {
   save();
   refreshWallet();
   session.usedPowerUps++;
+  noteTasks(record(player, 'compass'));
   session.hint = h;
   applyHint();
   session.hint = null;
@@ -1760,11 +1833,88 @@ function blastCell(game) {
   return game.solution.reduce((best, i) => (d(i) < d(best) ? i : best), game.solution[0]);
 }
 
+// A finished Daily Dig or boss mine: the treasure rain, then a reward screen
+// with its own payout. No ride: Home goes back to the mine.
+async function winSpecial() {
+  const plan = session.special;
+  clearSession(plan.id);
+  session.marks = session.marks.map((m) => (m === DUG ? DUG : RUBBLE));
+  paintBoard();
+  document.getElementById('board').classList.add('solved');
+  const pay = completeSpecial(player, plan) || { gold: 0, diamonds: 0 };
+  const tokensBefore = player.event?.tokens || 0;
+  const ev = plan.kind === 'boss' ? 'boss' : 'dailyDig';
+  noteTasks(record(player, ev));
+  const tokens = (player.event?.tokens || 0) - tokensBefore;
+  await save();
+  refreshWallet();
+  session.specialPay = pay;
+  session.collected = true;
+  const { game, elapsed } = session;
+  const finds = game.solution.map((i) => ITEM_BY_ID[game.veinItems[game.regions[i]]]);
+  await victoryRain(session.victoryWord, null);
+  const canDouble = (pay.gold || pay.diamonds) && adsEnabled() && extraAdsLeft(player, today(), 'special2x') > 0;
+  await openReward({
+    title: plan.kind === 'boss' ? 'Boss beaten!' : 'Daily Dig done!',
+    meta: `<span class="rw-chip rw-level">${plan.kind === 'boss' ? 'Boss mine' : 'Daily Dig'}</span><span class="rw-chip rw-time"><span class="ui-icon">${CLOCK_ICON}</span>${formatTime(elapsed)}</span>`,
+    finds: finds.map((f) => f.id),
+    gold: pay.gold,
+    gems: pay.diamonds,
+    notes: [
+      pay.gold || pay.diamonds ? `<span class="rw-badge gold">+${describeReward(pay)}</span>` : '<span class="rw-badge plain">Already collected</span>',
+      tokens ? `<span class="rw-badge event" style="--ev:${currentEvent().color}">+${tokens} ${esc(currentEvent().token)}s</span>` : '',
+    ].filter(Boolean),
+    actions: `
+      <button class="primary blast-button" data-action="special-home"><span class="ui-icon">${HOME_ICON}</span><span>Back to the mine</span></button>
+      <div class="rw-chips">${canDouble ? `<button class="rw-chip ad" data-action="ad-special-double"><span class="rw-ad-tag">AD</span>Reward ×2</button>` : ''}</div>`,
+  });
+  play('reward');
+  session.rewardShown = true;
+}
+
+// Daily tasks just finished by a move: a quick cheer.
+function noteTasks(done) {
+  if (!done?.length) return;
+  save();
+  setTimeout(() => {
+    play('reward');
+    toast(`Task done: ${done[0].text}! Claim it in Daily`);
+  }, 600);
+}
+
+// Stuck? After 30 seconds with no move, a glowing free Compass is offered for
+// an ad (once per mine, while the player still has ads left today).
+let stuckTimer = 0;
+function watchForStuck() {
+  clearInterval(stuckTimer);
+  const me = session;
+  if (!me) return;
+  me.lastChangeAt = performance.now();
+  stuckTimer = setInterval(() => {
+    if (session !== me || me.solved) return clearInterval(stuckTimer);
+    if (me.stuckOffered || me.intro || modal.open || document.hidden || me.mapMode) return;
+    if (performance.now() - me.lastChangeAt < 30000) return;
+    if (!adsEnabled() || extraAdsLeft(player, today(), 'stuck') <= 0) return clearInterval(stuckTimer);
+    me.stuckOffered = true;
+    const btn = document.getElementById('stuck-btn');
+    if (btn) {
+      btn.hidden = false;
+      play('hint');
+    }
+  }, 1000);
+}
+function hideStuck() {
+  const btn = document.getElementById('stuck-btn');
+  if (btn && !btn.hidden) btn.hidden = true;
+}
+
 async function checkWin() {
   if (session.solved || !isSolved(session.game, session.marks)) return;
   session.solved = true;
   session.mapMode = false;
   session.stopTimer();
+  hideStuck();
+  if (session.special) return winSpecial();
   clearSession(session.levelNumber);
   const wasReplay = session.levelNumber < player.level;
   const { levelNumber, info, game, elapsed, usedPowerUps } = session;
@@ -1778,7 +1928,18 @@ async function checkWin() {
     time: elapsed,
     usedPowerUps: usedPowerUps > 0,
     items: finds.map((f) => f.id),
+    rush: isWeekend() ? GOLD_RUSH : 1,
   });
+  // Daily tasks, the weekly track, event tokens, trophies and the leaderboard.
+  let chest = null;
+  let tokens = 0;
+  if (!wasReplay) {
+    const tokensBefore = player.event?.tokens || 0;
+    noteTasks(recordClear(player, { finds: finds.filter((f) => f.id !== 'dynamite').length, usedPowerUps: usedPowerUps > 0, livesLost: session.livesLost || 0, seconds: elapsed }));
+    tokens = (player.event?.tokens || 0) - tokensBefore;
+    chest = earnChest(player, levelNumber, Date.now());
+    submitWeek(weekKey(), weekState(player, weekKey()).levels, { title: player.title, crown: !!player.crown });
+  }
   // Dynamite is set at the treasure nearest the middle of the mine; it blows up
   // and collects any loose gold or gems in the 8 boxes around it.
   const dynamiteCell = blastCell(game);
@@ -1788,6 +1949,7 @@ async function checkWin() {
   await save();
   refreshWallet();
   session.reward = reward;
+  session.tokens = tokens;
   const myth = finds.map((f) => f.id).find(mythicalOf);
   const rained = victoryRain(session.victoryWord, myth ? mythicalOf(myth) : null);
   let blastOver;
@@ -1812,6 +1974,9 @@ async function checkWin() {
     notes: [
       wasReplay ? '<span class="rw-badge plain">Practice run, no rewards</span>' : '',
       reward.perfect ? '<span class="rw-badge gold">★ No power-ups bonus</span>' : '',
+      reward.rush ? '<span class="rw-badge gold">Weekend Gold Rush ×1.5</span>' : '',
+      chest ? '<span class="rw-badge gift">Bonus chest earned!</span>' : '',
+      tokens ? `<span class="rw-badge event" style="--ev:${currentEvent().color}">+${tokens} ${esc(currentEvent().token)}${tokens > 1 ? 's' : ''}</span>` : '',
       gift ? '<span class="rw-badge gift">Level gift added</span>' : '',
       newLayer ? `<span class="rw-badge layer">New layer: ${esc(newLayer.name)}</span>` : '',
       reward.found && !reward.found.completed ? `<span class="rw-badge myth">${esc(TREASURE_BY_ID[reward.found.id].name)} fragment ${reward.found.frags}/${FRAGMENTS_TO_COMPLETE}</span>` : '',
@@ -1822,7 +1987,7 @@ async function checkWin() {
       <button class="primary blast-button" data-action="next"><span class="item-icon">${ITEM_BY_ID.dynamite.icon}</span><span>${wasReplay ? `Back to level ${player.level}` : `Blast to level ${nextNumber}`}</span></button>
       <div class="rw-chips">
         <button class="rw-chip" data-action="home"><span class="ui-icon">${HOME_ICON}</span>Home</button>
-        ${!wasReplay && adsEnabled() && left.doubleGold > 0 ? `<button class="rw-chip ad" data-action="ad-double" id="ad-double"><span class="rw-ad-tag">AD</span>Gold ×2</button>` : ''}
+        ${!wasReplay && adsEnabled() && left.doubleGold > 0 ? `<button class="rw-chip ad" data-action="ad-double" id="ad-double"><span class="rw-ad-tag">AD</span>${reward.rush ? 'Gold ×3' : 'Loot ×2'}</button>` : ''}
         ${reward.mythical && adsEnabled() && left.doubleMythical > 0 ? `<button class="rw-chip ad myth" data-action="ad-double-mythical" id="ad-double-mythical"><span class="rw-ad-tag">AD</span>Mythical ×2</button>` : ''}
       </div>`,
     after: blastDone.then(() => {
@@ -2091,6 +2256,7 @@ async function goNext({ home = false } = {}) {
   }
   if (shouldShowInterstitial(player, next)) {
     player.lastInterstitialLevel = next;
+    player.lastInterstitialAt = Date.now();
     save();
     await showInterstitial();
   }
@@ -2105,7 +2271,7 @@ async function onAction(action, target) {
       if (riding) return;
       if (modal.open) modal.close();
       // Leaving a cleared mine still rides the rail, blasts and collects the haul.
-      if (session?.solved && !session.collected && session.levelNumber === player.level - 1) {
+      if (session?.solved && !session.special && !session.collected && session.levelNumber === player.level - 1) {
         // Still celebrating: ride home as soon as the Mine cleared screen is ready.
         if (!session.rewardShown) return void (session.wantsHome = true);
         return goNext({ home: true });
@@ -2172,17 +2338,49 @@ async function onAction(action, target) {
     }
     case 'ad-double': {
       target.disabled = true;
-      // The Mythical's payout has its own ×2 ad, so it isn't doubled here.
-      const amount = (session?.reward?.gold || 0) - (session?.reward?.mythical?.gold || 0);
+      // Doubles the whole haul (gold and diamonds, the blast loot too). The
+      // Mythical's payout has its own ×2 ad, so it isn't doubled here. During
+      // the weekend Gold Rush the mine already paid ×1.5, so this makes it ×3.
+      // Event tokens from the mine are doubled too.
+      const earned = session?.earned || { gold: 0, diamonds: 0 };
+      const amount = {
+        gold: Math.max(0, earned.gold - (session?.reward?.mythical?.gold || 0)),
+        diamonds: Math.max(0, earned.diamonds - (session?.reward?.mythical?.diamonds || 0)),
+      };
       const watched = await showRewarded('doubleGold');
       if (watched && rewardAdWatched(player, today(), 'doubleGold', amount)) {
+        if (session?.tokens) addTokens(player, session.tokens);
+        if (session?.earned) session.earned = { gold: earned.gold + amount.gold, diamonds: earned.diamonds + amount.diamonds };
         await save();
         refreshWallet();
         play('reward');
-        toast('Your gold has been doubled');
+        toast(`Loot doubled: +${describeReward(amount) || 'nothing'}`);
         document.getElementById('ad-double')?.remove();
       } else target.disabled = false;
       return;
+    }
+    case 'ad-special-double': {
+      target.disabled = true;
+      const pay = session?.specialPay;
+      if (pay && (await watchExtraAd('special2x'))) {
+        addReward(player, pay);
+        await save();
+        refreshWallet();
+        play('reward');
+        toast(`Doubled: +${describeReward(pay)}`);
+        target.remove();
+      } else target.disabled = false;
+      return;
+    }
+    case 'stuck-compass': {
+      hideStuck();
+      const watched = await watchExtraAd('stuck');
+      if (!watched || !session) return;
+      player.compasses++;
+      await save();
+      refreshWallet();
+      toast('Free Compass added');
+      return useCompass();
     }
     case 'ad-double-mythical': {
       target.disabled = true;
@@ -2212,6 +2410,9 @@ async function onAction(action, target) {
     }
     case 'next':
       return goNext();
+    case 'special-home':
+      closeReward();
+      return renderHome();
     case 'ad-life': {
       modal.close();
       const watched = await showRewarded('life');
@@ -2233,10 +2434,21 @@ async function onAction(action, target) {
     }
     case 'retry':
       if (modal.open) modal.close();
+      if (session?.special) {
+        const plan = session.special;
+        clearSession(plan.id);
+        session.solved = true;
+        if (plan.kind === 'boss' && bossTriesLeft(player, plan.week) <= 0) {
+          renderHome();
+          return extrasAction('x-weekly');
+        }
+        return startSpecial(plan);
+      }
       clearSession(session?.levelNumber ?? player.level);
       if (session) session.solved = true; // so leaving doesn't save the lost attempt
       return startLevel(session?.levelNumber ?? player.level);
   }
+  if (action?.startsWith('x-')) return extrasAction(action, target);
   if (!session) return;
   switch (action) {
     case 'undo':
@@ -2409,6 +2621,22 @@ async function init() {
   // finish (sparkle, then fade) is handed to the graphics chip now, before the
   // heavy building starts, so it lands on time however busy the phone gets.
   // If the mine is still being built when it's full, it fades in once drawn.
+  setupExtras({
+    player: () => player,
+    save,
+    toast,
+    openModal,
+    modal,
+    play,
+    showRewarded,
+    adsEnabled,
+    refreshWallet,
+    describeReward,
+    artUrl,
+    calm,
+    startSpecial,
+    icons: { gold: GOLD_ICON, diamond: DIAMOND_ICON, compass: COMPASS, map: MAP },
+  });
   const finished = finishBootBar();
   document.getElementById('player-name').textContent = displayName();
   renderHome();
@@ -2433,7 +2661,15 @@ async function init() {
   else if (player.isNew) {
     player.isNew = false;
     welcome();
-  }
+  } else maybeDailyWelcome();
+  // Last week's leaderboard place pays out once.
+  setTimeout(() => payLastWeek().catch(() => {}), 4000);
+  // Build today's Daily Dig and this week's boss mine in the background, so
+  // they open at once (the boss is a big mine and takes a few seconds).
+  setTimeout(() => {
+    if (isOpen(player, 'dailyDig')) fetchSpecial(dailyDigPlan(dayKey())).catch(() => {});
+    if (isOpen(player, 'boss')) setTimeout(() => fetchSpecial(bossPlan(weekKey())).catch(() => {}), 8000);
+  }, 12000);
 }
 
 init();
