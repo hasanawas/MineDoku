@@ -10,6 +10,12 @@ let musicBus = null;
 let musicTimer = null;
 let unlocked = false;
 
+// Silent while the game is out of sight: tab hidden or minimised, and on a
+// laptop/desktop also while another window has focus (Hasan 2026-12-09: sound
+// kept playing on his laptop with the tab not open).
+const desktop = () => matchMedia('(hover: hover) and (pointer: fine)').matches;
+const away = () => document.hidden || (desktop() && !document.hasFocus());
+
 function audio() {
   if (!ctx) {
     const AC = window.AudioContext || window.webkitAudioContext;
@@ -22,7 +28,7 @@ function audio() {
     musicBus.gain.value = 0;
     musicBus.connect(master);
   }
-  if (ctx.state === 'suspended') ctx.resume();
+  if (ctx.state === 'suspended' && !away()) ctx.resume();
   return ctx;
 }
 
@@ -374,13 +380,17 @@ export function initSound() {
     if (ac?.state === 'running') GESTURES.forEach((g) => window.removeEventListener(g, unlock, true));
   };
   GESTURES.forEach((g) => window.addEventListener(g, unlock, true));
-  document.addEventListener('visibilitychange', () => {
+  const sync = () => {
     if (!ctx) return;
-    if (document.hidden) ctx.suspend();
+    if (away()) ctx.suspend();
     else {
       ctx.resume();
       // if the phone refuses to resume without a tap, the next tap does it
       if (ctx.state !== 'running') GESTURES.forEach((g) => window.addEventListener(g, unlock, true));
     }
-  });
+  };
+  document.addEventListener('visibilitychange', sync);
+  window.addEventListener('blur', sync);
+  window.addEventListener('focus', sync);
+  window.addEventListener('pagehide', () => ctx?.suspend());
 }
