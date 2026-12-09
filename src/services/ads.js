@@ -121,11 +121,22 @@ let lib = null; // the AdMob plugin, once started
 let started = null;
 let canRequestAds = true;
 let privacyFormNeeded = false;
+// Why the last ad could not load, shown small in the "No ad" toast so we can
+// tell an AdMob "no fill" (code 3, normal for a new app) from a set-up problem.
+let lastAdError = '';
+const why = (e) => {
+  const code = e?.code ?? e?.errorCode;
+  const msg = String(e?.message || e?.errorMessage || e || '').slice(0, 80);
+  return code != null && code !== '' ? `code ${code}${msg ? `: ${msg}` : ''}` : msg;
+};
 
 // Start AdMob: Google's consent form first where needed (Europe, UK), then the SDK.
 export function initAds() {
   if (MODE !== 'admob') return Promise.resolve();
-  if (!started) started = startAdMob().catch(() => (lib = null));
+  if (!started) started = startAdMob().catch((e) => {
+    lastAdError = `start: ${why(e)}`;
+    lib = null;
+  });
   return started;
 }
 
@@ -162,13 +173,20 @@ function prepare(type) {
   const load = type === 'rewarded' ? lib.AdMob.prepareRewardVideoAd(opts) : lib.AdMob.prepareInterstitial(opts);
   ready[type] = load.then(
     () => true,
-    () => false,
+    (e) => {
+      lastAdError = why(e) || 'load failed';
+      return false;
+    },
   );
   return ready[type];
 }
 async function loaded(type) {
   await initAds();
-  if (!lib || !canRequestAds) return false;
+  if (!lib) return false;
+  if (!canRequestAds) {
+    lastAdError = 'consent: ads not allowed yet';
+    return false;
+  }
   if (!ready[type] || !(await ready[type])) await prepare(type);
   return ready[type];
 }
@@ -270,8 +288,14 @@ function hideNativeBanner() {
 function noAd() {
   const el = document.createElement('div');
   el.className = 'toast';
-  el.textContent = 'No ad ready right now. Try again in a minute.';
+  el.innerHTML = 'No ad ready right now. Try again in a minute.';
+  if (lastAdError) {
+    const small = document.createElement('small');
+    small.style.cssText = 'display:block;opacity:.65;font-size:.7rem;margin-top:2px';
+    small.textContent = lastAdError;
+    el.append(small);
+  }
   document.body.appendChild(el);
-  setTimeout(() => el.classList.add('out'), 2200);
-  setTimeout(() => el.remove(), 2700);
+  setTimeout(() => el.classList.add('out'), 4200);
+  setTimeout(() => el.remove(), 4700);
 }
