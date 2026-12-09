@@ -12,7 +12,7 @@ import { makeMiner } from './miner-rig.js';
 import { makeCanary } from './canary.js';
 import { makeFlyingCanary } from './canary-flight.js';
 import { buildTunnel, shellPoint } from './tunnel.js';
-import { makeRenderer, governor } from './quality.js';
+import { makeRenderer, governor, compileGently } from './quality.js';
 import { rockTexture, gravelTexture, timberTexture } from './textures.js';
 import { ancientChest, pharaohMask, dragonEgg, mountainCrown } from './mythicals.js';
 import { gemCubes, applyGemEnv } from './gems.js';
@@ -567,13 +567,9 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
   // while they are still hidden: compile() only looks at visible objects, so
   // they are shown for that one synchronous call and hidden again at once.
   function warmBlast() {
-    const hidden = [debris, ...haulPieces];
-    hidden.forEach((o) => (o.visible = true));
     try {
-      if (renderer.compileAsync) renderer.compileAsync(scene, camera).catch(() => {});
-      else renderer.compile(scene, camera);
+      compileGently(renderer, scene, camera, { hidden: true }).catch(() => {});
     } catch {}
-    hidden.forEach((o) => (o.visible = false));
   }
   function spawnHaul(centre) {
     if (!haulPieces.length) return;
@@ -866,7 +862,7 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
     if (running && !paused) raf = requestAnimationFrame(frame);
   };
   let paused = false;
-  (renderer.compileAsync ? renderer.compileAsync(scene, camera) : Promise.resolve()).then(start, start);
+  compileGently(renderer, scene, camera).then(start, start);
 
   return {
     canvas,

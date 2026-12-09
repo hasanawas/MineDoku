@@ -7,7 +7,7 @@ import { rockTexture, gravelTexture, timberTexture } from './textures.js';
 import { BUILDERS } from './models.js';
 import * as T from './treasure.js';
 import { gemCubes, applyGemEnv } from './gems.js';
-import { makeRenderer, governor } from './quality.js';
+import { makeRenderer, governor, compileGently } from './quality.js';
 
 export function createHaul(canvas, { gold = 0, gems = 0, finds = [], reduceMotion = false, bottomInset = () => 0 } = {}) {
   const { renderer, q: gfx } = makeRenderer(canvas, { alpha: true, shadows: true });
@@ -329,17 +329,14 @@ export function createHaul(canvas, { gold = 0, gems = 0, finds = [], reduceMotio
     markReady();
     begin();
   };
-  // The coins and gems that rain in are hidden until they fall, and compile()
-  // skips hidden things: show them for that one call so their shaders are
-  // ready too, instead of compiling (and hitching) as the first ones drop.
-  pieces.forEach((p) => (p.obj.visible = true));
+  // Shaders are built a few at a time (compileGently), the hidden coins and
+  // gems that rain in included, so neither this nor their first drop hitches.
   let compiled;
   try {
-    compiled = renderer.compileAsync ? renderer.compileAsync(scene, camera) : Promise.resolve(renderer.compile(scene, camera));
+    compiled = compileGently(renderer, scene, camera, { hidden: true });
   } catch {
     compiled = Promise.resolve();
   }
-  pieces.forEach((p) => (p.obj.visible = false));
   compiled.then(warm, warm);
 
   return {

@@ -2880,12 +2880,13 @@ howto.addEventListener('close', () => {
 // the logo has landed and holds still, so the animation never stutters.
 const boot = document.getElementById('boot');
 // The loader's CSS is written for a 6 s bar and a 3.6 s logo; index.html plays
-// it BOOT_RATE times faster. Hasan (2026-12-09) asked for less waiting, so the
-// bar is now full in about 2.6 s (it was 4 s at 1.5x).
-const BOOT_RATE = 2.4;
+// it BOOT_RATE times faster. Hasan (2026-12-09) asked for less waiting, twice:
+// the bar is now full in about 1.8 s, and the sparkle and fade after it are
+// shorter, so the whole loader is about 2.4 s (it was 3.4 s, and 5 s before).
+const BOOT_RATE = 3.3;
 const BAR_WRITTEN = 6000;
 const BOOT_MIN = 3600 / BOOT_RATE;
-const BOOT_FADE = 550;
+const BOOT_FADE = 300;
 const BAR_TOTAL = BAR_WRITTEN / BOOT_RATE;
 const barLeft = () => Math.max(150, BAR_TOTAL - (performance.now() - bootStart));
 const bootStart = performance.now();
@@ -2912,7 +2913,7 @@ function msUntilFull() {
   if (anim?.startTime == null) return barLeft();
   return Math.max(0, (250 + BAR_WRITTEN - (performance.now() - anim.startTime) * anim.playbackRate) / anim.playbackRate);
 }
-const SPARKLE_MS = 350;
+const SPARKLE_MS = 250;
 function finishBootBar() {
   if (!boot || calmBoot()) return Promise.resolve();
   const full = msUntilFull();

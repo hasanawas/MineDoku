@@ -5102,10 +5102,10 @@ body.on-landing .topbar {
    exact moment, even if the phone is still busy drawing the mine. */
 .boot.armed {
   pointer-events: none;
-  animation: boot-fade 0.5s ease var(--fade-in) both;
+  animation: boot-fade 0.3s ease var(--fade-in) both;
 }
 .boot.armed .boot-stage {
-  animation: boot-grow 0.5s ease var(--fade-in) both !important;
+  animation: boot-grow 0.3s ease var(--fade-in) both !important;
   animation-play-state: running !important;
 }
 @keyframes boot-fade {
