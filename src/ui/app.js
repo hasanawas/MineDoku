@@ -321,8 +321,53 @@ function toast(text) {
 
 function openModal(html) {
   modal.innerHTML = html;
+  // One box around the content, so the auto-fit can shrink it as a whole.
+  if (modal.children.length > 1) {
+    const wrap = document.createElement('div');
+    wrap.className = 'fit-box';
+    wrap.append(...modal.childNodes);
+    modal.append(wrap);
+  }
   if (!modal.open) modal.showModal();
+  fitModal();
+  // Pictures and 3D views fill in a moment later and can change the height.
+  const box = modal.firstElementChild;
+  const again = () => modal.firstElementChild === box && fitModal();
+  box?.querySelectorAll('img').forEach((img) => img.addEventListener('load', again, { once: true }));
+  setTimeout(again, 350);
+  setTimeout(again, 1200);
 }
+
+// Hasan: a pop-up that only runs a little past the phone screen must fit it
+// exactly, with no scrolling. Long lists (Shop, Book, Trophies...) still scroll.
+// We open every inner scroller, measure, and shrink the whole sheet to fit
+// when it is at most FIT_MAX taller than the screen.
+const FIT_MAX = 1.4;
+function fitModal() {
+  const box = modal.firstElementChild;
+  if (!box || !modal.open) return;
+  box.style.zoom = '';
+  box.classList.add('fit-open');
+  const ratio = () => modal.scrollHeight / Math.max(1, modal.clientHeight);
+  let r = ratio();
+  if (r <= 1.005) return;
+  if (r > FIT_MAX) {
+    box.classList.remove('fit-open');
+    return;
+  }
+  let z = 1;
+  for (let i = 0; i < 6 && r > 1.005; i++) {
+    z = Math.max(0.6, z / r - 0.004);
+    box.style.zoom = String(z);
+    r = ratio();
+  }
+  modal.scrollTop = 0;
+}
+// Skip while typing: the phone keyboard shrinks the screen and the form would shrink with it.
+addEventListener('resize', () => {
+  if (!modal.contains(document.activeElement) || !/^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName)) fitModal();
+});
+document.fonts?.ready?.then(() => fitModal());
 
 // ---------- Screen changes ----------
 

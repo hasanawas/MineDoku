@@ -6965,3 +6965,23 @@ dialog button.x-gold:disabled { opacity: 0.5; }
   border: 3px solid #5a2400; background: linear-gradient(#ffb03a, #ef6c10);
   box-shadow: 0 5px 0 #5a2400, 0 10px 20px rgba(0, 0, 0, 0.5); text-shadow: 0 2px 0 rgba(0, 0, 0, 0.35); cursor: pointer;
 }
+
+/* Auto-fit (fitModal in app.js): inner scrollers open up so the whole sheet
+   can be measured and shrunk to one screen. */
+.fit-open,
+.fit-open .x-scroll,
+.fit-open .book-scroll,
+.fit-open .shop-grid { max-height: none !important; overflow: visible !important; }
+
+/* Pet sheet, compact so it fits one phone screen (Hasan 2026-12-09). */
+.pet-sheet .pet-stage { height: min(24dvh, 210px); }
+.pet-sheet .pet-name { margin-top: 4px !important; }
+.pet-sheet .xc-row-btns { flex-wrap: nowrap; gap: 8px; margin: 8px 0 2px; }
+.pet-sheet .xc-row-btns button { font-size: 0.95rem; padding: 0.55rem 0.75rem; white-space: nowrap; }
+.pet-sheet h3 { margin: 8px 0 4px; }
+.pet-sheet .pet-gallery li { padding: 3px 2px 4px; }
+.pet-sheet .pet-gallery strong { font-size: 0.62rem; }
+.pet-sheet .pet-perks { text-align: left; font-size: 0.78rem; line-height: 1.3; }
+.pet-sheet .pet-perks li { margin-bottom: 2px; }
+.pet-sheet .win-actions { margin-top: 8px; }
+.pet-sheet .xc-row-btns button { flex: 1 1 0; min-width: 0; font-size: 0.85rem; padding: 0.55rem 0.4rem; justify-content: center; }
