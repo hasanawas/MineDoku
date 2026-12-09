@@ -6961,4 +6961,7 @@ dialog button.x-gold:disabled { opacity: 0.5; }
 .stuck-restart {
   position: fixed; left: 50%; bottom: calc(40px + env(safe-area-inset-bottom)); transform: translateX(-50%);
   z-index: 170; animation: x-rails-in 0.4s ease-out both;
+  font-family: var(--game); font-size: 1.25rem; color: #fff; padding: 12px 26px; border-radius: 18px;
+  border: 3px solid #5a2400; background: linear-gradient(#ffb03a, #ef6c10);
+  box-shadow: 0 5px 0 #5a2400, 0 10px 20px rgba(0, 0, 0, 0.5); text-shadow: 0 2px 0 rgba(0, 0, 0, 0.35); cursor: pointer;
 }
