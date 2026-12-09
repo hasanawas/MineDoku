@@ -6917,3 +6917,42 @@ dialog button.x-gold:disabled { opacity: 0.5; }
 .stuck-mine { display: grid; place-items: center; align-content: center; gap: 16px; min-height: 100dvh; text-align: center; font-family: var(--game); color: #fff4dd; }
 .stuck-mine p { margin: 0; font-size: 1.3rem; }
 .stuck-actions { display: flex; gap: 12px; }
+
+/* ---------- Help & report ---------- */
+.help { display: flex; flex-direction: column; gap: 12px; text-align: left; align-items: stretch; }
+.help h2 { text-align: center; }
+.help .win-actions { justify-content: center; }
+.help h2 { margin: 0; }
+.help-intro { margin: 0; }
+.help-types { display: flex; flex-wrap: wrap; gap: 8px; }
+.help-chip {
+  font-family: var(--game); font-size: 0.95rem; color: #fff4dd;
+  padding: 6px 14px; border-radius: 999px; border: 2px solid #2a1608;
+  background: linear-gradient(#6b4325, #3e2615); box-shadow: 0 3px 0 #2a1608; cursor: pointer;
+}
+.help-chip.on { background: linear-gradient(#ffcf4a, #e09a10); color: #3a1a06; border-color: #5a3000; }
+.help-box { display: flex; flex-direction: column; gap: 6px; }
+.help-box textarea {
+  font: inherit; font-size: 1rem; color: #3a2412; background: #fff8ea;
+  border: 2px solid #8a5a2e; border-radius: 12px; padding: 10px; resize: none; min-height: 96px;
+}
+.help-photo { display: flex; align-items: center; gap: 12px; }
+.help-add {
+  display: inline-flex; align-items: center; gap: 8px; cursor: pointer;
+  font-family: var(--game); color: #fff4dd; padding: 8px 14px; border-radius: 14px;
+  border: 2px dashed #c9a06a; background: rgba(255, 220, 170, 0.08);
+}
+.help-add-ic { font-size: 1.4rem; line-height: 1; color: #ffd23f; }
+.help-thumb { position: relative; width: 72px; height: 72px; }
+.help-thumb img { width: 100%; height: 100%; object-fit: cover; border-radius: 12px; border: 2px solid #c9a06a; }
+.help-x {
+  position: absolute; top: -8px; right: -8px; width: 26px; height: 26px; border-radius: 50%;
+  border: 2px solid #2a1608; background: #e64a3c; color: #fff; font-size: 1rem; line-height: 1; cursor: pointer;
+}
+.help-err { margin: 0; color: #ff8a7a; font-weight: 600; }
+.help-closed { margin: 0; }
+.help-done { align-items: center; text-align: center; }
+.help-done-ic {
+  width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center;
+  font-size: 2rem; color: #fff; background: #1ea862; border: 3px solid #0b4a2a;
+}

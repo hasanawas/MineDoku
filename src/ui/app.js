@@ -53,6 +53,7 @@ import { submitWeek } from '../services/leaderboard.js';
 import { stageOf, goldBonus, warns } from '../core/pet.js';
 import { setupPet, openPet, petAction } from './pet-ui.js';
 import { setupReveal, revealReward } from './reveal.js';
+import { setupHelp, openHelp, helpEvents } from './help.js';
 
 const app = document.getElementById('app');
 const howto = document.getElementById('howto');
@@ -554,6 +555,7 @@ function openSettings() {
     <div class="settings-links">
       <a href="privacy.html" target="_blank" rel="noopener">Privacy policy</a>
       ${privacyChoicesAvailable() ? '<button class="link-button" data-action="ad-privacy">Ad privacy choices</button>' : ''}
+      <button class="link-button" data-action="help">Help &amp; report</button>
       <button class="link-button" data-action="delete-data">Delete my data</button>
     </div>
     <p class="muted credits">Miner's face: "Infinite" head scan by Lee Perry-Smith, CC BY 3.0</p>
@@ -2393,6 +2395,8 @@ async function onAction(action, target) {
     case 'ad-privacy':
       if (modal.open) modal.close();
       return showPrivacyChoices();
+    case 'help':
+      return openHelp();
     case 'delete-data':
       return confirmDelete();
     case 'delete-data-yes':
@@ -2717,6 +2721,26 @@ async function init() {
   // finish (sparkle, then fade) is handed to the graphics chip now, before the
   // heavy building starts, so it lands on time however busy the phone gets.
   // If the mine is still being built when it's full, it fades in once drawn.
+  setupHelp({
+    openModal,
+    play,
+    toast,
+    details: () => {
+      const me = getCurrentUser();
+      return {
+        Player: me.username,
+        Name: me.name || '-',
+        Level: player.level,
+        Gold: player.gold,
+        Diamonds: player.diamonds,
+        App: window.Capacitor?.isNativePlatform?.() ? 'Android app' : 'Website',
+        Phone: navigator.userAgent,
+        Screen: `${innerWidth}x${innerHeight} @${devicePixelRatio}`,
+        Sent: new Date().toISOString(),
+      };
+    },
+  });
+  helpEvents(modal);
   setupReveal({
     modal,
     wallet: () => ({ gold: player.gold, diamonds: player.diamonds }),
