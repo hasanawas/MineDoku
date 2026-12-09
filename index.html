@@ -77,7 +77,8 @@
       // the bar BAR_RATE times; app.js must use the same numbers.
       (function () {
         var LOGO_RATE = 1.5, BAR_RATE = 2.2;
-        var BAR = { 'bar-go': 1, 'cart-go': 1, 'pct-go': 1, 'wheel-go': 1, 'cart-bob': 1 };
+        var BAR = { 'bar-go': 1, 'cart-go': 1, 'pct-go': 1, 'wheel-go': 1 };
+        var OWN = { 'cart-bob': 1 }; // the cart's gentle bob keeps its own pace (sped up it rattled)
         var el = document.getElementById('boot');
         if (!el) return;
         el.classList.add('wait');
@@ -101,7 +102,7 @@
           if (window.bootT0) return;
           try {
             el.getAnimations({ subtree: true }).forEach(function (a) {
-              a.playbackRate = BAR[a.animationName] ? BAR_RATE : LOGO_RATE;
+              a.playbackRate = OWN[a.animationName] ? 1 : BAR[a.animationName] ? BAR_RATE : LOGO_RATE;
             });
           } catch (e) {}
           window.bootT0 = performance.now();
