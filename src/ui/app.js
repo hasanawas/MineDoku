@@ -55,6 +55,7 @@ import { stageOf, goldBonus, warns } from '../core/pet.js';
 import { setupPet, openPet, petAction } from './pet-ui.js';
 import { setupReveal, revealReward } from './reveal.js';
 import { setupHelp, openHelp, helpEvents } from './help.js';
+import { createVault, preloadVault } from './vault.js';
 
 const app = document.getElementById('app');
 const howto = document.getElementById('howto');
@@ -1035,8 +1036,8 @@ async function startLevel(levelNumber, special = null) {
 async function openLevel(levelNumber, special = null) {
   // Cleared mines can't be played again: it's always the player's own level.
   if (!special) levelNumber = player.level;
-  // fetch the cleared-mine scene's code while the player thinks, so it's ready at the end
-  setTimeout(() => threeOk && import('../three/haul.js').catch(() => {}), 2500);
+  // fetch the treasure vault film while the player thinks, so it's ready at the end
+  setTimeout(preloadVault, 2500);
   thumbs = { count: 0, at: -1e9 };
   lastMoveAt = performance.now();
   saveSession();
@@ -1166,7 +1167,7 @@ function dropPreReward() {
   preReward = null;
 }
 function prepareRewardEarly() {
-  if (!threeOk || !session || session.special || session.solved) return;
+  if (!session || session.special || session.solved) return;
   const { levelNumber, game } = session;
   if (preReward?.level === levelNumber) return;
   dropPreReward();
@@ -1178,15 +1179,12 @@ function prepareRewardEarly() {
   document.body.appendChild(el);
   const entry = { level: levelNumber, el, scene: null };
   preReward = entry;
-  import('../three/haul.js')
-    .then(({ createHaul }) => {
-      if (preReward !== entry || !el.isConnected) return;
-      const panel = el.querySelector('.reward-panel');
-      entry.scene = createHaul(el.querySelector('canvas'), { gold: est.gold || 0, gems: est.diamonds || 0, finds, reduceMotion: calm(), bottomInset: () => panel.offsetHeight });
-    })
-    .catch(() => {
-      if (preReward === entry) dropPreReward();
-    });
+  try {
+    const panel = el.querySelector('.reward-panel');
+    entry.scene = createVault(el.querySelector('canvas'), { gold: est.gold || 0, gems: est.diamonds || 0, finds, artUrl, reduceMotion: calm(), bottomInset: () => panel.offsetHeight });
+  } catch {
+    dropPreReward();
+  }
 }
 
 function renderGame() {
@@ -2423,12 +2421,9 @@ async function openReward({ title, meta, finds, gold, gems, notes, actions, afte
   document.body.appendChild(el);
   let scene = null;
   try {
-    if (!threeOk) throw new Error('no WebGL');
-    const { createHaul } = await import('../three/haul.js');
-    if (!el.isConnected) return;
     el.classList.add('full');
     const panel = el.querySelector('.reward-panel');
-    scene = createHaul(el.querySelector('canvas'), { gold, gems, finds, reduceMotion: matchMedia('(prefers-reduced-motion: reduce)').matches, bottomInset: () => panel.offsetHeight });
+    scene = createVault(el.querySelector('canvas'), { gold, gems, finds, artUrl, reduceMotion: matchMedia('(prefers-reduced-motion: reduce)').matches, bottomInset: () => panel.offsetHeight });
     reward3d = scene;
     let lastClink = 0;
     scene.onLand((gem) => {
@@ -2439,7 +2434,8 @@ async function openReward({ title, meta, finds, gold, gems, notes, actions, afte
     });
   } catch {
     // No WebGL: show the treasures as pictures instead.
-    el.querySelector('canvas').outerHTML = `<ul class="finds reward-fallback">${finds.map((id) => `<li><span class="item-icon">${ITEM_BY_ID[id].icon}</span></li>`).join('')}</ul>`;
+    const spot = el.querySelector('canvas, .vault');
+    if (spot) spot.outerHTML = `<ul class="finds reward-fallback">${finds.map((id) => `<li><span class="item-icon">${ITEM_BY_ID[id].icon}</span></li>`).join('')}</ul>`;
   }
   // Show it all at once: when the blast is over and the chest is ready to draw
   // (never more than 3 s past the blast, even on a very slow phone).
