@@ -499,6 +499,7 @@ async function mountMineNow() {
     canvas = fresh;
   }
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const underBoot = !!boot?.isConnected && !boot.classList.contains('gone');
   try {
     if (!threeOk) throw new Error('no WebGL');
     const { createMine } = await import('../three/mine.js');
@@ -517,6 +518,9 @@ async function mountMineNow() {
       trophies: trophiesNow(),
       pet: player.pet ? stageOf(player.pet.level).id : null,
       petStyle: PET_FLY,
+      // first mine behind the loader: its graphics work waits for the loader to rest
+      gpuGate: underBoot ? bootGpuGate : null,
+      quickCompile: underBoot,
     });
     mine.key = key;
     if (document.getElementById('boot')?.isConnected) {
@@ -2987,6 +2991,9 @@ function msUntilFull() {
   return Math.max(0, (250 + BAR_WRITTEN - (performance.now() - anim.startTime) * anim.playbackRate) / anim.playbackRate);
 }
 const SPARKLE_MS = 550;
+// Opened once the loader rests still: the first mine's graphics work waits for it.
+let openGpuGate;
+const bootGpuGate = new Promise((r) => (openGpuGate = r));
 function finishBootBar() {
   if (!boot || calmBoot()) return Promise.resolve();
   const full = msUntilFull();
@@ -3104,15 +3111,19 @@ async function init() {
   // full attention for a moment, and the pickaxe swing would stutter.
   await bootPlayed();
   // The logo has landed: hold it still while the bar finishes (only the bar
-  // moves, on the graphics chip).
+  // moves, on the graphics chip). The mine's scene is put together now, on the
+  // main thread, which the bar doesn't need; its graphics-chip work waits.
   boot?.classList.add('hold');
   bootProgress(0.7);
-  await finishBootBar();
-  // Full and sparkled: everything on the loader now rests still, so the moment
-  // the phone spends building the mine can't show as a stutter.
-  boot?.classList.add('still');
+  const full = finishBootBar();
   await twoFrames();
   renderHome();
+  await full;
+  // Full and sparkled: everything on the loader now rests still, so the short
+  // moment the graphics chip spends on the mine's shaders can't show.
+  boot?.classList.add('still');
+  await twoFrames();
+  openGpuGate();
   // Fade into a drawn mine, but never wait more than a few seconds for it.
   await Promise.race([mineShown, new Promise((r) => setTimeout(r, 6000))]);
   await fadeBoot();
