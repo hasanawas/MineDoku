@@ -2064,7 +2064,7 @@ function applyHint() {
 const RAIN_ITEMS = ['gold', 'gold', 'gold', 'diamond', 'ruby', 'emerald', 'silver', 'gold', 'sapphire', 'topaz'];
 const RAIN_COLOURS = ['#ffd84a', '#ff7fa8', '#7fe0b0', '#a98bff', '#7fc8ff', '#ffffff'];
 const RAIN_MS = 2700;
-function victoryRain(word, mythical = null) {
+function victoryRain(word, mythical = null, holdUntil = null) {
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const el = document.createElement('div');
   el.className = 'victory';
@@ -2091,9 +2091,15 @@ function victoryRain(word, mythical = null) {
   navigator.vibrate?.([30, 60, 30]);
   return new Promise((resolve) => {
     setTimeout(() => {
-      el.classList.add('out');
-      setTimeout(() => el.remove(), 450);
       resolve();
+      // With holdUntil, the rain (and its dimmed backdrop) stays until the next
+      // screen is up, so the board never shows again in between.
+      const leave = () => {
+        el.classList.add('out');
+        setTimeout(() => el.remove(), 450);
+      };
+      if (holdUntil) Promise.race([holdUntil, new Promise((r) => setTimeout(r, 5000))]).then(leave);
+      else leave();
     }, RAIN_MS);
   });
 }
@@ -2312,7 +2318,9 @@ async function checkWin() {
   session.tokens = tokens;
   const myth = finds.map((f) => f.id).find(mythicalOf);
   await gatherTreasures(game);
-  const rained = victoryRain(session.victoryWord, myth ? mythicalOf(myth) : null);
+  let rewardUp;
+  const rewardOnScreen = new Promise((r) => (rewardUp = r));
+  const rained = victoryRain(session.victoryWord, myth ? mythicalOf(myth) : null, rewardOnScreen);
   let blastOver;
   const blastDone = new Promise((r) => (blastOver = r));
 
@@ -2359,9 +2367,12 @@ async function checkWin() {
   await rained;
   // The first time a Mythical is completed: a trophy moment, then it goes on the shelf.
   if (reward.found?.firstTime) await trophyMoment(reward.found.id);
-  await playDynamite(dynamiteCell, loot);
+  // Hasan (2026-12-09): no going back to the board after the rain. The rain
+  // stays up until the treasure vault is on screen and then fades over it;
+  // the dynamite's loot is already counted in the vault's total.
   blastOver();
   await shown;
+  rewardUp();
   session.rewardShown = true;
   // Home was tapped while the treasure rain or the blast played: ride home now.
   if (session.wantsHome) goNext({ home: true });
@@ -2481,31 +2492,6 @@ function closeReward() {
   document.getElementById('reward')?.remove();
 }
 
-// Blows up the Dynamite on the board and pops out any loot around it.
-function playDynamite(cell, loot) {
-  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const board = document.getElementById('board');
-  const at = (i) => board?.querySelector(`[data-cell="${i}"]`);
-  return new Promise((resolve) => {
-    setTimeout(() => {
-      at(cell)?.classList.add('exploding');
-      play('blast');
-      setTimeout(() => {
-        if (loot.length) play('coin');
-        loot.forEach(({ cell: i, kind }, k) => {
-          const el = at(i);
-          if (!el) return;
-          el.classList.add('loot');
-          el.style.setProperty('--d', `${k * 120}ms`);
-          el.dataset.k = 'loot';
-          el.innerHTML = `<span class="item-icon">${kind === 'gem' ? DIAMOND_ICON : GOLD_ICON}</span>`;
-          el.setAttribute('aria-label', kind === 'gem' ? 'Loose gem, +1 diamond' : 'Gold nugget, +5 gold');
-        });
-        setTimeout(resolve, reduce ? 200 : 900 + loot.length * 120);
-      }, reduce ? 100 : 450);
-    }, reduce ? 100 : 500);
-  });
-}
 
 // The next level's name on a wooden plaque, in the game's chunky lettering.
 function levelPlaque(n, info) {

@@ -336,14 +336,20 @@ export function glow(color = 0xffb84d, size = 3, opacity = 0.5) {
 
 // A premium chest: rounded planks of dark polished wood, gold-trimmed edges
 // and straps, a domed lid and a velvet lining. The lid hinge is userData.lid.
-export function royalChest({ wood: woodMap = null } = {}) {
+export function royalChest({ wood: woodMap = null, woodRough = null, scratches = null } = {}) {
   const g = new THREE.Group();
   const W = 2.3;
   const H = 1.05;
   const D = 1.45;
-  const wood = new THREE.MeshPhysicalMaterial({ color: woodMap ? 0x8a5636 : 0x5a3018, map: woodMap, roughness: 0.5, clearcoat: 0.5, clearcoatRoughness: 0.35 });
-  const trim = gold();
-  const velvet = new THREE.MeshPhysicalMaterial({ color: 0x7a0f22, roughness: 1, sheen: 1, sheenColor: 0xff5a7a, sheenRoughness: 0.5 });
+  // Old oiled oak, aged brass-gold fittings with scratches, and a deep velvet
+  // lining (with maps where given; plain colours otherwise).
+  const wood = woodRough
+    ? new THREE.MeshPhysicalMaterial({ color: 0xc09070, map: woodMap, roughness: 0.78, roughnessMap: woodRough, clearcoat: 0.18, clearcoatRoughness: 0.6 })
+    : new THREE.MeshPhysicalMaterial({ color: woodMap ? 0x8a5636 : 0x5a3018, map: woodMap, roughness: 0.5, clearcoat: 0.5, clearcoatRoughness: 0.35 });
+  const trim = scratches
+    ? new THREE.MeshPhysicalMaterial({ color: 0xf2b84e, metalness: 1, roughness: 0.62, roughnessMap: scratches, clearcoat: 0.15, clearcoatRoughness: 0.5, envMapIntensity: 1.4 })
+    : gold();
+  const velvet = new THREE.MeshPhysicalMaterial({ color: scratches ? 0x3e0612 : 0x7a0f22, roughness: 1, sheen: 1, sheenColor: scratches ? 0xb83a52 : 0xff5a7a, sheenRoughness: 0.45 });
   const rb = (w, h, d, r = 0.03) => {
     const geo = new THREE.BoxGeometry(w, h, d, 2, 2, 2);
     // Round the edges a little by pulling corners in.

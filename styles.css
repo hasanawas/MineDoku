@@ -5135,7 +5135,7 @@ body.on-landing .topbar {
   animation: v-in 0.25s ease-out both;
 }
 .victory.out {
-  animation: v-out 0.4s ease-in forwards;
+  animation: v-out 0.45s ease-in-out forwards;
 }
 .victory .v-dim {
   position: absolute;
@@ -5435,7 +5435,7 @@ body.on-landing .topbar {
   animation: v-in 0.3s ease-out both;
 }
 .trophy.out {
-  animation: v-out 0.4s ease-in forwards;
+  animation: v-out 0.45s ease-in-out forwards;
 }
 .trophy canvas,
 .trophy .trophy-art {
