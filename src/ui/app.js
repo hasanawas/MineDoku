@@ -3136,8 +3136,11 @@ async function init() {
     refreshWallet();
     if (missed && (missed.gold || missed.diamonds)) toast(`Blast haul collected: ${describeReward(missed)}`);
   }
-  // Android app: Google's ad consent form (where required), then AdMob loads its first ads.
-  initAds();
+  // Android app: Google's ad consent form (where required), then AdMob loads its
+  // first ads. Loading an ad spins up a whole extra web page inside the phone,
+  // which made the home screen stutter right as the loader faded. So it waits
+  // until the cart's arrival has played and the phone is idle.
+  setTimeout(() => (window.requestIdleCallback ? requestIdleCallback(() => initAds(), { timeout: 3000 }) : initAds()), 4500);
   // New players get the hands-on practice mine first (the video is in Settings).
   if (!localStorage.getItem(SEEN_HOWTO)) openPractice();
   else if (player.isNew) {

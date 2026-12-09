@@ -152,8 +152,8 @@ async function startAdMob() {
   await AdMob.initialize({ initializeForTesting: TESTING });
   lib = m;
   if (canRequestAds) {
-    prepare('rewarded');
-    prepare('interstitial');
+    // one at a time, so the phone never loads two ads at once
+    prepare('rewarded').then(() => setTimeout(() => ready.interstitial || prepare('interstitial'), 3000));
   }
 }
 
@@ -221,7 +221,8 @@ async function admobRewarded() {
   } catch {}
   (await reward).remove();
   ready.rewarded = null;
-  prepare('rewarded');
+  // the next one loads once the game is back on screen and settled
+  setTimeout(() => ready.rewarded || prepare('rewarded'), 2500);
   syncBanner();
   return earned;
 }
@@ -236,7 +237,7 @@ async function admobInterstitial() {
     await closed;
   } catch {}
   ready.interstitial = null;
-  prepare('interstitial');
+  setTimeout(() => ready.interstitial || prepare('interstitial'), 2500);
   syncBanner();
 }
 

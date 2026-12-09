@@ -83,7 +83,10 @@ jobs:
           echo "AdMob app: $APP_ID"
           sed -i "s#</resources>#    <string name=\"admob_app_id\">$APP_ID</string>\n</resources>#" res/values/strings.xml
           perl -0pi -e 's#(<application\b[^>]*>)#$1\n        <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="\@string/admob_app_id" />#s' AndroidManifest.xml
-          grep -n "admob_app_id" res/values/strings.xml AndroidManifest.xml
+          # Google's own switches that move ad start-up and ad loading off the
+          # app's main thread, so ads never make the game stutter.
+          perl -0pi -e 's#(<application\b[^>]*>)#$1\n        <meta-data android:name="com.google.android.gms.ads.flag.OPTIMIZE_INITIALIZATION" android:value="true" />\n        <meta-data android:name="com.google.android.gms.ads.flag.OPTIMIZE_AD_LOADING" android:value="true" />#s' AndroidManifest.xml
+          grep -n "admob_app_id\|OPTIMIZE_" res/values/strings.xml AndroidManifest.xml
       - name: Version
         working-directory: apk/android/app
         run: |

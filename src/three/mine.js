@@ -190,6 +190,9 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
   // gpuGate with the shaders (see the end).
   let pmrem = null;
   let env = null;
+  // graphics-chip drawing that waits for gpuGate (see the end)
+  let gpuOpen = !gpuGate;
+  const gpuLater = [];
   const makeEnv = () => {
     pmrem = new THREE.PMREMGenerator(renderer);
     env = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
@@ -342,7 +345,7 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
       leg.position.set(x, -0.55, 0);
       shelf.add(leg);
     }
-    const cubes = gemCubes(renderer);
+    const cubes = gemCubes(renderer, gpuOpen ? null : gpuLater);
     disposables.push(cubes);
     ids.slice(0, 4).forEach((id, k) => {
       const obj = TROPHY[id]?.();
@@ -874,7 +877,9 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
   // still loader all shaders compile in one go (quickCompile), which is fastest.
   Promise.resolve(gpuGate).then(() => {
     if (!running) return;
+    gpuOpen = true;
     makeEnv();
+    gpuLater.splice(0).forEach((f) => f());
     if (quickCompile) start();
     else compileGently(renderer, scene, camera).then(start, start);
   });

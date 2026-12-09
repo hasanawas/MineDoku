@@ -264,11 +264,15 @@ export function softboxRoom(base = 0.02, gain = 1) {
 
 // Cube maps of the softbox room, one to refract and one to reflect. The cut
 // stones need them to sparkle; call applyGemEnv on anything holding stones.
-export function gemCubes(renderer) {
+// later: an array to push the drawing into instead of drawing now (the loading
+// screen keeps graphics-chip work until it rests still).
+export function gemCubes(renderer, later = null) {
   const cubes = {};
   for (const kind of ['refract', 'reflect']) {
     const rt = new THREE.WebGLCubeRenderTarget(512);
-    new THREE.CubeCamera(0.1, 100, rt).update(renderer, softboxRoom(kind === 'refract' ? 0.1 : 0, kind === 'refract' ? 0.8 : 1));
+    const draw = () => new THREE.CubeCamera(0.1, 100, rt).update(renderer, softboxRoom(kind === 'refract' ? 0.1 : 0, kind === 'refract' ? 0.8 : 1));
+    if (later) later.push(draw);
+    else draw();
     rt.texture.mapping = kind === 'refract' ? THREE.CubeRefractionMapping : THREE.CubeReflectionMapping;
     cubes[kind] = rt;
   }
