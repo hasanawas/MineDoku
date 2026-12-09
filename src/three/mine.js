@@ -541,25 +541,50 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
   // Treasure that flies out of the blast towards the camera.
   const haul = [];
   let haulPlan = null;
-  function spawnHaul(centre) {
+  // The haul's nuggets and gems are built when the ride starts, not at the
+  // blast, and their shaders are compiled then too, so the blast never hitches
+  // (Hasan 2026-12-09: the blast "gets stuck").
+  let haulPieces = [];
+  function prepareHaul() {
+    haulPieces.forEach((o) => scene.remove(o));
+    haulPieces = [];
     if (!haulPlan) return;
     const goldMat = mat.gold();
     keep(goldMat);
-    const pieces = [];
     const nuggets = Math.min(14, Math.max(haulPlan.gold ? 5 : 0, Math.round(haulPlan.gold / 1.5)));
-    for (let k = 0; k < nuggets; k++) pieces.push(nugget(k + 3, 0.34, goldMat));
+    for (let k = 0; k < nuggets; k++) haulPieces.push(nugget(k + 3, 0.34, goldMat));
     for (let k = 0; k < (haulPlan.diamonds || 0) * 3; k++) {
       const gem = buildDiamond();
       gem.scale.setScalar(0.38);
-      pieces.push(gem);
+      haulPieces.push(gem);
     }
-    const toCam = camera.position.clone().sub(centre).normalize();
-    pieces.forEach((obj, k) => {
-      obj.position.copy(centre);
+    haulPieces.forEach((obj) => {
+      obj.visible = false;
       scene.add(obj);
+    });
+  }
+  // Compiles every shader the blast will use (debris, fireball, haul) now,
+  // while they are still hidden: compile() only looks at visible objects, so
+  // they are shown for that one synchronous call and hidden again at once.
+  function warmBlast() {
+    const hidden = [debris, ...haulPieces];
+    hidden.forEach((o) => (o.visible = true));
+    try {
+      if (renderer.compileAsync) renderer.compileAsync(scene, camera).catch(() => {});
+      else renderer.compile(scene, camera);
+    } catch {}
+    hidden.forEach((o) => (o.visible = false));
+  }
+  function spawnHaul(centre) {
+    if (!haulPieces.length) return;
+    const toCam = camera.position.clone().sub(centre).normalize();
+    haulPieces.forEach((obj, k) => {
+      obj.position.copy(centre);
+      obj.visible = true;
       const spread = new THREE.Vector3((Math.random() - 0.5) * 3.2, Math.random() * 2.6 + 1.2, (Math.random() - 0.5) * 3.2);
       haul.push({ obj, v: toCam.clone().multiplyScalar(5 + Math.random() * 3).add(spread), spin: new THREE.Vector3(Math.random() * 8, Math.random() * 8, 0), delay: k * 0.025 });
     });
+    haulPieces = [];
   }
 
   // ---- State and animation --------------------------------------------------------
@@ -875,6 +900,8 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
     // After a win: an unhurried roll to the next station, so the reward can sink in.
     rideTo(target, bonus = null) {
       haulPlan = bonus && (bonus.gold || bonus.diamonds) ? bonus : null;
+      prepareHaul();
+      warmBlast();
       return new Promise((resolve) => {
         focusT = cartT + 0.35;
         camT = focusT;

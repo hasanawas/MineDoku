@@ -6,7 +6,7 @@ import {
   dailyTasks, record, recordClear, claimTask, claimAllTasksBonus, finishTaskNow, TASK_BY_ID,
   streakMissed, saveStreak, spinWheel, freeSpinReady, WHEEL, claimGift, giftMsLeft, GIFT_EVERY_MS, freeTimerMs, EASY_TIMER_UNTIL, FREE_TIMER_EARLY_MS, FREE_TIMER_LATE_MS,
   earnChest, openChest, CHEST_SLOTS, trackSteps, claimTrackStep, trackAdStep, TRACK, TRACK_STEP_POINTS,
-  addTokens, claimEventStep, eventState, EVENT_TRACK, currentEvent, claimAchievement, waiting,
+  addTokens, EVENTS_ON, claimEventStep, eventState, EVENT_TRACK, currentEvent, claimAchievement, waiting,
   useExtraAd, extraAdsLeft, EXTRA_AD_LIMITS, specialTreasureLevel,
 } from '../src/core/challenges.js';
 import { levelInfo } from '../src/core/schedule.js';
@@ -138,7 +138,14 @@ test('weekly track fills from play; the ad step works once a day; the last step 
   assert.equal(q.week.pts, TRACK_STEP_POINTS);
 });
 
-test('monthly event: tokens fill the track and the last step gives the month title', () => {
+test('monthly events are switched off: no tokens are collected', () => {
+  const p = player();
+  assert.equal(EVENTS_ON, false);
+  assert.equal(addTokens(p, 1000, at('2026-12-09')), 0);
+  assert.equal(waiting(p).event, false);
+});
+
+test('monthly event (when switched on): tokens fill the track and the last step gives the month title', { skip: !EVENTS_ON }, () => {
   const p = player();
   const d = at('2026-12-09');
   addTokens(p, 1000, d);

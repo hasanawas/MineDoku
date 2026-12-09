@@ -70,9 +70,10 @@
       </div>
     </div>
     <script>
-      // The whole loading animation plays faster than written (1.5x).
+      // The whole loading animation plays faster than written (2.4x: full in about
+      // 2.6 s; app.js BOOT_RATE must match).
       try {
-        document.getElementById('boot').getAnimations({ subtree: true }).forEach(function (a) { a.playbackRate = 1.5; });
+        document.getElementById('boot').getAnimations({ subtree: true }).forEach(function (a) { a.playbackRate = 2.4; });
       } catch (e) {}
       // Loading sound: pickaxe clinks and a diamond sparkle, in time with the logo.
       // Browsers may refuse sound before the first tap (it plays in the app).
@@ -81,9 +82,9 @@
         if (st.sound !== false) {
           var bootSfx = new Audio('src/assets/sfx/loading.mp3');
           bootSfx.volume = 0.7;
-          bootSfx.playbackRate = 1.5; // in step with the faster logo
+          bootSfx.playbackRate = 2.4; // in step with the faster logo (pitch is kept)
           bootSfx.addEventListener('loadedmetadata', function () {
-            bootSfx.currentTime = Math.max(0, (performance.now() / 1000 - 0.1) * 1.5);
+            bootSfx.currentTime = Math.max(0, (performance.now() / 1000 - 0.1) * 2.4);
           }, { once: true });
           bootSfx.play().catch(function () {});
           // the chime for when the bar hits 100% (app.js plays it)

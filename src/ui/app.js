@@ -28,6 +28,7 @@ import {
   blastLoot,
   lootValue,
   addReward,
+  clearReward,
   LIVES_PER_LEVEL,
   CONTINUE_PRICE,
 } from '../core/economy.js';
@@ -388,6 +389,7 @@ function renderHome() {
   return screen(renderHomeNow);
 }
 function renderHomeNow() {
+  dropPreReward();
   saveSession();
   session?.stopTimer?.();
   session = null;
@@ -822,10 +824,16 @@ function openBook() {
   const sets = SETS.map((set) => {
     const { have, need } = setProgress(player, set.id);
     const done = player.sets?.[set.id];
+    const pct = Math.round((100 * Math.min(have, need)) / need);
+    const num = (n) => Number(n).toLocaleString('en-US');
     return `<li class="bk-set ${done ? 'done' : ''}">
       <div class="bk-art small"><img src="${artUrl(set.item)}" alt="" /></div>
-      <div><strong>${esc(set.name)}</strong><span class="bk-note">${esc(set.note)} · ${have}/${need}</span>
-      <span class="bk-note">${done ? 'Complete!' : `Wins the ${esc(SHOP_BY_ID[set.item].name)} + ${set.pay.gold} gold + ${set.pay.diamonds} diamonds`}</span></div>
+      <div class="bk-set-body">
+        <strong>${esc(set.name)}</strong>
+        <span class="bk-note">${esc(set.note)}</span>
+        <span class="x-bar wide bk-set-bar"><i style="width:${pct}%"></i><b>${done ? 'Complete!' : `${have} / ${need}`}</b></span>
+        <span class="bk-set-pay"><span class="bk-pay-word">${done ? 'Collected' : 'Reward'}</span>${esc(SHOP_BY_ID[set.item].name)}<span class="bk-pay-item"><span class="item-icon">${GOLD_ICON}</span>${num(set.pay.gold)}</span><span class="bk-pay-item"><span class="item-icon">${DIAMOND_ICON}</span>${num(set.pay.diamonds)}</span></span>
+      </div>
     </li>`;
   }).join('');
   openModal(`
@@ -1143,6 +1151,42 @@ async function openLevel(levelNumber, special = null) {
   if (game.veinItems.some(mythicalOf)) setTimeout(() => mythicShimmer(), calm() ? 800 : 2100);
   // Get the next mine ready in the background.
   fetchLevel(levelNumber + 1).catch(() => {});
+  // Build the Mine cleared chest now, hidden, while the level title shows
+  // (it only animates on the graphics chip), so winning never freezes.
+  setTimeout(prepareRewardEarly, calm() ? 200 : 350);
+}
+
+// The cleared-mine 3D chest, built early (Hasan 2026-12-09: the screen froze for
+// a moment after the last find while the chest and its shaders were built).
+let preReward = null; // { level, el, scene }
+function dropPreReward() {
+  if (!preReward) return;
+  preReward.scene?.dispose();
+  preReward.el.remove();
+  preReward = null;
+}
+function prepareRewardEarly() {
+  if (!threeOk || !session || session.special || session.solved) return;
+  const { levelNumber, game } = session;
+  if (preReward?.level === levelNumber) return;
+  dropPreReward();
+  const finds = game.solution.map((i) => game.veinItems[game.regions[i]]);
+  const est = clearReward(levelNumber, { usedPowerUps: false });
+  const el = document.createElement('div');
+  el.className = 'reward preparing full';
+  el.innerHTML = '<canvas class="reward-canvas"></canvas><div class="reward-panel"></div>';
+  document.body.appendChild(el);
+  const entry = { level: levelNumber, el, scene: null };
+  preReward = entry;
+  import('../three/haul.js')
+    .then(({ createHaul }) => {
+      if (preReward !== entry || !el.isConnected) return;
+      const panel = el.querySelector('.reward-panel');
+      entry.scene = createHaul(el.querySelector('canvas'), { gold: est.gold || 0, gems: est.diamonds || 0, finds, reduceMotion: calm(), bottomInset: () => panel.offsetHeight });
+    })
+    .catch(() => {
+      if (preReward === entry) dropPreReward();
+    });
 }
 
 function renderGame() {
@@ -2256,16 +2300,43 @@ async function checkWin() {
 let reward3d = null;
 async function openReward({ title, meta, finds, gold, gems, notes, actions, after = Promise.resolve() }) {
   closeReward();
+  const panelHtml = `
+      <h2 class="rw-title"><span>${title}</span></h2>
+      <p class="rw-meta">${meta}</p>
+      ${notes.length ? `<p class="rw-badges">${notes.join('')}</p>` : ''}
+      <div class="rw-actions">${actions}</div>`;
+  // The chest built at the start of this level is used as it is.
+  const early = preReward && preReward.scene && preReward.level === session?.levelNumber && preReward.el.isConnected ? preReward : null;
+  if (early) {
+    preReward = null;
+    const el = early.el;
+    el.id = 'reward';
+    el.querySelector('.reward-panel').innerHTML = panelHtml;
+    const scene = early.scene;
+    reward3d = scene;
+    scene.resize?.();
+    let lastClink = 0;
+    scene.onLand((gem) => {
+      const now = performance.now();
+      if (now - lastClink < 70) return;
+      lastClink = now;
+      play(gem ? 'reward' : 'coin');
+    });
+    await after;
+    await Promise.race([scene.ready, new Promise((r) => setTimeout(r, 3000))]);
+    if (!el.isConnected) return;
+    el.classList.remove('preparing');
+    scene.play();
+    el.querySelector('.blast-button')?.focus();
+    return;
+  }
+  dropPreReward();
   const el = document.createElement('div');
   el.className = 'reward preparing';
   el.id = 'reward';
   el.innerHTML = `
     <canvas class="reward-canvas"></canvas>
-    <div class="reward-panel">
-      <h2 class="rw-title"><span>${title}</span></h2>
-      <p class="rw-meta">${meta}</p>
-      ${notes.length ? `<p class="rw-badges">${notes.join('')}</p>` : ''}
-      <div class="rw-actions">${actions}</div>
+    <div class="reward-panel">${panelHtml}
     </div>`;
   document.body.appendChild(el);
   let scene = null;
@@ -2808,11 +2879,14 @@ howto.addEventListener('close', () => {
 // heavy runs while it plays: the 3D mine and item pictures are built only once
 // the logo has landed and holds still, so the animation never stutters.
 const boot = document.getElementById('boot');
-const BOOT_MIN = 2400; // the logo plays at 1.5x speed (see index.html)
+// The loader's CSS is written for a 6 s bar and a 3.6 s logo; index.html plays
+// it BOOT_RATE times faster. Hasan (2026-12-09) asked for less waiting, so the
+// bar is now full in about 2.6 s (it was 4 s at 1.5x).
+const BOOT_RATE = 2.4;
+const BAR_WRITTEN = 6000;
+const BOOT_MIN = 3600 / BOOT_RATE;
 const BOOT_FADE = 550;
-// The bar runs at one steady speed and is full about 4 s after the start (Hasan's
-// pick). Once the mine is on screen it carries on at that same speed to 100%.
-const BAR_TOTAL = 4000;
+const BAR_TOTAL = BAR_WRITTEN / BOOT_RATE;
 const barLeft = () => Math.max(150, BAR_TOTAL - (performance.now() - bootStart));
 const bootStart = performance.now();
 function bootProgress(k) {
@@ -2836,9 +2910,9 @@ const twoFrames = () => new Promise((r) => requestAnimationFrame(() => requestAn
 function msUntilFull() {
   const anim = boot?.querySelector('.boot-fill')?.getAnimations().find((a) => a.animationName === 'bar-go');
   if (anim?.startTime == null) return barLeft();
-  return Math.max(0, (250 + BAR_TOTAL * 1.5 - (performance.now() - anim.startTime) * anim.playbackRate) / anim.playbackRate);
+  return Math.max(0, (250 + BAR_WRITTEN - (performance.now() - anim.startTime) * anim.playbackRate) / anim.playbackRate);
 }
-const SPARKLE_MS = 450;
+const SPARKLE_MS = 350;
 function finishBootBar() {
   if (!boot || calmBoot()) return Promise.resolve();
   const full = msUntilFull();

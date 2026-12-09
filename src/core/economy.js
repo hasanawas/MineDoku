@@ -207,8 +207,8 @@ export function collectMythical(state, items) {
 // Finding every normal treasure, and completing every Mythical, each pay a
 // one-off bonus and a special item for the miner.
 export const SETS = [
-  { id: 'gems', name: 'Treasure collection', note: 'Find all 10 treasures', item: 'helmet-gemstone', pay: { gold: 1000, diamonds: 20 } },
-  { id: 'mythic', name: 'Mythical collection', note: 'Complete all 4 Mythicals', item: 'cart-mythic', pay: { gold: 3000, diamonds: 50 } },
+  { id: 'gems', name: 'Treasure collection', note: 'Find each of the 10 treasures at least once', item: 'helmet-gemstone', pay: { gold: 1000, diamonds: 20 } },
+  { id: 'mythic', name: 'Mythical collection', note: 'Complete each of the 4 Mythicals', item: 'cart-mythic', pay: { gold: 3000, diamonds: 50 } },
 ];
 export function setProgress(state, id) {
   if (id === 'gems') return { have: TREASURE_IDS.filter((t) => state.finds?.[t] > 0).length, need: TREASURE_IDS.length };
@@ -431,8 +431,8 @@ export const SHOP = [
   { id: 'cart-copper', kind: 'cart', style: 'copper', name: 'Copper cart', note: 'Warm and shiny', price: { gold: 1500 } },
   { id: 'cart-golden', kind: 'cart', style: 'golden', name: 'Golden cart', note: 'For the richest miners', price: { diamonds: 40 } },
   // Earned in the Treasure Book, never sold.
-  { id: 'helmet-gemstone', kind: 'helmet', style: 'gemstone', name: 'Gemstone helmet', note: 'Find all 10 treasures', reward: 'gems' },
-  { id: 'cart-mythic', kind: 'cart', style: 'mythic', name: 'Mythic cart', note: 'Complete all 4 Mythicals', reward: 'mythic' },
+  { id: 'helmet-gemstone', kind: 'helmet', style: 'gemstone', name: 'Gemstone helmet', note: 'Find each of the 10 treasures at least once', reward: 'gems' },
+  { id: 'cart-mythic', kind: 'cart', style: 'mythic', name: 'Mythic cart', note: 'Complete each of the 4 Mythicals', reward: 'mythic' },
 ];
 export const SHOP_BY_ID = Object.fromEntries(SHOP.map((x) => [x.id, x]));
 

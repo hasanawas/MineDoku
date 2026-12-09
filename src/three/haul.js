@@ -329,10 +329,22 @@ export function createHaul(canvas, { gold = 0, gems = 0, finds = [], reduceMotio
     markReady();
     begin();
   };
-  (renderer.compileAsync ? renderer.compileAsync(scene, camera) : Promise.resolve()).then(warm, warm);
+  // The coins and gems that rain in are hidden until they fall, and compile()
+  // skips hidden things: show them for that one call so their shaders are
+  // ready too, instead of compiling (and hitching) as the first ones drop.
+  pieces.forEach((p) => (p.obj.visible = true));
+  let compiled;
+  try {
+    compiled = renderer.compileAsync ? renderer.compileAsync(scene, camera) : Promise.resolve(renderer.compile(scene, camera));
+  } catch {
+    compiled = Promise.resolve();
+  }
+  pieces.forEach((p) => (p.obj.visible = false));
+  compiled.then(warm, warm);
 
   return {
     ready,
+    resize,
     play() {
       wantPlay = true;
       begin();
