@@ -307,6 +307,11 @@ export function makeCanary(stage = 'canary', { lite = false } = {}) {
     tuft.visible = false;
   }
 
+  // Everything under root but the body: the legs and toes (tucked away in flight).
+  const feet = root.children.filter((o) => o !== bird);
+  // 'perch' (sitting), 'hover' (flapping on the spot) or 'glide' (wings spread, a few flaps now and then)
+  let mode = 'perch';
+
   // ---- Life: breathing, bird-like head turns, blinks, flutters and chirps ----
   let nextLook = 0.8;
   let lookFrom = { x: 0, y: 0, z: 0 };
@@ -352,8 +357,28 @@ export function makeCanary(stage = 'canary', { lite = false } = {}) {
     if (t > flutterAt + 0.6) flutterAt = t + 3 + Math.random() * 5;
     const f = t - flutterAt;
     const flapping = hopping || (f >= 0 && f < 0.6);
-    const flap = flapping ? Math.abs(Math.sin((hopping ? h : f) * 30)) * (hopping ? 0.9 : 0.55) : 0;
+    let flap = flapping ? Math.abs(Math.sin((hopping ? h : f) * 30)) * (hopping ? 0.9 : 0.55) : 0;
+    if (mode === 'hover') {
+      // quick, even wingbeats; the body rises a little on each downstroke
+      const w = Math.sin(t * 16);
+      flap = 0.75 + w * 0.65;
+      bird.rotation.x = 0.3;
+      bird.position.y = Math.cos(t * 16) * 0.05;
+    } else if (mode === 'glide') {
+      // wings held out, then a burst of beats every couple of seconds
+      const g = t % 2.6;
+      flap = g < 0.7 ? 0.75 + Math.sin(g * 18) * 0.6 : 1.25 + Math.sin(t * 2) * 0.06;
+      bird.rotation.x = 0.18;
+      bird.position.y = 0;
+    }
     wings.forEach(({ hinge, s }) => (hinge.rotation.z = s * flap));
+    if (mode !== 'perch') {
+      head.rotation.y *= 0.35; // in flight it mostly looks where it's going
+      tail.rotation.x = -1.25;
+      if (lampGlow) lampGlow.material.color.setHSL(0.13, 1, 0.82 + Math.sin(t * 9) * 0.04);
+      if (crown) crown.rotation.y = Math.sin(t * 0.8) * 0.08;
+      return;
+    }
     // hop: a little jump with a squash on landing
     if (hopping) {
       const p = h / 0.55;
@@ -372,6 +397,11 @@ export function makeCanary(stage = 'canary', { lite = false } = {}) {
   return {
     root,
     update,
+    setMode(m) {
+      mode = m;
+      feet.forEach((o) => (o.visible = m === 'perch'));
+      if (m === 'perch') bird.rotation.x = 0;
+    },
     chirp() {
       chirpAt = now;
     },

@@ -100,6 +100,8 @@ async function loadArt() {
 }
 
 let player = null;
+// How the pet canary flies beside the miner: 'hover', 'glide', 'circle' or 'shoulder'.
+const PET_FLY = 'hover';
 let session = null; // the level being played
 
 // A found treasure keeps its real colour, with a soft halo in its own colour
@@ -436,6 +438,7 @@ async function mountMineNow() {
       mythicLevel: nextMythical(player.level)?.unlock || 0,
       trophies: trophiesNow(),
       pet: player.pet ? stageOf(player.pet.level).id : null,
+      petStyle: PET_FLY,
     });
     mine.key = key;
     if (document.getElementById('boot')?.isConnected) {
@@ -2228,6 +2231,7 @@ async function rideToNext(from, to, bonus) {
       helmet: player.equipped?.helmet,
       cartStyle: player.equipped?.cart,
       pet: player.pet ? stageOf(player.pet.level).id : null,
+      petStyle: PET_FLY,
     });
     // The blast goes off 62% of the way through the ride.
     const blastMs = (0.25 + 0.62 * RIDE_SECONDS) * 1000;
