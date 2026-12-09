@@ -121,3 +121,69 @@ $$;
 
 revoke execute on function public.delete_me() from public, anon;
 grant execute on function public.delete_me() to authenticated;
+
+-- 5. Weekly leaderboard: mines cleared this week (weeks start on Monday).
+--    Players never touch the table directly: they send their own count with
+--    submit_week_score() and read the top 10 with week_leaderboard().
+create table if not exists public.weekly_scores (
+  user_id uuid not null references auth.users (id) on delete cascade,
+  week date not null,
+  levels int not null default 0 check (levels between 0 and 3000),
+  title text check (title is null or char_length(title) <= 30),
+  crown boolean not null default false,
+  updated_at timestamptz not null default now(),
+  primary key (user_id, week)
+);
+create index if not exists weekly_scores_week_levels on public.weekly_scores (week, levels desc);
+alter table public.weekly_scores enable row level security;
+revoke all on public.weekly_scores from anon, authenticated;
+
+create or replace function public.submit_week_score(p_week date, p_levels int, p_title text default null, p_crown boolean default false)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if auth.uid() is null then
+    raise exception 'not signed in';
+  end if;
+  -- only this week (a day either side for time zones), and a sane count
+  if p_week < current_date - 8 or p_week > current_date + 1 or p_levels < 0 or p_levels > 3000 then
+    return;
+  end if;
+  insert into public.weekly_scores (user_id, week, levels, title, crown)
+  values (auth.uid(), p_week, p_levels, left(p_title, 30), coalesce(p_crown, false))
+  on conflict (user_id, week) do update
+    set levels = greatest(public.weekly_scores.levels, excluded.levels),
+        title = excluded.title,
+        crown = excluded.crown,
+        updated_at = now();
+end;
+$$;
+
+create or replace function public.week_leaderboard(p_week date)
+returns table (rank bigint, name text, levels int, title text, crown boolean, me boolean)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  with ranked as (
+    select s.user_id, coalesce(p.display_name, p.username) as name, s.levels, s.title, s.crown,
+           rank() over (order by s.levels desc, s.updated_at asc) as rnk
+    from public.weekly_scores s
+    join public.profiles p on p.id = s.user_id
+    where s.week = p_week and s.levels > 0
+  )
+  select rnk, name, levels, title, crown, user_id = auth.uid()
+  from ranked
+  where rnk <= 10 or user_id = auth.uid()
+  order by rnk
+  limit 11;
+$$;
+
+revoke execute on function public.submit_week_score(date, int, text, boolean) from public, anon;
+grant execute on function public.submit_week_score(date, int, text, boolean) to authenticated;
+revoke execute on function public.week_leaderboard(date) from public, anon;
+grant execute on function public.week_leaderboard(date) to authenticated;

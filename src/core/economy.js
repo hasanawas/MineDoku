@@ -61,7 +61,7 @@ export const DAILY_CHEST = [
   { compasses: 1 },
   { gold: 40 },
   { maps: 1 },
-  { diamonds: 2 },
+  { diamonds: 3, gold: 100 }, // day 7: the big chest
 ];
 
 // Rewarded ads: how many a day, and what each gives. Ads are the game's only
@@ -82,8 +82,11 @@ export const AD_REWARDS = { freeGold: 100, freeGoldLater: 70, freeDiamond: 1, ea
 // How much gold a "Free gold" ad gives a player on this level.
 export const freeGoldFor = (level) => (level > AD_REWARDS.easeAfter ? AD_REWARDS.freeGoldLater : AD_REWARDS.freeGold);
 
-// Interstitial ads never interrupt new players, and come at most every few levels.
-export const INTERSTITIAL = { firstLevel: 12, every: 3 };
+// The between-levels ad (Hasan 2026-12-09): none before level 30, so new
+// players get hooked first. It plays after the level's gold and diamonds are
+// collected, before the next mine. Levels 30-59: every 2nd level; from 60:
+// every level. Never more than one every 3 minutes.
+export const INTERSTITIAL = { firstLevel: 30, every: 2, everyLevelFrom: 60, minGapMs: 3 * 60 * 1000 };
 
 // A random number unique to each player. It is mixed into every level's seed
 // so each player digs their own mines.
@@ -133,7 +136,7 @@ export function describeReward(reward) {
 }
 
 // What clearing a level pays, before any gift.
-export function clearReward(level, { usedPowerUps }) {
+export function clearReward(level, { usedPowerUps, rush = 1 }) {
   const { difficulty } = levelInfo(level);
   let gold = difficulty.gold;
   let diamonds = difficulty.diamonds;
@@ -145,7 +148,9 @@ export function clearReward(level, { usedPowerUps }) {
   }
   const perfect = !usedPowerUps;
   if (perfect) gold += PERFECT_BONUS;
-  return { gold, diamonds, perfect };
+  // Weekend Gold Rush (see challenges.js): mines pay more gold.
+  if (rush > 1) gold = Math.round(gold * rush);
+  return { gold, diamonds, perfect, rush: rush > 1 };
 }
 
 // ---- Mythicals ----
@@ -225,9 +230,9 @@ export function claimSets(state) {
 // Records a cleared level and pays out. Returns what was earned.
 // Replaying a level that is already cleared is practice: no gold, gems or gifts,
 // so old levels can't be farmed.
-export function completeLevel(state, { level, time, usedPowerUps, items }) {
+export function completeLevel(state, { level, time, usedPowerUps, items, rush = 1 }) {
   const replay = level < state.level;
-  const reward = replay ? { gold: 0, diamonds: 0, replay: true } : clearReward(level, { usedPowerUps });
+  const reward = replay ? { gold: 0, diamonds: 0, replay: true } : clearReward(level, { usedPowerUps, rush });
   const found = replay ? null : collectMythical(state, items);
   if (found) {
     reward.gold += found.pay.gold;
@@ -323,7 +328,7 @@ export function rewardAdWatched(state, today, kind, amount = 0) {
   let given = {};
   if (kind === 'compass') given = { compasses: 1 };
   else if (kind === 'life') given = {};
-  else if (kind === 'doubleGold') given = { gold: amount };
+  else if (kind === 'doubleGold') given = typeof amount === 'object' ? amount : { gold: amount };
   else if (kind === 'freeGold') given = { gold: freeGoldFor(state.level) };
   else if (kind === 'freeDiamond') given = { diamonds: AD_REWARDS.freeDiamond };
   else if (kind === 'doubleDaily') given = DAILY_CHEST[(state.daily.streak || 1) - 1];
@@ -334,9 +339,11 @@ export function rewardAdWatched(state, today, kind, amount = 0) {
   return given;
 }
 
-export function shouldShowInterstitial(state, nextLevel) {
+export function shouldShowInterstitial(state, nextLevel, now = Date.now()) {
   if (nextLevel < INTERSTITIAL.firstLevel) return false;
-  return nextLevel - state.lastInterstitialLevel >= INTERSTITIAL.every;
+  if (now - (state.lastInterstitialAt || 0) < INTERSTITIAL.minGapMs) return false;
+  const every = nextLevel >= INTERSTITIAL.everyLevelFrom ? 1 : INTERSTITIAL.every;
+  return nextLevel - (state.lastInterstitialLevel || 0) >= every;
 }
 
 // ---- Dynamite blast ----
