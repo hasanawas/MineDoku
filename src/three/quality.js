@@ -128,3 +128,59 @@ export function governor(renderer, q, onChange) {
     },
   };
 }
+
+// Gets a scene's shaders ready without one long freeze. On its first frame
+// three.js builds every shader the scene needs (including the shadow ones)
+// and the browser waits for all of them at once: on a phone that can be a
+// second or more of frozen screen. Here the scene is drawn one object at a
+// time into a single corner pixel (the next real frame paints over it), one
+// new shader per frame, so the screen keeps moving while they build.
+// Hidden objects count too when hidden: true (shown just for their own draw).
+export async function compileGently(renderer, scene, camera, { hidden = false } = {}) {
+  const reps = new Map();
+  const drawn = [];
+  // Glassy (transmission) things make three.js draw the rest of the scene a
+  // second time into a hidden image, with other shaders: keep them in every
+  // draw so those shaders get built too.
+  const glass = [];
+  scene.traverse((o) => {
+    if (!o.material) return;
+    drawn.push(o);
+    if (!hidden && !o.visible) return;
+    if ([].concat(o.material).some((m) => m.transmission > 0)) glass.push(o);
+    for (const m of [].concat(o.material)) {
+      const key = `${m.uuid}:${o.isInstancedMesh ? 'i' : o.isSkinnedMesh ? 's' : o.isPoints ? 'p' : o.isLine ? 'l' : o.isSprite ? 'sp' : 'm'}:${o.castShadow ? 1 : 0}${o.receiveShadow ? 1 : 0}`;
+      if (!reps.has(key)) reps.set(key, o);
+    }
+  });
+  const frame = () => new Promise((r) => (document.hidden ? setTimeout(r, 16) : requestAnimationFrame(() => r())));
+  const count = () => renderer.info.programs?.length ?? 0;
+  const size = renderer.getSize(new THREE.Vector2());
+  const scissor = new THREE.Vector4();
+  for (const o of reps.values()) {
+    const before = count();
+    // Only this object (and the parents it hangs from) is drawn.
+    const was = drawn.map((x) => x.visible);
+    const up = [];
+    for (const g of [o, ...glass]) for (let x = g; x && x !== scene; x = x.parent) up.push([x, x.visible]);
+    drawn.forEach((x) => (x.visible = false));
+    up.forEach(([x]) => (x.visible = true));
+    const autoClear = renderer.autoClear;
+    const test = renderer.getScissorTest();
+    renderer.getScissor(scissor);
+    try {
+      renderer.autoClear = false;
+      renderer.setScissorTest(true);
+      renderer.setScissor(0, size.y - 1, 1, 1);
+      renderer.render(scene, camera);
+    } catch {
+    } finally {
+      renderer.setScissor(scissor);
+      renderer.setScissorTest(test);
+      renderer.autoClear = autoClear;
+      for (let k = up.length - 1; k >= 0; k--) up[k][0].visible = up[k][1];
+      drawn.forEach((x, k) => (x.visible = was[k]));
+    }
+    if (count() !== before) await frame();
+  }
+}

@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from '../vendor/three/RoomEnvironment.js';
 import { makeCanary } from './canary.js';
-import { makeRenderer } from './quality.js';
+import { makeRenderer, compileGently } from './quality.js';
 
 function stage(renderer) {
   renderer.toneMapping = THREE.NeutralToneMapping;
@@ -86,7 +86,7 @@ export function createPetView(canvas, look, { reduceMotion = false } = {}) {
     raf = requestAnimationFrame(frame);
   };
   const go = () => frame();
-  (renderer.compileAsync ? renderer.compileAsync(scene, camera) : Promise.resolve()).then(go, go);
+  compileGently(renderer, scene, camera).then(go, go);
 
   return {
     hop: () => bird.hop(),

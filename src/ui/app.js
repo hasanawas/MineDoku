@@ -2098,6 +2098,75 @@ function victoryRain(word, mythical = null) {
   });
 }
 
+// Hasan (2026-12-09, option B): after the last find the other boxes dim and
+// every treasure lifts off the board, swirls round in a ring and gathers into
+// one burst of gold light, then the VICTORY rain begins. Transforms and
+// opacity only, so it runs on the graphics chip. About 1.2 s.
+const GATHER_MS = 1200;
+function gatherTreasures(game) {
+  const board = document.getElementById('board');
+  if (!board || calm()) return Promise.resolve();
+  const cells = game.solution.map((i) => board.querySelector(`.cell[data-cell="${i}"]`)).filter((c) => c?.querySelector('img'));
+  if (!cells.length) return Promise.resolve();
+  board.classList.add('gathering');
+  const box = board.getBoundingClientRect();
+  const cx = box.left + box.width / 2;
+  const cy = box.top + box.height / 2;
+  const ring = box.width * 0.3;
+  const glow = document.createElement('div');
+  glow.className = 'gx-glow';
+  Object.assign(glow.style, { left: `${cx}px`, top: `${cy}px` });
+  document.body.appendChild(glow);
+  glow.animate(
+    [
+      { opacity: 0, transform: 'translate(-50%, -50%) scale(0.2)' },
+      { opacity: 0.55, transform: 'translate(-50%, -50%) scale(0.9)', offset: 0.55 },
+      { opacity: 1, transform: 'translate(-50%, -50%) scale(1.6)', offset: 0.85 },
+      { opacity: 0, transform: 'translate(-50%, -50%) scale(2.4)' },
+    ],
+    { duration: GATHER_MS + 350, easing: 'ease-out', fill: 'forwards' },
+  ).onfinish = () => glow.remove();
+  const flies = cells.map((cell, k) => {
+    const img = cell.querySelector('img');
+    const a = cell.getBoundingClientRect();
+    const size = Math.min(a.width, a.height) * 0.85;
+    const fly = img.cloneNode();
+    fly.removeAttribute('class');
+    fly.className = 'gx-fly';
+    Object.assign(fly.style, { left: `${a.left + a.width / 2 - size / 2}px`, top: `${a.top + a.height / 2 - size / 2}px`, width: `${size}px`, height: `${size}px` });
+    document.body.appendChild(fly);
+    img.style.opacity = '0.2';
+    const ox = a.left + a.width / 2;
+    const oy = a.top + a.height / 2;
+    const ang = (k / cells.length) * Math.PI * 2 - Math.PI / 2;
+    const at = (turn, r) => [cx + Math.cos(ang + turn) * r - ox, cy + Math.sin(ang + turn) * r - oy];
+    const [x1, y1] = at(0, ring);
+    const [x2, y2] = at(Math.PI / 3, ring * 0.85);
+    const [x3, y3] = at((Math.PI * 2) / 3, ring * 0.45);
+    fly.animate(
+      [
+        { transform: 'translate(0, 0) scale(1) rotate(0deg)', opacity: 1 },
+        { transform: `translate(${x1 * 0.4}px, ${y1 * 0.4 - 18}px) scale(1.35) rotate(-10deg)`, opacity: 1, offset: 0.18 },
+        { transform: `translate(${x1}px, ${y1}px) scale(1.2) rotate(0deg)`, opacity: 1, offset: 0.45 },
+        { transform: `translate(${x2}px, ${y2}px) scale(1.05) rotate(30deg)`, opacity: 1, offset: 0.65 },
+        { transform: `translate(${x3}px, ${y3}px) scale(0.8) rotate(60deg)`, opacity: 1, offset: 0.82 },
+        { transform: `translate(${cx - ox}px, ${cy - oy}px) scale(0.3) rotate(90deg)`, opacity: 0 },
+      ],
+      { duration: GATHER_MS, delay: k * 35, easing: 'cubic-bezier(0.4, 0, 0.3, 1)', fill: 'forwards' },
+    );
+    return fly;
+  });
+  play('nice');
+  setTimeout(() => play('reward'), GATHER_MS * 0.8);
+  navigator.vibrate?.(20);
+  return new Promise((resolve) =>
+    setTimeout(() => {
+      flies.forEach((f) => f.remove());
+      resolve();
+    }, GATHER_MS + cells.length * 35),
+  );
+}
+
 function blastCell(game) {
   const mid = (game.size - 1) / 2;
   const d = (i) => Math.hypot(Math.floor(i / game.size) - mid, (i % game.size) - mid);
@@ -2123,6 +2192,7 @@ async function winSpecial() {
   session.collected = true;
   const { game, elapsed } = session;
   const finds = game.solution.map((i) => ITEM_BY_ID[game.veinItems[game.regions[i]]]);
+  await gatherTreasures(game);
   await victoryRain(session.victoryWord, null);
   // The prize: a treasure chest (a royal purple one for the boss) drops in,
   // bursts open and the gold and diamonds pop out, with an AD to double them.
@@ -2241,6 +2311,7 @@ async function checkWin() {
   session.reward = reward;
   session.tokens = tokens;
   const myth = finds.map((f) => f.id).find(mythicalOf);
+  await gatherTreasures(game);
   const rained = victoryRain(session.victoryWord, myth ? mythicalOf(myth) : null);
   let blastOver;
   const blastDone = new Promise((r) => (blastOver = r));
@@ -2880,12 +2951,13 @@ howto.addEventListener('close', () => {
 // the logo has landed and holds still, so the animation never stutters.
 const boot = document.getElementById('boot');
 // The loader's CSS is written for a 6 s bar and a 3.6 s logo; index.html plays
-// it BOOT_RATE times faster. Hasan (2026-12-09) asked for less waiting, so the
-// bar is now full in about 2.6 s (it was 4 s at 1.5x).
-const BOOT_RATE = 2.4;
+// it BOOT_RATE times faster. Hasan (2026-12-09) asked for less waiting, twice:
+// the bar is now full in about 1.8 s, and the sparkle and fade after it are
+// shorter, so the whole loader is about 2.4 s (it was 3.4 s, and 5 s before).
+const BOOT_RATE = 3.3;
 const BAR_WRITTEN = 6000;
 const BOOT_MIN = 3600 / BOOT_RATE;
-const BOOT_FADE = 550;
+const BOOT_FADE = 300;
 const BAR_TOTAL = BAR_WRITTEN / BOOT_RATE;
 const barLeft = () => Math.max(150, BAR_TOTAL - (performance.now() - bootStart));
 const bootStart = performance.now();
@@ -2912,7 +2984,7 @@ function msUntilFull() {
   if (anim?.startTime == null) return barLeft();
   return Math.max(0, (250 + BAR_WRITTEN - (performance.now() - anim.startTime) * anim.playbackRate) / anim.playbackRate);
 }
-const SPARKLE_MS = 350;
+const SPARKLE_MS = 250;
 function finishBootBar() {
   if (!boot || calmBoot()) return Promise.resolve();
   const full = msUntilFull();

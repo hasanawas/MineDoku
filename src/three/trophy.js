@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from '../vendor/three/RoomEnvironment.js';
 import { BUILDERS } from './models.js';
 import { gemCubes, applyGemEnv } from './gems.js';
-import { makeRenderer } from './quality.js';
+import { makeRenderer, compileGently } from './quality.js';
 
 export function createTrophy(canvas, id) {
   const { renderer } = makeRenderer(canvas, { alpha: true });
@@ -59,7 +59,7 @@ export function createTrophy(canvas, id) {
   // Shaders compile in the background first, so the trophy doesn't stutter in.
   let live = true;
   const go = () => live && frame();
-  (renderer.compileAsync ? renderer.compileAsync(scene, camera) : Promise.resolve()).then(go, go);
+  compileGently(renderer, scene, camera).then(go, go);
   return () => {
     live = false;
     cancelAnimationFrame(raf);
