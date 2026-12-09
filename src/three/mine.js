@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from '../vendor/three/RoomEnvironment.js';
 import { makeMiner } from './miner-rig.js';
+import { makeCanary } from './canary.js';
 import { buildTunnel, shellPoint } from './tunnel.js';
 import { makeRenderer, governor } from './quality.js';
 import { rockTexture, gravelTexture, timberTexture } from './textures.js';
@@ -173,7 +174,7 @@ export const RIDE_SECONDS = 3.6;
 // Eases towards a target at the same speed whatever the frame rate.
 const follow = (dt, rate) => 1 - Math.exp(-dt * rate);
 
-export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = false, interactive = true, helmet = 'classic', cartStyle = 'timber', intro = false, introDelay = 0, onDoubleTap, mythicLevel = 0, trophies = [] } = {}) {
+export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = false, interactive = true, helmet = 'classic', cartStyle = 'timber', intro = false, introDelay = 0, onDoubleTap, mythicLevel = 0, trophies = [], pet = null } = {}) {
   // Sharpness suits the phone, and a governor steps it down if frames run slow.
   // (No light here casts shadows, so the shadow pass stays off.)
   const { renderer, q: gfx } = makeRenderer(canvas);
@@ -458,6 +459,18 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
   m.root.position.set(0, 0.0, 0.1);
   m.root.rotation.y = Math.PI; // facing down the track, his back to the player
   cartGroup.add(m.root);
+  // The pet canary perches on the front corner of the cart's rim, where the
+  // camera (behind the miner) can see it. Cheaper materials here: no new lights.
+  let canary = null;
+  if (pet) {
+    canary = makeCanary(pet, { lite: true });
+    const perch = new THREE.Group(); // holds the size and place (the bird animates its own scale)
+    perch.scale.setScalar(0.23);
+    perch.position.set(0.5, 1.06, -0.38);
+    perch.rotation.y = -0.7; // turned towards the camera, looking past the miner
+    perch.add(canary.root);
+    cartGroup.add(perch);
+  }
   scene.add(cartGroup);
   const lampTarget = new THREE.Object3D();
   scene.add(lampTarget);
@@ -628,6 +641,7 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
     // The miner looks around while waiting, and his lamp follows his head.
     if (!reduceMotion) {
       m.idle(time);
+      canary?.update(time);
     }
     m.beam.material.opacity = 0.03 + (reduceMotion ? 0 : Math.sin(time * 3) * 0.008);
 
@@ -843,6 +857,10 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
       return new Promise((resolve) => {
         ride = { from, to, start: clock.elapsedTime + 0.05, duration: reduceMotion ? 0.3 : Math.min(2.6, 0.9 + dist * 0.25), target: null, resolve };
       });
+    },
+    // The canary hops and chirps (tapped from the home screen's pet button).
+    petHop() {
+      canary?.hop();
     },
     dispose() {
       running = false;

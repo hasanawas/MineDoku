@@ -12,9 +12,11 @@ import { levelInfo } from './schedule.js';
 import { createRng } from './rng.js';
 import { MYTHICALS, TREASURE_IDS, MYTHICAL_IDS, FRAGMENTS_TO_COMPLETE, isMythical, isFragment, mythicalOf } from './treasures.js';
 
+// Prices were raised on 2026-12-09 (Hasan): rewards from ads should feel
+// worth watching, so gold and diamonds buy less than before.
 export const PRICES = {
-  compass: { gold: 40 },
-  map: { diamonds: 3 },
+  compass: { gold: 100 },
+  map: { diamonds: 6 },
 };
 
 // Lives: each level starts with 3. A dig where nothing is buried costs one.
@@ -417,17 +419,17 @@ export function claimBreakthrough(state, level) {
 // Power-ups are used up; helmets and carts are kept and show on the miner in
 // the 3D mine. Prices climb so there is always something to save up for.
 export const SHOP = [
-  { id: 'compass', kind: 'powerup', name: 'Compass', note: 'Shows your next safe move', price: { gold: 40 } },
-  { id: 'heart', kind: 'powerup', name: 'Spare heart', note: 'Used for you when you run out of lives', price: { gold: 60 } },
-  { id: 'map', kind: 'powerup', name: 'Treasure Map', note: "Reveals one colour's treasure", price: { diamonds: 3 } },
-  { id: 'pack', kind: 'powerup', name: "Prospector's pack", note: '3 Compasses and a Treasure Map', price: { diamonds: 5 } },
-  { id: 'helmet-ember', kind: 'helmet', style: 'ember', name: 'Ember helmet', note: 'A red hard hat', price: { gold: 150 } },
-  { id: 'helmet-cobalt', kind: 'helmet', style: 'cobalt', name: 'Cobalt helmet', note: 'A deep blue hard hat', price: { gold: 150 } },
-  { id: 'helmet-frost', kind: 'helmet', style: 'frost', name: 'Frost helmet', note: 'A white hard hat', price: { gold: 250 } },
-  { id: 'helmet-golden', kind: 'helmet', style: 'golden', name: 'Golden helmet', note: 'Polished gold', price: { diamonds: 8 } },
-  { id: 'cart-iron', kind: 'cart', style: 'iron', name: 'Iron cart', note: 'Riveted steel', price: { gold: 200 } },
-  { id: 'cart-copper', kind: 'cart', style: 'copper', name: 'Copper cart', note: 'Warm and shiny', price: { gold: 400 } },
-  { id: 'cart-golden', kind: 'cart', style: 'golden', name: 'Golden cart', note: 'For the richest miners', price: { diamonds: 12 } },
+  { id: 'compass', kind: 'powerup', name: 'Compass', note: 'Shows your next safe move', price: { gold: 100 } },
+  { id: 'heart', kind: 'powerup', name: 'Spare heart', note: 'Used for you when you run out of lives', price: { gold: 150 } },
+  { id: 'map', kind: 'powerup', name: 'Treasure Map', note: "Reveals one colour's treasure", price: { diamonds: 6 } },
+  { id: 'pack', kind: 'powerup', name: "Prospector's pack", note: '3 Compasses and a Treasure Map', price: { diamonds: 12 } },
+  { id: 'helmet-ember', kind: 'helmet', style: 'ember', name: 'Ember helmet', note: 'A red hard hat', price: { gold: 500 } },
+  { id: 'helmet-cobalt', kind: 'helmet', style: 'cobalt', name: 'Cobalt helmet', note: 'A deep blue hard hat', price: { gold: 600 } },
+  { id: 'helmet-frost', kind: 'helmet', style: 'frost', name: 'Frost helmet', note: 'A white hard hat', price: { gold: 900 } },
+  { id: 'helmet-golden', kind: 'helmet', style: 'golden', name: 'Golden helmet', note: 'Polished gold', price: { diamonds: 25 } },
+  { id: 'cart-iron', kind: 'cart', style: 'iron', name: 'Iron cart', note: 'Riveted steel', price: { gold: 800 } },
+  { id: 'cart-copper', kind: 'cart', style: 'copper', name: 'Copper cart', note: 'Warm and shiny', price: { gold: 1500 } },
+  { id: 'cart-golden', kind: 'cart', style: 'golden', name: 'Golden cart', note: 'For the richest miners', price: { diamonds: 40 } },
   // Earned in the Treasure Book, never sold.
   { id: 'helmet-gemstone', kind: 'helmet', style: 'gemstone', name: 'Gemstone helmet', note: 'Find all 10 treasures', reward: 'gems' },
   { id: 'cart-mythic', kind: 'cart', style: 'mythic', name: 'Mythic cart', note: 'Complete all 4 Mythicals', reward: 'mythic' },

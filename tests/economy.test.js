@@ -118,10 +118,10 @@ test('blasting through pays gold and gems, generous early and once per level', a
 test('shop: power-ups stack, cosmetics are bought once and equipped', async () => {
   const { buyShopItem, canBuy, equip } = await import('../src/core/economy.js');
   const p = newPlayer();
-  p.gold = 500;
+  p.gold = 1000;
   p.diamonds = 10;
   const c = p.compasses;
-  assert.ok(buyShopItem(p, 'compass') && p.compasses === c + 1 && p.gold === 460);
+  assert.ok(buyShopItem(p, 'compass') && p.compasses === c + 1 && p.gold === 900);
   assert.ok(buyShopItem(p, 'heart') && p.spareHearts === 1);
   assert.ok(buyShopItem(p, 'helmet-ember'));
   assert.equal(p.equipped.helmet, 'ember');

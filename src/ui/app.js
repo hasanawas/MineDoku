@@ -43,13 +43,16 @@ import { commentate, preloadVoice } from '../services/voice.js';
 import { howToHtml, mountWalkthrough } from './tutorial.js';
 import { practiceHtml, mountPractice } from './practice.js';
 import { cover, reveal, transition, curtainNote, curtainCovered } from './curtain.js';
-import { setupExtras, railsHtml, extrasAction, maybeDailyWelcome, payLastWeek, scheduleMystery, watchExtraAd } from './extras.js';
+import { setupExtras, railsHtml, refreshRails, extrasAction, maybeDailyWelcome, payLastWeek, scheduleMystery, watchExtraAd } from './extras.js';
 import {
   dayKey, weekKey, isWeekend, GOLD_RUSH, recordClear, record, earnChest, completeSpecial, startBossTry, bossTriesLeft,
   specialTreasureLevel, extraAdsLeft, addTokens, isOpen, weekState, currentEvent,
   streakMissed, dailyDigPlan, bossPlan,
 } from '../core/challenges.js';
 import { submitWeek } from '../services/leaderboard.js';
+import { stageOf, goldBonus, warns } from '../core/pet.js';
+import { setupPet, openPet, petAction } from './pet-ui.js';
+import { setupReveal, revealReward } from './reveal.js';
 
 const app = document.getElementById('app');
 const howto = document.getElementById('howto');
@@ -432,6 +435,7 @@ async function mountMineNow() {
       onDoubleTap: startSelected,
       mythicLevel: nextMythical(player.level)?.unlock || 0,
       trophies: trophiesNow(),
+      pet: player.pet ? stageOf(player.pet.level).id : null,
     });
     mine.key = key;
     if (document.getElementById('boot')?.isConnected) {
@@ -477,7 +481,7 @@ function syncMineWithSheets() {
 new MutationObserver(syncMineWithSheets).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['open'] });
 
 const trophiesNow = () => MYTHICALS.filter((m) => player.mythicals?.[m.id]?.found > 0).map((m) => m.id);
-const mineKeyNow = () => `${player.level}|${player.equipped?.helmet}|${player.equipped?.cart}|${trophiesNow().join(',')}`;
+const mineKeyNow = () => `${player.level}|${player.equipped?.helmet}|${player.equipped?.cart}|${trophiesNow().join(',')}|${player.pet ? stageOf(player.pet.level).id : ''}`;
 // Leaving home: keep the mine, just stop drawing it.
 function parkMine() {
   sheetHold = false;
@@ -885,11 +889,11 @@ const sessionKey = (lv) => `minedoku.inprogress.${player.mineKey}.${lv}`;
 
 function saveSession() {
   if (!session || session.solved) return;
-  const { levelNumber, marks, revealed, lives, elapsed, usedPowerUps, lamp, livesLost } = session;
+  const { levelNumber, marks, revealed, lives, elapsed, usedPowerUps, lamp, livesLost, canaryWarned } = session;
   if (!marks.some((m) => m !== EMPTY) && elapsed < 5 && !lamp) return;
   try {
     // The treasures are saved too: the season or a Lucky lamp may have changed them.
-    localStorage.setItem(sessionKey(session.special?.id || levelNumber), JSON.stringify({ marks, revealed: [...revealed], lives, elapsed, usedPowerUps, lamp, livesLost, veinItems: session.game.veinItems }));
+    localStorage.setItem(sessionKey(session.special?.id || levelNumber), JSON.stringify({ marks, revealed: [...revealed], lives, elapsed, usedPowerUps, lamp, livesLost, canaryWarned, veinItems: session.game.veinItems }));
   } catch {}
 }
 
@@ -986,6 +990,7 @@ async function startLevel(levelNumber, special = null) {
     session.usedPowerUps = saved.usedPowerUps || 0;
     session.lamp = !!saved.lamp;
     session.livesLost = saved.livesLost || 0;
+    session.canaryWarned = !!saved.canaryWarned;
     if (saved.veinItems?.length === game.veinItems.length) game.veinItems = saved.veinItems;
   }
   // Each vein wears its treasure's colour (Emerald green, Ruby red, Sapphire blue).
@@ -1305,6 +1310,18 @@ function mythicalSub(id) {
 }
 
 function wrongDig(i) {
+  // A Lantern Canary (pet level 10+) chirps a warning: the first wrong dig in
+  // each mine costs no heart.
+  if (warns(player) && !session.canaryWarned) {
+    session.canaryWarned = true;
+    play('chirp');
+    session.history = session.history.filter((step) => !step.some(([j]) => j === i));
+    session.marks[i] = RUBBLE;
+    paintBoard();
+    saveSession();
+    toast('Your canary chirped a warning! Nothing buried there, and no heart lost');
+    return;
+  }
   play('sad');
   session.lives--;
   session.livesLost = (session.livesLost || 0) + 1;
@@ -1853,23 +1870,33 @@ async function winSpecial() {
   const { game, elapsed } = session;
   const finds = game.solution.map((i) => ITEM_BY_ID[game.veinItems[game.regions[i]]]);
   await victoryRain(session.victoryWord, null);
-  const canDouble = (pay.gold || pay.diamonds) && adsEnabled() && extraAdsLeft(player, today(), 'special2x') > 0;
-  await openReward({
-    title: plan.kind === 'boss' ? 'Boss beaten!' : 'Daily Dig done!',
-    meta: `<span class="rw-chip rw-level">${plan.kind === 'boss' ? 'Boss mine' : 'Daily Dig'}</span><span class="rw-chip rw-time"><span class="ui-icon">${CLOCK_ICON}</span>${formatTime(elapsed)}</span>`,
-    finds: finds.map((f) => f.id),
-    gold: pay.gold,
-    gems: pay.diamonds,
-    notes: [
-      pay.gold || pay.diamonds ? `<span class="rw-badge gold">+${describeReward(pay)}</span>` : '<span class="rw-badge plain">Already collected</span>',
-      tokens ? `<span class="rw-badge event" style="--ev:${currentEvent().color}">+${tokens} ${esc(currentEvent().token)}s</span>` : '',
-    ].filter(Boolean),
-    actions: `
-      <button class="primary blast-button" data-action="special-home"><span class="ui-icon">${HOME_ICON}</span><span>Back to the mine</span></button>
-      <div class="rw-chips">${canDouble ? `<button class="rw-chip ad" data-action="ad-special-double"><span class="rw-ad-tag">AD</span>Reward ×2</button>` : ''}</div>`,
-  });
-  play('reward');
+  // The prize: a treasure chest (a royal purple one for the boss) drops in,
+  // bursts open and the gold and diamonds pop out, with an AD to double them.
+  const isBoss = plan.kind === 'boss';
+  if (pay.gold || pay.diamonds) {
+    await revealReward({
+      title: isBoss ? 'Boss beaten!' : 'Daily Dig done!',
+      box: isBoss ? 'boss' : 'chest',
+      pay: { ...pay },
+      double:
+        extraAdsLeft(player, today(), 'special2x') > 0
+          ? async () => {
+              if (!(await watchExtraAd('special2x'))) return false;
+              addReward(player, pay);
+              await save();
+              return true;
+            }
+          : null,
+    });
+  } else toast('Done! Today\'s reward was already collected');
+  if (tokens) toast(`+${tokens} ${currentEvent().token}s for the ${currentEvent().name}`);
   session.rewardShown = true;
+  // Back to the mine, under the curtain.
+  if (!calm()) await cover();
+  await renderHome();
+  await Promise.race([mineShown, new Promise((r) => setTimeout(r, 1500))]);
+  await twoFrames();
+  if (curtainCovered()) reveal();
 }
 
 // Daily tasks just finished by a move: a quick cheer.
@@ -1930,6 +1957,15 @@ async function checkWin() {
     items: finds.map((f) => f.id),
     rush: isWeekend() ? GOLD_RUSH : 1,
   });
+  // The pet canary adds its share of the mine's gold (not of a Mythical's payout).
+  let petGold = 0;
+  if (!wasReplay && player.pet) {
+    petGold = Math.round(Math.max(0, reward.gold - (reward.mythical?.gold || 0)) * goldBonus(player, today()));
+    if (petGold) {
+      addReward(player, { gold: petGold });
+      reward.gold += petGold;
+    }
+  }
   // Daily tasks, the weekly track, event tokens, trophies and the leaderboard.
   let chest = null;
   let tokens = 0;
@@ -1975,6 +2011,7 @@ async function checkWin() {
       wasReplay ? '<span class="rw-badge plain">Practice run, no rewards</span>' : '',
       reward.perfect ? '<span class="rw-badge gold">★ No power-ups bonus</span>' : '',
       reward.rush ? '<span class="rw-badge gold">Weekend Gold Rush ×1.5</span>' : '',
+      petGold ? `<span class="rw-badge pet">Canary +${petGold} gold</span>` : '',
       chest ? '<span class="rw-badge gift">Bonus chest earned!</span>' : '',
       tokens ? `<span class="rw-badge event" style="--ev:${currentEvent().color}">+${tokens} ${esc(currentEvent().token)}${tokens > 1 ? 's' : ''}</span>` : '',
       gift ? '<span class="rw-badge gift">Level gift added</span>' : '',
@@ -2190,6 +2227,7 @@ async function rideToNext(from, to, bonus) {
       reduceMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
       helmet: player.equipped?.helmet,
       cartStyle: player.equipped?.cart,
+      pet: player.pet ? stageOf(player.pet.level).id : null,
     });
     // The blast goes off 62% of the way through the ride.
     const blastMs = (0.25 + 0.62 * RIDE_SECONDS) * 1000;
@@ -2449,6 +2487,7 @@ async function onAction(action, target) {
       return startLevel(session?.levelNumber ?? player.level);
   }
   if (action?.startsWith('x-')) return extrasAction(action, target);
+  if (action?.startsWith('pet-')) return petAction(action, target);
   if (!session) return;
   switch (action) {
     case 'undo':
@@ -2621,7 +2660,19 @@ async function init() {
   // finish (sparkle, then fade) is handed to the graphics chip now, before the
   // heavy building starts, so it lands on time however busy the phone gets.
   // If the mine is still being built when it's full, it fades in once drawn.
+  setupReveal({
+    modal,
+    wallet: () => ({ gold: player.gold, diamonds: player.diamonds }),
+    play,
+    calm,
+    adsEnabled,
+    refreshWallet,
+    artUrl,
+    treasureName: (id) => TREASURE_BY_ID[id]?.name || id,
+    icons: { gold: GOLD_ICON, diamond: DIAMOND_ICON, compass: COMPASS, map: MAP },
+  });
   setupExtras({
+    reveal: revealReward,
     player: () => player,
     save,
     toast,
@@ -2636,6 +2687,25 @@ async function init() {
     calm,
     startSpecial,
     icons: { gold: GOLD_ICON, diamond: DIAMOND_ICON, compass: COMPASS, map: MAP },
+  });
+  setupPet({
+    reveal: revealReward,
+    player: () => player,
+    save,
+    toast,
+    openModal,
+    modal,
+    play,
+    showRewarded,
+    adsEnabled,
+    refreshWallet,
+    describeReward,
+    calm,
+    threeOk: () => threeOk,
+    remountMine: () => document.body.classList.contains('on-landing') && mountMine(),
+    hopOnCart: () => mine?.petHop?.(),
+    refreshRails,
+    icons: { gold: GOLD_ICON, diamond: DIAMOND_ICON },
   });
   const finished = finishBootBar();
   document.getElementById('player-name').textContent = displayName();

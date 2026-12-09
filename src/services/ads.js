@@ -94,6 +94,7 @@ export async function showRewarded(kind) {
     special2x: 'Watch to double your reward',
     achieve2x: 'Watch to double your trophy reward',
     stuck: 'Watch for a free Compass',
+    petFeed: 'Watch to feed your canary',
   }[kind] || 'Watch for a reward';
   return mockAd({ title, seconds: 5, skippable: false });
 }
