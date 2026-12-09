@@ -21,6 +21,7 @@ import {
 import { DAILY_CHEST, dailyStatus, claimDaily, addReward } from '../core/economy.js';
 import { TREASURE_BY_ID } from '../core/treasures.js';
 import { weekBoard } from '../services/leaderboard.js';
+import { petRailButton } from './pet-ui.js';
 
 let ctx = null;
 export function setupExtras(c) {
@@ -107,6 +108,8 @@ export function railsHtml() {
     left.push(railButton('gift', XI.gift, 'Free gift', { dot: !ms, sub: ms ? formatWait(ms) : 'Gift', cls: ms ? 'waiting' : 'ready' }));
   }
   if (isOpen(p, 'chests') || w.chestCount) left.push(railButton('chests', XI.chest, 'Chests', { count: w.chests, dot: false, sub: `${w.chestCount}/${CHEST_SLOTS}` }));
+  const petBtn = petRailButton();
+  if (petBtn) right.push(petBtn);
   if (isOpen(p, 'track') || isOpen(p, 'boss')) right.push(railButton('weekly', XI.flag, 'Weekly', { dot: w.track || w.boss }));
   if (isOpen(p, 'event')) {
     const ev = currentEvent();
@@ -179,10 +182,8 @@ export function maybeDailyWelcome() {
 async function claimDay(inHub) {
   const got = claimDaily(P(), dayKey());
   if (!got) return;
-  record(P(), 'login');
-  await afterPay(got.reward, `Day ${got.day} reward: ${ctx.describeReward(got.reward)}`);
-  if (inHub) openHub('daily');
-  else ctx.modal.close();
+  await afterPay(got.reward);
+  return showPayout(`Day ${got.day} reward!`, got.reward, got.day === 7 ? 'chest' : 'gift', inHub ? 'x-daily' : '');
 }
 
 // ---------- The Challenges hub ----------
@@ -432,7 +433,7 @@ async function doSpin(viaAd) {
   const target = 360 - i * seg;
   wheelTurn = wheelTurn - (wheelTurn % 360) + 360 * 5 + target + (Math.random() - 0.5) * seg * 0.6;
   const rot = document.querySelector('.xw-rot');
-  ctx.play('cart');
+  ctx.play('roll');
   await ctx.save();
   if (rot) {
     rot.getBoundingClientRect();
@@ -440,8 +441,9 @@ async function doSpin(viaAd) {
     await new Promise((r) => setTimeout(r, ctx.calm() ? 100 : 3900));
   }
   const pay = WHEEL[i].pay;
-  await afterPay(pay, `${WHEEL[i].jackpot ? 'JACKPOT! ' : ''}You won ${ctx.describeReward(pay)}`);
-  if (ctx.modal.open && document.querySelector('.xw')) openWheel();
+  await afterPay(pay);
+  await new Promise((r) => setTimeout(r, 500));
+  return showPayout(WHEEL[i].jackpot ? 'JACKPOT!' : 'You won!', pay, 'wheel', 'x-wheel');
 }
 
 // ---------- Free gift ----------
@@ -491,18 +493,23 @@ async function doOpenChest(i, viaAd) {
   const pay = openChest(P(), i, Date.now(), { skip: viaAd });
   if (!pay) return openChests();
   await afterPay(pay);
-  showPayout('Chest opened!', pay, XI.chest);
+  showPayout('Bonus chest!', pay, 'chest', 'x-chests');
 }
 
-// A small "you got" pop-up.
-function showPayout(title, pay, icon = XI.gift, then = '') {
-  ctx.openModal(`<div class="x-sheet">
-    <h2>${esc(title)}</h2>
-    <div class="x-big-ic pop">${icon}</div>
-    <p class="x-pay center big">${payHtml(pay)}</p>
-    <div class="win-actions"><button class="primary" data-action="${then || 'close-modal'}">Collect</button></div>
-  </div>`);
+// The prize moment: a box opens and the prizes pop out (see reveal.js),
+// then the screen it came from opens again.
+async function showPayout(title, pay, box = 'gift', then = '', opts = {}) {
+  await ctx.reveal({ title, pay, box, ...opts });
+  refreshRails();
+  if (then) extrasAction(then);
 }
+// An "AD: double it" for a reveal: watches the ad, then pays the prize again.
+const doubler = (kind, pay) => async () => {
+  if (!(await watch(kind))) return false;
+  addReward(P(), { gold: pay.gold || 0, diamonds: pay.diamonds || 0, compasses: pay.compasses || 0, maps: pay.maps || 0 });
+  await ctx.save();
+  return true;
+};
 
 // ---------- Mystery cart ----------
 // Now and then a small cart rolls across the home screen. Tap it, watch an ad,
@@ -526,7 +533,7 @@ function rollMystery() {
   el.setAttribute('aria-label', 'Mystery cart! Tap to see what is inside');
   el.innerHTML = `<span class="xm-q">?</span>${XI.cart}`;
   document.querySelector('.landing')?.appendChild(el);
-  ctx.play('cart');
+  ctx.play('roll');
   setTimeout(() => el.remove(), 9000);
   scheduleMystery();
 }
@@ -581,7 +588,7 @@ export async function extrasAction(action, target) {
       const pay = claimGift(p, Date.now(), { skip: viaAd });
       if (!pay) return openGift();
       await afterPay(pay);
-      return showPayout('Free gift!', pay, XI.gift);
+      return showPayout('Free gift!', pay, 'gift');
     }
     case 'x-chests':
       return openChests();
@@ -595,7 +602,7 @@ export async function extrasAction(action, target) {
       const pay = mysteryPay(Math.random(), p.level);
       addReward(p, pay);
       await afterPay(pay);
-      return showPayout('Mystery cart!', pay, XI.cart);
+      return showPayout('Mystery cart!', pay, 'cart');
     }
     case 'x-claim-day':
       return claimDay(Boolean(document.querySelector('.x-hub')));
@@ -611,21 +618,23 @@ export async function extrasAction(action, target) {
       return playDig();
     case 'x-claim-task': {
       const pay = claimTask(p, day, target.dataset.id);
-      if (pay) await afterPay(pay, `Task done: ${ctx.describeReward(pay)}`);
-      return openHub('daily');
+      if (!pay) return openHub('daily');
+      await afterPay(pay);
+      return showPayout('Task done!', pay, 'chest', 'x-daily');
     }
     case 'x-ad-task': {
       if (!(await watch('task'))) return openHub('daily');
       finishTaskNow(p, day, target.dataset.id);
       const pay = claimTask(p, day, target.dataset.id);
-      if (pay) await afterPay(pay, `Task done: ${ctx.describeReward(pay)}`);
-      return openHub('daily');
+      if (!pay) return openHub('daily');
+      await afterPay(pay);
+      return showPayout('Task done!', pay, 'chest', 'x-daily');
     }
     case 'x-task-bonus': {
       const pay = claimAllTasksBonus(p, day);
       if (pay) {
         await afterPay(pay);
-        return showPayout('All tasks done!', pay, XI.gift, 'x-daily');
+        return showPayout('All tasks done!', pay, 'gift', 'x-daily', { double: doubler('task', pay) });
       }
       return openHub('daily');
     }
@@ -641,8 +650,8 @@ export async function extrasAction(action, target) {
       const got = claimTrackStep(p, weekKey());
       if (got) {
         await afterPay(got.pay);
-        const extra = got.fragment ? { ...got.pay, fragment: true } : got.pay;
-        return showPayout(`Step ${got.step + 1} reward`, extra, XI.flag, 'x-weekly');
+        const extra = got.fragment ? { ...got.pay, fragment: `${got.fragment.id}-piece` } : got.pay;
+        return showPayout(`Weekly step ${got.step + 1}!`, extra, got.step === TRACK.length - 1 ? 'boss' : 'flag', 'x-weekly');
       }
       return openHub('weekly');
     }
@@ -655,8 +664,8 @@ export async function extrasAction(action, target) {
     case 'x-claim-event': {
       const got = claimEventStep(p);
       if (got) {
-        await afterPay(got.pay, got.title ? `New title: ${got.title}!` : '');
-        return showPayout(got.title ? `Title: ${got.title}` : 'Event reward', got.pay, tokenIcon(currentEvent().color), 'x-event');
+        await afterPay(got.pay);
+        return showPayout(got.title ? 'Event complete!' : `${currentEvent().name}!`, { ...got.pay, title: got.title }, 'token', 'x-event', { color: currentEvent().color, double: doubler('event2x', got.pay) });
       }
       return openHub('event');
     }
@@ -669,7 +678,7 @@ export async function extrasAction(action, target) {
       if (double) addReward(p, pay);
       const shown = double ? { gold: pay.gold * 2, diamonds: pay.diamonds * 2 } : pay;
       await afterPay(shown);
-      return showPayout('Trophy earned!', shown, XI.trophy, 'x-trophies');
+      return showPayout('Trophy earned!', shown, 'trophy', 'x-trophies');
     }
   }
 }

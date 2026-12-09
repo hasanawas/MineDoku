@@ -234,6 +234,35 @@ const SFX = {
   // a warm little 'nice one' for a smart cross
   nice: () => [N.E5, N.A5].forEach((f, k) => note(f, { at: k * 0.09, dur: 0.32, gain: 0.07, type: 'triangle' })),
   reward: () => sample('sfx-reward', 0.6),
+  // The pet canary: two or three quick, bright whistles that sweep up and down.
+  chirp: () => {
+    const ac = audio();
+    if (!ac) return;
+    const n = 2 + Math.floor(Math.random() * 2);
+    for (let k = 0; k < n; k++) {
+      const t = ac.currentTime + k * 0.11;
+      const base = 2600 + Math.random() * 700;
+      const osc = ac.createOscillator();
+      const lfo = ac.createOscillator();
+      const depth = ac.createGain();
+      const g = ac.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(base, t);
+      osc.frequency.exponentialRampToValueAtTime(base * 1.45, t + 0.035);
+      osc.frequency.exponentialRampToValueAtTime(base * 0.9, t + 0.08);
+      lfo.frequency.value = 60; // a fast flutter, like a real bird's trill
+      depth.gain.value = 180;
+      lfo.connect(depth).connect(osc.frequency);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.09, t + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
+      osc.connect(g).connect(master);
+      osc.start(t);
+      lfo.start(t);
+      osc.stop(t + 0.1);
+      lfo.stop(t + 0.1);
+    }
+  },
 };
 
 // Lowers the music for a moment so a cheer can be heard.
