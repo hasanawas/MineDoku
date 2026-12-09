@@ -7094,3 +7094,26 @@ dialog button.x-gold:disabled { opacity: 0.5; }
 .bk-pay-item .item-icon { width: 16px; height: 16px; display: inline-grid; }
 .bk-pay-item .item-icon img, .bk-pay-item .item-icon svg { width: 100%; height: 100%; }
 .bk-set .bk-set-bar b { line-height: 18px; }
+
+/* Win transition (option B): the boxes dim and the treasures gather into a glow. */
+#board.gathering .cell { transition: filter 0.35s ease; }
+#board.gathering .cell:not(:has(img)) { filter: brightness(0.45) saturate(0.7); }
+.gx-fly {
+  position: fixed;
+  z-index: 60;
+  pointer-events: none;
+  object-fit: contain;
+  filter: drop-shadow(0 0 10px rgba(255, 214, 90, 0.85));
+  will-change: transform, opacity;
+}
+.gx-glow {
+  position: fixed;
+  z-index: 59;
+  width: 220px;
+  height: 220px;
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(circle, rgba(255, 246, 200, 0.95) 0%, rgba(255, 210, 80, 0.7) 30%, rgba(255, 170, 40, 0.25) 55%, rgba(255, 170, 40, 0) 70%);
+  opacity: 0;
+  will-change: transform, opacity;
+}
