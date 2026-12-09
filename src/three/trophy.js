@@ -4,12 +4,11 @@ import * as THREE from 'three';
 import { RoomEnvironment } from '../vendor/three/RoomEnvironment.js';
 import { BUILDERS } from './models.js';
 import { gemCubes, applyGemEnv } from './gems.js';
+import { makeRenderer } from './quality.js';
 
 export function createTrophy(canvas, id) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  const { renderer } = makeRenderer(canvas, { alpha: true });
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.outputColorSpace = THREE.SRGBColorSpace;
   const scene = new THREE.Scene();
   const pmrem = new THREE.PMREMGenerator(renderer);
   const env = pmrem.fromScene(new RoomEnvironment(), 0.03).texture;
@@ -28,7 +27,8 @@ export function createTrophy(canvas, id) {
   obj.position.sub(box.getCenter(new THREE.Vector3()));
   const holder = new THREE.Group();
   holder.add(obj);
-  holder.scale.setScalar(2.2 / box.getSize(new THREE.Vector3()).length());
+  const fit = 2.2 / box.getSize(new THREE.Vector3()).length();
+  holder.scale.setScalar(fit);
   scene.add(holder);
   const cubes = gemCubes(renderer);
   applyGemEnv(holder, cubes);
@@ -43,20 +43,25 @@ export function createTrophy(canvas, id) {
   resize();
   addEventListener('resize', resize);
   let raf = 0;
-  const start = performance.now();
+  let start = 0;
   const frame = () => {
+    if (!start) start = performance.now();
     const t = (performance.now() - start) / 1000;
     // Rises in with a little overshoot, then turns.
     const k = Math.min(1, t / 0.7);
     const pop = 1 + Math.sin(k * Math.PI) * 0.12;
-    holder.scale.setScalar((2.2 / box.getSize(new THREE.Vector3()).length()) * k * pop + 0.0001);
+    holder.scale.setScalar(fit * k * pop + 0.0001);
     holder.rotation.y = t * 1.1 - 0.6;
     holder.position.y = Math.sin(t * 1.6) * 0.06;
     renderer.render(scene, camera);
     raf = requestAnimationFrame(frame);
   };
-  frame();
+  // Shaders compile in the background first, so the trophy doesn't stutter in.
+  let live = true;
+  const go = () => live && frame();
+  (renderer.compileAsync ? renderer.compileAsync(scene, camera) : Promise.resolve()).then(go, go);
   return () => {
+    live = false;
     cancelAnimationFrame(raf);
     removeEventListener('resize', resize);
     cubes.dispose();

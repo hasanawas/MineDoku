@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from '../vendor/three/RoomEnvironment.js';
 import { makeMiner } from './miner-rig.js';
 import { buildTunnel, shellPoint } from './tunnel.js';
+import { makeRenderer, governor } from './quality.js';
 import { rockTexture, gravelTexture, timberTexture } from './textures.js';
 import { ancientChest, pharaohMask, dragonEgg, mountainCrown } from './mythicals.js';
 import { gemCubes, applyGemEnv } from './gems.js';
@@ -169,16 +170,15 @@ function seatedMiner(helmet) {
 // How long the cart takes to roll to the next station after a win.
 export const RIDE_SECONDS = 3.6;
 
+// Eases towards a target at the same speed whatever the frame rate.
+const follow = (dt, rate) => 1 - Math.exp(-dt * rate);
+
 export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = false, interactive = true, helmet = 'classic', cartStyle = 'timber', intro = false, introDelay = 0, onDoubleTap, mythicLevel = 0, trophies = [] } = {}) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-  // Sharpness adapts to the phone: it starts high and steps down if frames run slow.
-  let dpr = Math.min(window.devicePixelRatio || 1, 1.75);
-  renderer.setPixelRatio(dpr);
+  // Sharpness suits the phone, and a governor steps it down if frames run slow.
+  // (No light here casts shadows, so the shadow pass stays off.)
+  const { renderer, q: gfx } = makeRenderer(canvas);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.15;
-  renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
   const scene = new THREE.Scene();
   const fogColour = new THREE.Color(0x0f0c0a);
@@ -487,8 +487,10 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
   scene.add(debris);
   const fireball = new THREE.Mesh(keep(new THREE.SphereGeometry(1, 24, 16)), keep(new THREE.MeshBasicMaterial({ color: 0xffb347, transparent: true, opacity: 0, toneMapped: false, depthWrite: false })));
   scene.add(fireball);
-  const blastLight = new THREE.PointLight(0xffa040, 0, 26, 1.4);
-  scene.add(blastLight);
+  // The blast's flash borrows the deep tunnel light for its moment, rather than
+  // a light of its own: every extra light is paid for on every pixel, every frame.
+  const deepColour = deep.color.clone();
+  const blastColour = new THREE.Color(0xffa040);
   // Treasure that flies out of the blast towards the camera.
   const haul = [];
   let haulPlan = null;
@@ -554,26 +556,12 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
   // Resolves once the first frame is on screen, so the loader can wait for it.
   let markReady;
   const ready = new Promise((r) => (markReady = r));
-  let slowFrames = 0;
-  let frameCount = 0;
-  let lastNow = 0;
+  // Silky beats sharp: if frames run slow, render fewer pixels.
+  const gov = governor(renderer, gfx, resize);
   function frame(now) {
     if (!running) return;
     raf = requestAnimationFrame(frame);
-    // Silky beats sharp: if most recent frames miss ~45 fps, render fewer pixels.
-    if (lastNow && dpr > 1) {
-      if (now - lastNow > 22) slowFrames++;
-      if (++frameCount >= 45) {
-        if (slowFrames > 25) {
-          dpr = Math.max(1, dpr - 0.25);
-          renderer.setPixelRatio(dpr);
-          resize();
-        }
-        slowFrames = 0;
-        frameCount = 0;
-      }
-    }
-    lastNow = now;
+    gov.tick(now);
     const dt = Math.min(clock.getDelta(), 0.05);
     const time = clock.elapsedTime;
 
@@ -601,13 +589,13 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
       // never past the player's own station.
       const want = Math.min(home, focusT) - 0.35;
       const prev = cartT;
-      cartT += (want - cartT) * Math.min(1, dt * 3.2);
+      cartT += (want - cartT) * follow(dt, 3.2);
       spin = (cartT - prev) * 30;
     }
     placeCart(cartT, spin);
 
     // Camera: behind and above the focused point, looking a little ahead.
-    camT += (focusT - camT) * Math.min(1, dt * (ride ? 6 : 2.2));
+    camT += (focusT - camT) * follow(dt, ride ? 6 : 2.2);
     const behind = camT - 0.86;
     const { p: cp, side: cs } = trackFrame(behind);
     camPos.copy(cp).addScaledVector(cs, 1.35).add(tmp.set(0, 1.95, 0));
@@ -646,7 +634,8 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
     // Dust drifts slowly.
     if (!reduceMotion) {
       const arr = dustGeo.attributes.position.array;
-      for (let k = 0; k < dustCount; k++) arr[k * 3 + 1] += Math.sin(time + k) * 0.0015;
+      const drift = dt * 0.09; // the same pace at 30, 60 or 120 frames a second
+      for (let k = 0; k < dustCount; k++) arr[k * 3 + 1] += Math.sin(time + k) * drift;
       dustGeo.attributes.position.needsUpdate = true;
       const dyn = stations.get(level + 1)?.group.userData.dynamite?.userData.spark;
       if (dyn) dyn.scale.setScalar(0.8 + Math.random() * 0.5);
@@ -659,7 +648,19 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
       const age = time - blastAt;
       fireball.material.opacity = Math.max(0, 0.95 - age * 1.6);
       fireball.scale.setScalar(0.4 + age * 7);
-      blastLight.intensity = Math.max(0, 260 * (1 - age * 1.4));
+      const flash = Math.max(0, 260 * (1 - age * 1.4));
+      if (flash > 0) {
+        deep.position.copy(blastCentre);
+        deep.color.copy(blastColour);
+        deep.intensity = flash;
+        deep.distance = 26;
+        deep.decay = 1.4;
+      } else if (deep.intensity !== 10) {
+        deep.color.copy(deepColour);
+        deep.intensity = 10;
+        deep.distance = 16;
+        deep.decay = 1.5;
+      }
       debris.visible = age < 2.4;
       debrisState.forEach((d, k) => {
         d.v.y -= 9.8 * dt;
@@ -699,7 +700,6 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
     st.group.getWorldPosition(blastCentre);
     blastCentre.y += 1.2;
     fireball.position.copy(blastCentre);
-    blastLight.position.copy(blastCentre);
     st.group.userData.planks?.forEach((p) => (p.visible = false));
     spawnHaul(blastCentre);
     if (st.group.userData.dynamite) st.group.userData.dynamite.visible = false;
@@ -808,12 +808,17 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
       paused = false;
       busy = false;
       clock.getDelta(); // no jump after the pause
-      lastNow = 0;
+      gov.reset();
       resize();
-      raf = requestAnimationFrame(frame);
+      // draw at once, so a canvas just moved onto a new screen is never blank for a frame
+      frame(performance.now());
     },
     setInteractive(on) {
       busy = !on;
+    },
+    // True while the cart is on the move (the intro roll, a ride or a rush).
+    riding() {
+      return !!ride;
     },
     focus(lv) {
       focusT = Math.max(minT, Math.min(maxT, lv));
