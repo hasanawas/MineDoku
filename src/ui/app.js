@@ -521,7 +521,13 @@ async function mountMineNow() {
     mine.key = key;
     if (document.getElementById('boot')?.isConnected) {
       canvas.classList.add('waking');
-      mine.ready.then(() => requestAnimationFrame(() => canvas.classList.replace('waking', 'woke')));
+      // Drawn while the loader still covers it: shown at once, as the loader fades.
+      // (Only if the loader gave up waiting does the mine fade in on its own.)
+      mine.ready.then(() =>
+        boot?.isConnected && !boot.classList.contains('gone')
+          ? canvas.classList.remove('waking')
+          : requestAnimationFrame(() => canvas.classList.replace('waking', 'woke')),
+      );
     }
     if (!introPlayed) {
       // the cart's roll starts on the mine's first frame, after the loader has gone
@@ -2932,53 +2938,72 @@ howto.addEventListener('close', () => {
 // heavy runs while it plays: the 3D mine and item pictures are built only once
 // the logo has landed and holds still, so the animation never stutters.
 const boot = document.getElementById('boot');
-// The loader's CSS is written for a 6 s bar and a 3.6 s logo; index.html plays
-// it BOOT_RATE times faster. Hasan (2026-12-09) asked for less waiting, twice:
-// the bar is now full in about 1.8 s, and the sparkle and fade after it are
-// shorter, so the whole loader is about 2.4 s (it was 3.4 s, and 5 s before).
-const BOOT_RATE = 3.3;
+// The loader's CSS is written for a 6 s bar and a 3.6 s logo. index.html starts
+// it only once the phone has drawn its first frame (window.bootT0) and plays the
+// logo LOGO_RATE and the bar BAR_RATE times faster (the numbers must match).
+// Hasan (2026-12-09): "butter smooth, it's the first impression; okay even if
+// 1 second is added". So the logo plays slow enough to see the pickaxe swing,
+// and nothing heavy runs while anything on the loader moves: building the 3D
+// mine stalls the phone's graphics chip too (its shaders compile there), which
+// froze the loader mid-move. Now the bar fills (2.4 s), sparkles, and the whole
+// loader rests perfectly still on "100%" while the mine is built behind it, then
+// fades straight into the drawn mine (never into a dark screen).
+const LOGO_RATE = 2.2;
+const BAR_RATE = 2.5;
 const BAR_WRITTEN = 6000;
-const BOOT_MIN = 3600 / BOOT_RATE;
+const BOOT_MIN = 3650 / LOGO_RATE;
 const BOOT_FADE = 300;
-const BAR_TOTAL = BAR_WRITTEN / BOOT_RATE;
-const barLeft = () => Math.max(150, BAR_TOTAL - (performance.now() - bootStart));
-const bootStart = performance.now();
+const BAR_TOTAL = BAR_WRITTEN / BAR_RATE;
+const bootSince = () => performance.now() - (window.bootT0 ?? performance.now());
+const barLeft = () => Math.max(150, BAR_TOTAL - bootSince());
 function bootProgress(k) {
   boot?.style.setProperty('--p', k.toFixed(3));
 }
-// Roughly how long until the loader is gone, so the mine's own intro waits for it.
+// How long until the loader is gone once the mine is drawn (it fades right then),
+// so the mine's own intro waits for it.
 function bootLeft() {
-  if (!boot?.isConnected || boot.classList.contains('out')) return 0;
-  return barLeft() + SPARKLE_MS + BOOT_FADE;
+  if (!boot?.isConnected || boot.classList.contains('gone')) return 0;
+  return BOOT_FADE;
 }
 const calmBoot = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 function bootPlayed() {
-  const left = calmBoot() ? 300 : BOOT_MIN - (performance.now() - bootStart);
-  return new Promise((r) => setTimeout(r, Math.max(0, left)));
+  if (calmBoot()) return new Promise((r) => setTimeout(r, 300));
+  // wait for the loader to start (first frame drawn), then for the logo to land
+  return new Promise((r) => {
+    const check = () => {
+      if (window.bootT0 == null) return setTimeout(check, 50);
+      setTimeout(r, Math.max(0, BOOT_MIN - bootSince()));
+    };
+    check();
+  });
 }
 const twoFrames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 // The bar fills at one steady speed and is full BAR_TOTAL ms after the start,
-// all on the graphics chip, so it never stalls. Once the game is built this
-// arms the finish: the sparkle (at 100%) and the fade are handed to CSS with
-// their exact start times, so they happen on time even if the phone is busy.
+// all on the graphics chip. This hands the 100% sparkle to CSS with its exact
+// start time and resolves once the sparkle has finished.
 function msUntilFull() {
   const anim = boot?.querySelector('.boot-fill')?.getAnimations().find((a) => a.animationName === 'bar-go');
   if (anim?.startTime == null) return barLeft();
   return Math.max(0, (250 + BAR_WRITTEN - (performance.now() - anim.startTime) * anim.playbackRate) / anim.playbackRate);
 }
-const SPARKLE_MS = 250;
+const SPARKLE_MS = 550;
 function finishBootBar() {
   if (!boot || calmBoot()) return Promise.resolve();
   const full = msUntilFull();
   boot.style.setProperty('--done-in', `${Math.round(full)}ms`);
-  boot.style.setProperty('--fade-in', `${Math.round(full + SPARKLE_MS)}ms`);
   boot.classList.add('armed');
   setTimeout(() => {
     try {
       window.bootReadySfx?.play().catch(() => {});
     } catch {}
   }, full);
-  return new Promise((r) => setTimeout(r, full + SPARKLE_MS + BOOT_FADE));
+  return new Promise((r) => setTimeout(r, full + SPARKLE_MS));
+}
+// The mine is drawn: the loader fades out over it.
+function fadeBoot() {
+  if (!boot || calmBoot()) return Promise.resolve();
+  boot.classList.add('gone');
+  return new Promise((r) => setTimeout(r, BOOT_FADE));
 }
 
 async function init() {
@@ -3074,14 +3099,23 @@ async function init() {
     refreshRails,
     icons: { gold: GOLD_ICON, diamond: DIAMOND_ICON },
   });
-  const finished = finishBootBar();
   document.getElementById('player-name').textContent = displayName();
-  renderHome();
+  // Nothing heavy while the logo plays: building the 3D mine takes the phone's
+  // full attention for a moment, and the pickaxe swing would stutter.
   await bootPlayed();
-  // The logo has landed: hold it still while the rest finishes.
+  // The logo has landed: hold it still while the bar finishes (only the bar
+  // moves, on the graphics chip).
   boot?.classList.add('hold');
   bootProgress(0.7);
-  await finished;
+  await finishBootBar();
+  // Full and sparkled: everything on the loader now rests still, so the moment
+  // the phone spends building the mine can't show as a stutter.
+  boot?.classList.add('still');
+  await twoFrames();
+  renderHome();
+  // Fade into a drawn mine, but never wait more than a few seconds for it.
+  await Promise.race([mineShown, new Promise((r) => setTimeout(r, 6000))]);
+  await fadeBoot();
   bootProgress(1);
   boot?.remove();
   // Left the game on the Mine cleared screen last time: the blast bonus is still theirs.

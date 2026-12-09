@@ -3854,6 +3854,14 @@ dialog button.ghost:hover {
 }
 /* While the mine is built behind it, the finished logo holds perfectly still,
    so there is nothing left to stutter. */
+/* Until the phone has drawn its first frame (index.html removes .wait), every
+   part waits at its first frame, so nothing is missed on a slow start. */
+.boot.wait *,
+.boot.wait *::before,
+.boot.wait *::after,
+.boot.still *,
+.boot.still *::before,
+.boot.still *::after,
 .boot.hold *,
 .boot.hold *::before,
 .boot.hold *::after {
@@ -4361,9 +4369,9 @@ dialog button.ghost:hover {
 }
 /* the game is ready: app.js finishes the bar from wherever it is */
 /* the bar keeps moving while everything else holds still */
-.boot.hold .boot-load,
-.boot.hold .boot-load *,
-.boot.hold .boot-load *::after {
+.boot.hold:not(.still) .boot-load,
+.boot.hold:not(.still) .boot-load *,
+.boot.hold:not(.still) .boot-load *::after {
   animation-play-state: running !important;
 }
 /* 100%: the bar flashes gold and a few sparkles burst off its end */
@@ -5097,15 +5105,17 @@ body.on-landing .topbar {
   transition: opacity 0.5s var(--ease);
 }
 
-/* Once the game is built, app.js arms the loader with the time left until the
-   bar is full: the sparkle and the fade then run on the graphics chip at that
-   exact moment, even if the phone is still busy drawing the mine. */
+/* app.js arms the loader with the time left until the bar is full, so the
+   sparkle runs on the graphics chip at that exact moment. */
 .boot.armed {
   pointer-events: none;
-  animation: boot-fade 0.3s ease var(--fade-in) both;
 }
-.boot.armed .boot-stage {
-  animation: boot-grow 0.3s ease var(--fade-in) both !important;
+/* The mine is drawn: the loader fades out over it. */
+.boot.gone {
+  animation: boot-fade 0.3s ease both;
+}
+.boot.gone .boot-stage {
+  animation: boot-grow 0.3s ease both !important;
   animation-play-state: running !important;
 }
 @keyframes boot-fade {
