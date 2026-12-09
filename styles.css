@@ -6985,3 +6985,12 @@ dialog button.x-gold:disabled { opacity: 0.5; }
 .pet-sheet .pet-perks li { margin-bottom: 2px; }
 .pet-sheet .win-actions { margin-top: 8px; }
 .pet-sheet .xc-row-btns button { flex: 1 1 0; min-width: 0; font-size: 0.85rem; padding: 0.55rem 0.4rem; justify-content: center; }
+
+/* Mystery cart, option D (src/ui/mystery-cart.js). */
+.x-mystery { width: 110px; filter: drop-shadow(0 0 12px rgba(199, 139, 255, 0.85)) drop-shadow(0 4px 4px rgba(0, 0, 0, 0.5)); }
+.x-mystery svg { width: 110px; height: 92px; }
+.mystery-cart .mc-spark { transform-box: fill-box; transform-origin: center; animation: mc-twinkle 1.1s ease-in-out infinite alternate; }
+.mystery-cart .mc-spark:nth-of-type(2n) { animation-delay: -0.55s; }
+@keyframes mc-twinkle { from { opacity: 0.25; } to { opacity: 1; } }
+.mystery-big svg { width: 150px; height: 125px; }
+.x-mystery { bottom: calc(env(safe-area-inset-bottom, 0px) + 250px); }

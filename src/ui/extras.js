@@ -4,6 +4,7 @@
 // bonus chests, the mystery cart and the daily login calendar.
 //
 // app.js hands over what these screens need with setupExtras(ctx).
+import { MYSTERY_CART } from './mystery-cart.js';
 import {
   dayKey, weekKey, lastWeekKey, isWeekend, msToTomorrow, msToNextWeek, formatWait,
   isOpen, UNLOCKS, waiting, extraAdsLeft, useExtraAd,
@@ -566,7 +567,7 @@ function rollMystery() {
   el.className = 'x-mystery';
   el.dataset.action = 'x-mystery';
   el.setAttribute('aria-label', 'Mystery cart! Tap to see what is inside');
-  el.innerHTML = `<span class="xm-q">?</span>${XI.cart}`;
+  el.innerHTML = MYSTERY_CART;
   document.querySelector('.landing')?.appendChild(el);
   ctx.play('roll');
   setTimeout(() => el.remove(), 9000);
@@ -576,7 +577,7 @@ async function openMystery() {
   document.querySelector('.x-mystery')?.remove();
   ctx.openModal(`<div class="x-sheet">
     <h2>Mystery cart!</h2>
-    <div class="x-big-ic wiggle">${XI.cart}</div>
+    <div class="x-big-ic wiggle mystery-big">${MYSTERY_CART}</div>
     <p class="muted xc-center">Something shiny is rattling inside. Diamonds? Compasses? Gold?</p>
     <div class="xc-row-btns"><button class="primary x-ad" data-action="x-mystery-ad">${adTag}Open it</button></div>
     <div class="win-actions"><button class="ghost" data-action="close-modal">Let it go</button></div>
