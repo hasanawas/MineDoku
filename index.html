@@ -70,29 +70,48 @@
       </div>
     </div>
     <script>
-      // The whole loading animation plays faster than written (3.3x: full in about
-      // 1.8 s; app.js BOOT_RATE must match).
-      try {
-        document.getElementById('boot').getAnimations({ subtree: true }).forEach(function (a) { a.playbackRate = 3.3; });
-      } catch (e) {}
-      // Loading sound: pickaxe clinks and a diamond sparkle, in time with the logo.
-      // Browsers may refuse sound before the first tap (it plays in the app).
-      try {
-        var st = JSON.parse(localStorage.getItem('minedoku.settings.v1') || '{}');
-        if (st.sound !== false) {
-          var bootSfx = new Audio('src/assets/sfx/loading.mp3');
-          bootSfx.volume = 0.7;
-          bootSfx.playbackRate = 3.3; // in step with the faster logo (pitch is kept)
-          bootSfx.addEventListener('loadedmetadata', function () {
-            bootSfx.currentTime = Math.max(0, (performance.now() / 1000 - 0.1) * 3.3);
-          }, { once: true });
-          bootSfx.play().catch(function () {});
-          // the chime for when the bar hits 100% (app.js plays it)
-          window.bootReadySfx = new Audio('src/assets/sfx/ready.mp3');
-          window.bootReadySfx.preload = 'auto';
-          window.bootReadySfx.volume = 0.6;
-        }
-      } catch (e) {}
+      // The loader waits, still, until the phone has actually drawn its first
+      // frame, then starts from the top. (Started earlier, a slow first frame on
+      // a phone swallowed the opening: the pickaxe swing was over before anyone
+      // saw it.) The logo plays LOGO_RATE times faster than the CSS is written,
+      // the bar BAR_RATE times; app.js must use the same numbers.
+      (function () {
+        var LOGO_RATE = 2.2, BAR_RATE = 2.5;
+        var BAR = { 'bar-go': 1, 'cart-go': 1, 'pct-go': 1, 'wheel-go': 1, 'cart-bob': 1 };
+        var el = document.getElementById('boot');
+        if (!el) return;
+        el.classList.add('wait');
+        var bootSfx = null;
+        try {
+          var st = JSON.parse(localStorage.getItem('minedoku.settings.v1') || '{}');
+          if (st.sound !== false) {
+            // Loading sound: pickaxe clinks and a diamond sparkle, in time with the logo.
+            // Browsers may refuse sound before the first tap (it plays in the app).
+            bootSfx = new Audio('src/assets/sfx/loading.mp3');
+            bootSfx.preload = 'auto';
+            bootSfx.volume = 0.7;
+            bootSfx.playbackRate = LOGO_RATE; // in step with the logo (pitch is kept)
+            // the chime for when the bar hits 100% (app.js plays it)
+            window.bootReadySfx = new Audio('src/assets/sfx/ready.mp3');
+            window.bootReadySfx.preload = 'auto';
+            window.bootReadySfx.volume = 0.6;
+          }
+        } catch (e) {}
+        var go = function () {
+          if (window.bootT0) return;
+          try {
+            el.getAnimations({ subtree: true }).forEach(function (a) {
+              a.playbackRate = BAR[a.animationName] ? BAR_RATE : LOGO_RATE;
+            });
+          } catch (e) {}
+          window.bootT0 = performance.now();
+          el.classList.remove('wait');
+          if (bootSfx) bootSfx.play().catch(function () {});
+        };
+        // two frames: the first is painted before the second callback runs
+        requestAnimationFrame(function () { requestAnimationFrame(go); });
+        setTimeout(go, 1200); // a hidden tab never draws: don't wait forever
+      })();
     </script>
     <main id="app"></main>
 
