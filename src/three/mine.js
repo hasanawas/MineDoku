@@ -175,7 +175,7 @@ export const RIDE_SECONDS = 3.6;
 // Eases towards a target at the same speed whatever the frame rate.
 const follow = (dt, rate) => 1 - Math.exp(-dt * rate);
 
-export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = false, interactive = true, helmet = 'classic', cartStyle = 'timber', intro = false, introDelay = 0, onDoubleTap, mythicLevel = 0, trophies = [], pet = null, petStyle = '' } = {}) {
+export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = false, interactive = true, helmet = 'classic', cartStyle = 'timber', intro = false, introDelay = 0, onDoubleTap, mythicLevel = 0, trophies = [], pet = null, petStyle = '', gpuGate = null, quickCompile = false } = {}) {
   // Sharpness suits the phone, and a governor steps it down if frames run slow.
   // (No light here casts shadows, so the shadow pass stays off.)
   const { renderer, q: gfx } = makeRenderer(canvas);
@@ -186,9 +186,15 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
   const fogColour = new THREE.Color(0x0f0c0a);
   scene.background = fogColour;
   scene.fog = new THREE.FogExp2(fogColour, 0.045);
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  const env = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environment = env;
+  // The reflections' light map is drawn on the graphics chip, so it waits for
+  // gpuGate with the shaders (see the end).
+  let pmrem = null;
+  let env = null;
+  const makeEnv = () => {
+    pmrem = new THREE.PMREMGenerator(renderer);
+    env = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environment = env;
+  };
   scene.environmentIntensity = 0.18;
   scene.add(new THREE.HemisphereLight(0x8a7a6a, 0x120d0a, 0.35));
 
@@ -862,7 +868,16 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
     if (running && !paused) raf = requestAnimationFrame(frame);
   };
   let paused = false;
-  compileGently(renderer, scene, camera).then(start, start);
+  // gpuGate: the loading screen builds everything above while its bar still
+  // moves, but holds the graphics-chip work (light map, shaders) until it rests
+  // still, since compiling shaders can stall what moves on screen. Behind a
+  // still loader all shaders compile in one go (quickCompile), which is fastest.
+  Promise.resolve(gpuGate).then(() => {
+    if (!running) return;
+    makeEnv();
+    if (quickCompile) start();
+    else compileGently(renderer, scene, camera).then(start, start);
+  });
 
   return {
     canvas,
@@ -936,8 +951,8 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
         });
       });
       disposables.forEach((d) => d.dispose?.());
-      env.dispose();
-      pmrem.dispose();
+      env?.dispose();
+      pmrem?.dispose();
       renderer.dispose();
       renderer.forceContextLoss();
     },

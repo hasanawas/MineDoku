@@ -45,6 +45,8 @@ export function tier() {
 }
 
 const CAP = { high: 1.75, mid: 1.5, low: 1.25 };
+// How far the governor may go to keep motion smooth (Hasan: smooth beats sharp).
+const FLOOR = { high: 1, mid: 0.85, low: 0.75 };
 
 // Settings for a new renderer. Multisampling (antialias) is kept only where the
 // chip has room for it; at phone pixel densities edges stay clean without it.
@@ -57,7 +59,8 @@ export function settings() {
     tier: t,
     antialias: t === 'high',
     maxDpr: cap,
-    dpr: remembered ? Math.max(1, Math.min(cap, remembered)) : cap,
+    minDpr: Math.min(cap, FLOOR[t]),
+    dpr: remembered ? Math.max(Math.min(cap, FLOOR[t]), Math.min(cap, remembered)) : cap,
     shadowSize: t === 'low' ? 512 : 1024,
     shadowType: t === 'high' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap,
   };
@@ -116,11 +119,14 @@ export function governor(renderer, q, onChange) {
         n++;
         if (gap > 21) slow++;
         else if (gap < 18) fast++;
-        if (n >= 40) {
-          if (slow > 16 && dpr > 1) {
+        // Judged every 30 frames (half a second), so a slow phone is smooth
+        // within a second or two of the first visit, not after several.
+        if (n >= 30) {
+          const floor = q.minDpr ?? 1;
+          if (slow > 12 && dpr > floor) {
             dropped = true;
-            apply(Math.max(1, dpr - 0.25));
-          } else if (!dropped && fast > 38 && dpr < q.maxDpr) apply(Math.min(q.maxDpr, dpr + 0.25));
+            apply(Math.max(floor, dpr - (slow > 22 ? 0.5 : 0.25)));
+          } else if (!dropped && fast > 29 && dpr < q.maxDpr) apply(Math.min(q.maxDpr, dpr + 0.25));
           n = slow = fast = 0;
         }
       }
