@@ -16,7 +16,7 @@ import {
   CHEST_SLOTS, openChest,
   mysteryPay, MYSTERY_GAP_MS,
   TRACK, TRACK_STEP_POINTS, weekState, trackSteps, claimTrackStep, trackAdStep,
-  GOLD_RUSH, currentEvent, eventState, EVENT_TRACK, claimEventStep,
+  GOLD_RUSH, currentEvent, eventState, EVENT_TRACK, claimEventStep, EVENTS_ON,
   ACHIEVEMENTS, achievementStatus, claimAchievement, ACHIEVEMENT_PAY,
 } from '../core/challenges.js';
 import { DAILY_CHEST, dailyStatus, claimDaily, addReward } from '../core/economy.js';
@@ -224,7 +224,7 @@ const TABS = [
   { id: 'weekly', name: 'Weekly' },
   { id: 'event', name: 'Event' },
   { id: 'trophies', name: 'Trophies' },
-];
+].filter((t) => t.id !== 'event' || EVENTS_ON);
 let hubTab = 'daily';
 
 export function openHub(tab = hubTab) {

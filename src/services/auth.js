@@ -7,7 +7,7 @@ import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 
 const GUEST = { id: 'guest', username: 'Guest miner', name: '', isGuest: true };
 const CACHE = 'minedoku.profile.v1';
-const SIGN_IN_WAIT = 6000; // never hold the loader longer than this
+const SIGN_IN_WAIT = 3500; // first launch only: never hold the loader longer than this
 
 let client = null;
 let user = GUEST; // { id, username, name, isGuest }
@@ -33,9 +33,42 @@ export function getCurrentUser() {
 export const displayName = (u = user) => u.name || u.username;
 
 // At launch: sign this phone in (first time) or pick up its session, then its profile.
+// A returning player whose save is already on this phone starts at once:
+// sign-in carries on in the background instead of holding the loader
+// (Hasan 2026-12-09: loading was slow and sometimes stuck on a bad connection).
+let background = Promise.resolve();
+export const whenSignedIn = () => background;
+function hasLocalSave(id) {
+  try {
+    return Boolean(JSON.parse(localStorage.getItem('minedoku.player.v2'))?.[id]);
+  } catch {
+    return false;
+  }
+}
+function moveLocalSave(from, to) {
+  try {
+    const all = JSON.parse(localStorage.getItem('minedoku.player.v2')) || {};
+    if (all[from] && !all[to]) {
+      all[to] = all[from];
+      localStorage.setItem('minedoku.player.v2', JSON.stringify(all));
+    }
+  } catch {}
+}
+
 export async function initAuth() {
   if (!accountsEnabled()) return user;
   const cached = readCache();
+  if (cached && hasLocalSave(cached.id)) {
+    user = cached;
+    background = withTimeout(signIn(), 20000)
+      .then(() => {
+        if (user.id !== cached.id) moveLocalSave(cached.id, user.id);
+      })
+      .catch(() => {
+        user = cached;
+      });
+    return user;
+  }
   try {
     await withTimeout(signIn(), SIGN_IN_WAIT);
   } catch {

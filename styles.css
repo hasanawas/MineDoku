@@ -7062,3 +7062,35 @@ dialog button.x-gold:disabled { opacity: 0.5; }
 .hud-plaque { overflow: hidden; }
 .hud-level { font-size: min(1.05rem, 4.4vw); }
 .hud-level b { font-size: min(1.6rem, 6.6vw); }
+
+/* Tabs: the selected tab is shown by its own pill only. The pop-up focuses the
+   first tab when it opens, and the focus ring made it look like two
+   highlights (Hasan 2026-12-09). */
+.shop-tabs button:focus-visible { outline: none !important; box-shadow: none; }
+
+/* Collections in the Treasure Book: picture on the left in its own frame, the
+   text in one left-aligned column beside it (Hasan 2026-12-09). */
+.bk-set { align-items: center; text-align: left; gap: 12px; padding: 10px 12px; }
+.bk-set > .bk-art.small {
+  flex: none;
+  width: 56px;
+  height: 56px;
+  padding: 6px;
+  box-sizing: border-box;
+  border-radius: 12px;
+  background: radial-gradient(circle at 50% 40%, #4a3524, #1c130c);
+  border: 2px solid #140b05;
+}
+.bk-set > div:last-child { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; text-align: left; }
+.bk-set strong { font-family: var(--game); font-weight: 400; font-size: 1.05rem; color: #fff4dd; line-height: 1.15; }
+.bk-set .bk-note { display: block; text-align: left; font-size: 0.8rem; line-height: 1.3; }
+.book-scroll:focus-visible, .x-scroll:focus-visible { outline: none; }
+.bk-set-body { gap: 4px !important; }
+.bk-set-bar { margin: 2px 0; height: 18px; }
+.bk-set-pay { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 0.8rem; color: #fff4dd; font-family: var(--game); }
+.bk-pay-word { padding: 1px 7px; border-radius: 999px; background: #4a3020; color: #ffd27a; font-size: 0.72rem; }
+.bk-set.done .bk-pay-word { background: #1e7a45; color: #fff; }
+.bk-pay-item { display: inline-flex; align-items: center; gap: 3px; }
+.bk-pay-item .item-icon { width: 16px; height: 16px; display: inline-grid; }
+.bk-pay-item .item-icon img, .bk-pay-item .item-icon svg { width: 100%; height: 100%; }
+.bk-set .bk-set-bar b { line-height: 18px; }

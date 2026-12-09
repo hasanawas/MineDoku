@@ -104,7 +104,10 @@ export function useExtraAd(state, day, kind) {
 // ---------- Unlocks ----------
 // New players aren't swamped: features open as they dig deeper.
 export const UNLOCKS = { dailyDig: 5, tasks: 3, wheel: 2, gift: 2, chests: 5, track: 8, boss: 20, event: 10, leaderboard: 5, mystery: 6 };
-export const isOpen = (state, feature) => (state.level || 1) >= UNLOCKS[feature];
+// Monthly events are switched off (Hasan 2026-12-09: "no need events, remove it").
+// The code stays so they can come back by setting this to true.
+export const EVENTS_ON = false;
+export const isOpen = (state, feature) => (feature !== 'event' || EVENTS_ON) && (state.level || 1) >= UNLOCKS[feature];
 
 // ---------- Special mines: Daily Dig and the weekly boss ----------
 // Each is built from a "stand-in" level number (which sets the layer and grid
@@ -526,7 +529,7 @@ export function waiting(state, now = Date.now()) {
     chestCount: (state.chests || []).length,
     track: isOpen(state, 'track') && weekState(state, week).claimed < trackSteps(state, week),
     boss: isOpen(state, 'boss') && bossTriesLeft(state, week) > 0,
-    event: Boolean(e && EVENT_TRACK[e.claimed] && e.tokens >= EVENT_TRACK[e.claimed].at),
+    event: EVENTS_ON && Boolean(e && EVENT_TRACK[e.claimed] && e.tokens >= EVENT_TRACK[e.claimed].at),
     trophies: ACHIEVEMENTS.some((a) => achievementStatus(state, a).ready),
   };
 }

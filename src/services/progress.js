@@ -6,7 +6,7 @@
 //   - the same account on two devices: the one saved most recently;
 //   - a guest's progress at its first sign-in on this device: the account's,
 //     unless the guest got further (then the guest's progress moves in).
-import { getCurrentUser, supabase } from './auth.js';
+import { getCurrentUser, supabase, whenSignedIn } from './auth.js';
 import { newPlayer } from '../core/economy.js';
 
 const KEY = 'minedoku.player.v2';
@@ -45,7 +45,21 @@ export async function loadPlayer() {
   const me = getCurrentUser();
   const all = readAll();
   let saved = all[me.id];
-  if (!me.isGuest) {
+  if (!me.isGuest && saved) {
+    // This phone already has the save: play now, and back it up online in the
+    // background once signed in, if the account's copy is missing or older.
+    const local = saved;
+    whenSignedIn()
+      .then(() => {
+        const id = getCurrentUser().id;
+        return getCurrentUser().isGuest ? undefined : fetchRemote(id).then((remote) => ({ id, remote }));
+      })
+      .then((r) => {
+        if (!r || r.remote === undefined) return;
+        if (!r.remote || (r.remote.savedAt || 0) < (local.savedAt || 0)) queuePush(r.id, readAll()[r.id] || local, 0);
+      })
+      .catch(() => {});
+  } else if (!me.isGuest) {
     const remote = await fetchRemote(me.id);
     const guest = all.guest && progressScore(all.guest) > progressScore(newPlayer()) ? all.guest : null;
     saved = chooseSave({ local: saved, remote: remote === undefined ? null : remote, guest: saved ? null : guest });
@@ -71,7 +85,9 @@ export async function savePlayer(state) {
 async function fetchRemote(id) {
   try {
     const sb = await supabase();
-    const { data, error } = await sb.from('player_state').select('data').eq('user_id', id).maybeSingle();
+    const ask = sb.from('player_state').select('data').eq('user_id', id).maybeSingle();
+    // Never hold the loader on a slow connection: give up after a few seconds.
+    const { data, error } = await Promise.race([ask, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), 4000))]);
     if (error) throw error;
     return data ? data.data : null;
   } catch {
