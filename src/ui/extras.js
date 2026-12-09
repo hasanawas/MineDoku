@@ -102,7 +102,8 @@ export function railsHtml() {
   const now = Date.now();
   const left = [];
   const right = [];
-  left.push(railButton('daily', XI.calendar, 'Daily', { dot: w.calendar || w.dig || w.tasks }));
+  // Hasan (2026-12-09): Daily, Weekly and Trophies sit behind ONE Challenges button.
+  left.push(railButton('challenges', XI.trophy, 'Challenges', { dot: w.calendar || w.dig || w.tasks || w.track || w.boss || w.trophies }));
   if (isOpen(p, 'wheel')) {
     const ms = spinMsLeft(p, now);
     left.push(railButton('wheel', XI.wheel, 'Spin', { dot: w.wheel, sub: ms ? formatWait(ms) : 'Spin', cls: ms ? 'waiting' : 'ready' }));
@@ -114,13 +115,11 @@ export function railsHtml() {
   if (isOpen(p, 'chests') || w.chestCount) left.push(railButton('chests', XI.chest, 'Chests', { count: w.chests, dot: false, sub: `${w.chestCount}/${CHEST_SLOTS}` }));
   const petBtn = petRailButton();
   if (petBtn) right.push(petBtn);
-  if (isOpen(p, 'track') || isOpen(p, 'boss')) right.push(railButton('weekly', XI.flag, 'Weekly', { dot: w.track || w.boss }));
   if (isOpen(p, 'event')) {
     const ev = currentEvent();
     right.push(`<button class="xr-btn event" data-action="x-event" aria-label="${esc(ev.name)}" style="--ev:${ev.color}">
       <span class="xr-icon">${tokenIcon(ev.color)}</span><span class="xr-word">Event</span>${w.event ? '<span class="xr-dot"></span>' : ''}</button>`);
   }
-  right.push(railButton('trophies', XI.trophy, 'Trophies', { dot: w.trophies }));
   if (isWeekend()) right.push(`<button class="xr-btn rush" data-action="x-weekly" aria-label="Weekend Gold Rush: mines pay 1.5 times gold"><span class="xr-icon">${XI.rush}</span><span class="xr-word">Rush ×1.5</span></button>`);
   return `<div class="x-rail left">${left.join('')}</div><div class="x-rail right">${right.join('')}</div>`;
 }
@@ -599,6 +598,11 @@ export async function extrasAction(action, target) {
   const p = P();
   const day = dayKey();
   switch (action) {
+    case 'x-challenges': {
+      // Open on the first tab that has something waiting.
+      const w = waiting(p);
+      return openHub(w.calendar || w.dig || w.tasks ? 'daily' : w.track || w.boss ? 'weekly' : w.trophies ? 'trophies' : 'daily');
+    }
     case 'x-daily':
       return openHub('daily');
     case 'x-weekly':
