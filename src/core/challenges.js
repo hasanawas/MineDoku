@@ -107,7 +107,10 @@ export const UNLOCKS = { dailyDig: 5, tasks: 3, wheel: 2, gift: 2, chests: 5, tr
 // Monthly events are switched off (Hasan 2026-12-09: "no need events, remove it").
 // The code stays so they can come back by setting this to true.
 export const EVENTS_ON = false;
-export const isOpen = (state, feature) => (feature !== 'event' || EVENTS_ON) && (state.level || 1) >= UNLOCKS[feature];
+// Hasan (2026-12-09): the free gift is removed; the free spin is enough.
+export const GIFT_ON = false;
+const OFF = { event: !EVENTS_ON, gift: !GIFT_ON };
+export const isOpen = (state, feature) => !OFF[feature] && (state.level || 1) >= UNLOCKS[feature];
 
 // ---------- Special mines: Daily Dig and the weekly boss ----------
 // Each is built from a "stand-in" level number (which sets the layer and grid

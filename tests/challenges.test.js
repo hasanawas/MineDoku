@@ -4,7 +4,7 @@ import { newPlayer } from '../src/core/economy.js';
 import {
   dayKey, weekKey, dailyDigPlan, bossPlan, completeSpecial, bossTriesLeft, startBossTry, bossState,
   dailyTasks, record, recordClear, claimTask, claimAllTasksBonus, finishTaskNow, TASK_BY_ID,
-  streakMissed, saveStreak, spinWheel, freeSpinReady, WHEEL, claimGift, giftMsLeft, GIFT_EVERY_MS, freeTimerMs, EASY_TIMER_UNTIL, FREE_TIMER_EARLY_MS, FREE_TIMER_LATE_MS,
+  streakMissed, saveStreak, spinWheel, freeSpinReady, WHEEL, claimGift, giftMsLeft, GIFT_EVERY_MS, freeTimerMs, EASY_TIMER_UNTIL, FREE_TIMER_EARLY_MS, FREE_TIMER_LATE_MS, GIFT_ON, isOpen,
   earnChest, openChest, CHEST_SLOTS, trackSteps, claimTrackStep, trackAdStep, TRACK, TRACK_STEP_POINTS,
   addTokens, EVENTS_ON, claimEventStep, eventState, EVENT_TRACK, currentEvent, claimAchievement, waiting,
   useExtraAd, extraAdsLeft, EXTRA_AD_LIMITS, specialTreasureLevel,
@@ -169,4 +169,10 @@ test('extra ad limits per day', () => {
   for (let i = 0; i < EXTRA_AD_LIMITS.wheel; i++) assert.ok(useExtraAd(p, '2026-12-09', 'wheel'));
   assert.equal(useExtraAd(p, '2026-12-09', 'wheel'), false);
   assert.equal(extraAdsLeft(p, '2026-12-10', 'wheel'), EXTRA_AD_LIMITS.wheel);
+});
+
+test('the free gift is switched off: no home button or badge', () => {
+  assert.equal(GIFT_ON, false);
+  assert.equal(isOpen({ level: 50 }, 'gift'), false);
+  assert.equal(isOpen({ level: 50 }, 'wheel'), true);
 });
