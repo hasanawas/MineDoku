@@ -10,7 +10,7 @@ import {
   dailyDigPlan, dailyDigDone, DAILY_DIG_PAY, bossPlan, bossTriesLeft, bossState, BOSS_PAY,
   dailyTasks, TASK_BY_ID, taskDone, claimTask, finishTaskNow, claimAllTasksBonus, ALL_TASKS_BONUS, record,
   streakMissed, saveStreak,
-  WHEEL, freeSpinReady, spinWheel,
+  WHEEL, freeSpinReady, spinWheel, spinMsLeft, freeTimerMs,
   giftMsLeft, giftPay, claimGift,
   CHEST_SLOTS, openChest,
   mysteryPay, MYSTERY_GAP_MS,
@@ -102,7 +102,10 @@ export function railsHtml() {
   const left = [];
   const right = [];
   left.push(railButton('daily', XI.calendar, 'Daily', { dot: w.calendar || w.dig || w.tasks }));
-  if (isOpen(p, 'wheel')) left.push(railButton('wheel', XI.wheel, 'Spin', { dot: w.wheel }));
+  if (isOpen(p, 'wheel')) {
+    const ms = spinMsLeft(p, now);
+    left.push(railButton('wheel', XI.wheel, 'Spin', { dot: w.wheel, sub: ms ? formatWait(ms) : 'Spin', cls: ms ? 'waiting' : 'ready' }));
+  }
   if (isOpen(p, 'gift')) {
     const ms = giftMsLeft(p, now);
     left.push(railButton('gift', XI.gift, 'Free gift', { dot: !ms, sub: ms ? formatWait(ms) : 'Gift', cls: ms ? 'waiting' : 'ready' }));
@@ -151,14 +154,15 @@ export function placeRails() {
   if (lowest() > floor) host.classList.add('tighter');
 }
 addEventListener('resize', () => placeRails());
-// The gift timer on the home screen counts down.
+// The gift and spin timers on the home screen count down.
 setInterval(() => {
   if (!ctx || !document.body.classList.contains('on-landing')) return;
-  const btn = document.querySelector('[data-action="x-gift"] .xr-word');
-  if (!btn) return;
-  const ms = giftMsLeft(P(), Date.now());
-  const text = ms ? formatWait(ms) : 'Gift';
-  if (btn.textContent !== text) refreshRails();
+  const now = Date.now();
+  const timers = [['x-gift', giftMsLeft(P(), now), 'Gift'], ['x-wheel', spinMsLeft(P(), now), 'Spin']];
+  for (const [id, ms, word] of timers) {
+    const btn = document.querySelector(`[data-action="${id}"] .xr-word`);
+    if (btn && btn.textContent !== (ms ? formatWait(ms) : word)) return refreshRails();
+  }
 }, 1000);
 
 // ---------- Daily login calendar ----------
@@ -431,7 +435,9 @@ function wheelSvg() {
 function openWheel() {
   const p = P();
   const day = dayKey();
-  const free = freeSpinReady(p, day);
+  const now = Date.now();
+  const free = freeSpinReady(p, now);
+  const wait = spinMsLeft(p, now);
   const adLeft = extraAdsLeft(p, day, 'wheel');
   ctx.openModal(`<div class="x-sheet">
     <h2>Lucky wheel</h2>
@@ -440,7 +446,7 @@ function openWheel() {
       ${free ? '<button class="primary" data-action="x-spin">Free spin</button>' : ''}
       ${!free && ctx.adsEnabled() && adLeft > 0 ? `<button class="primary x-ad" data-action="x-spin-ad">${adTag}Spin again (${adLeft} left)</button>` : ''}
     </div>
-    <p class="muted small xc-center">${free ? 'One free spin every day.' : adLeft > 0 ? `Free spin again in ${formatWait(msToTomorrow())}.` : `Come back in ${formatWait(msToTomorrow())}.`}</p>
+    <p class="muted small xc-center">${free ? `A free spin every ${everyWords(p)}.` : `Free spin again in ${formatWait(wait)}.`}</p>
     <div class="win-actions"><button class="ghost" data-action="close-modal">Close</button></div>
   </div>`);
 }
@@ -451,7 +457,7 @@ async function doSpin(viaAd) {
     if (!(await watch('wheel'))) return openWheel();
     openWheel();
   }
-  const i = spinWheel(p, day, Math.random(), { free: !viaAd });
+  const i = spinWheel(p, Date.now(), Math.random(), { free: !viaAd });
   if (i < 0) return;
   record(p, 'spin');
   document.getElementById('xw-btns')?.replaceChildren();
@@ -469,8 +475,11 @@ async function doSpin(viaAd) {
   const pay = WHEEL[i].pay;
   await afterPay(pay);
   await new Promise((r) => setTimeout(r, 500));
-  return showPayout(WHEEL[i].jackpot ? 'JACKPOT!' : 'You won!', pay, 'wheel', 'x-wheel');
+  return showPayout(WHEEL[i].jackpot ? 'JACKPOT!' : 'You won!', pay, 'wheel', 'x-wheel', { double: doubler('wheel2x', pay) });
 }
+
+// "4 hours" early on, "day" from level 20.
+const everyWords = (p) => (freeTimerMs(p.level) > 5 * 3600 * 1000 ? 'day' : '4 hours');
 
 // ---------- Free gift ----------
 function openGift() {
@@ -482,7 +491,7 @@ function openGift() {
     <h2>Free gift</h2>
     <div class="x-big-ic ${ms ? '' : 'wiggle'}">${XI.gift}</div>
     <p class="x-pay center">${payHtml(pay)}</p>
-    ${ms ? `<p class="muted xc-center">Next free gift in <b id="x-gift-left">${formatWait(ms)}</b></p>` : '<p class="muted xc-center">A gift every 4 hours.</p>'}
+    ${ms ? `<p class="muted xc-center">Next free gift in <b id="x-gift-left">${formatWait(ms)}</b></p>` : `<p class="muted xc-center">A gift every ${everyWords(p)}.</p>`}
     <div class="xc-row-btns">
       ${ms ? (adOk ? `<button class="primary x-ad" data-action="x-gift-ad">${adTag}Open now</button>` : '') : '<button class="primary" data-action="x-gift-claim">Open</button>'}
     </div>
@@ -614,7 +623,7 @@ export async function extrasAction(action, target) {
       const pay = claimGift(p, Date.now(), { skip: viaAd });
       if (!pay) return openGift();
       await afterPay(pay);
-      return showPayout('Free gift!', pay, 'gift');
+      return showPayout('Free gift!', pay, 'gift', '', { double: doubler('gift2x', pay) });
     }
     case 'x-chests':
       return openChests();

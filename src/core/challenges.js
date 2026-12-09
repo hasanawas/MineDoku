@@ -4,7 +4,7 @@
 //
 //   Daily:   Daily Dig (one puzzle, the same for everyone), 3 daily tasks,
 //            the 7-day login calendar (an ad saves a missed day), the lucky
-//            wheel, a free gift every 4 hours.
+//            wheel and free gift (every 4 hours early on, then daily).
 //   Weekly:  the challenge track (10 steps, a Mythical fragment at the end),
 //            the boss mine, the weekend Gold Rush, the leaderboard.
 //   Monthly: a themed event with its own tokens, reward track and title.
@@ -81,6 +81,8 @@ export const EXTRA_AD_LIMITS = {
   special2x: 2, // double a Daily Dig or boss payout
   achieve2x: 5, // double an achievement payout
   event2x: 3, // double the event tokens from a mine
+  gift2x: 3, // double a free gift
+  wheel2x: 3, // double a wheel prize
   stuck: 5, // the free Compass offered when a player is stuck
 };
 
@@ -249,17 +251,20 @@ export const WHEEL = [
   { pay: { gold: 40 }, w: 17 },
   { pay: { diamonds: 5 }, w: 2, jackpot: true },
 ];
-export function wheelState(state, day) {
-  if (!state.wheel || state.wheel.day !== day) state.wheel = { day, free: false };
-  return state.wheel;
-}
-export const freeSpinReady = (state, day) => !wheelState(state, day).free;
+// The free spin and the free gift come back every 4 hours while a player is
+// new, then every 24 hours from level 20. Ads open them sooner or double them.
+export const EASY_TIMER_UNTIL = 20;
+export const FREE_TIMER_EARLY_MS = 4 * 3600 * 1000;
+export const FREE_TIMER_LATE_MS = 24 * 3600 * 1000;
+export const freeTimerMs = (level) => ((level || 1) < EASY_TIMER_UNTIL ? FREE_TIMER_EARLY_MS : FREE_TIMER_LATE_MS);
+
+export const spinMsLeft = (state, now) => (state.spinAt != null ? Math.max(0, state.spinAt + freeTimerMs(state.level) - now) : 0);
+export const freeSpinReady = (state, now) => spinMsLeft(state, now) === 0;
 // Spins the wheel: `roll` is a number in [0, 1). Returns the segment index.
-export function spinWheel(state, day, roll, { free }) {
-  const w = wheelState(state, day);
+export function spinWheel(state, now, roll, { free }) {
   if (free) {
-    if (w.free) return -1;
-    w.free = true;
+    if (!freeSpinReady(state, now)) return -1;
+    state.spinAt = now;
   }
   const total = WHEEL.reduce((a, s) => a + s.w, 0);
   let r = roll * total;
@@ -270,10 +275,10 @@ export function spinWheel(state, day, roll, { free }) {
   return i;
 }
 
-// ---------- Free gift every 4 hours ----------
-export const GIFT_EVERY_MS = 4 * 3600 * 1000;
+// ---------- Free gift (every 4 hours early on, then every 24 hours) ----------
+export const GIFT_EVERY_MS = FREE_TIMER_EARLY_MS;
 export const giftPay = (level) => ({ gold: Math.min(150, 30 + Math.floor(level / 2) * 2) });
-export const giftMsLeft = (state, now) => (state.giftAt ? Math.max(0, state.giftAt + GIFT_EVERY_MS - now) : 0);
+export const giftMsLeft = (state, now) => (state.giftAt != null ? Math.max(0, state.giftAt + freeTimerMs(state.level) - now) : 0);
 export function claimGift(state, now, { skip = false } = {}) {
   if (!skip && giftMsLeft(state, now) > 0) return null;
   state.giftAt = now;
@@ -515,7 +520,7 @@ export function waiting(state, now = Date.now()) {
     calendar: state.daily?.last !== day,
     dig: isOpen(state, 'dailyDig') && !dailyDigDone(state, day),
     tasks: Boolean(tasks && (tasks.list.some((t) => taskDone(t) && !t.claimed) || (!tasks.bonus && tasks.list.every((t) => t.claimed)))),
-    wheel: isOpen(state, 'wheel') && freeSpinReady(state, day),
+    wheel: isOpen(state, 'wheel') && freeSpinReady(state, now),
     gift: isOpen(state, 'gift') && giftMsLeft(state, now) === 0,
     chests: (state.chests || []).filter((c) => c.readyAt <= now).length,
     chestCount: (state.chests || []).length,
