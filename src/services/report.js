@@ -5,7 +5,7 @@
 // FormSubmit gives after the one-time activation, so the owner's email address
 // never appears in the game or in this repository. Leave it empty and the Help
 // screen says reports aren't open yet.
-export const REPORT_INBOX = '';
+export const REPORT_INBOX = '0f79e9a1a94c51cbdc8d14f23da93809';
 
 export const reportsOpen = () => Boolean(REPORT_INBOX);
 
