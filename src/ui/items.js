@@ -92,10 +92,10 @@ export const ITEMS = [
   { id: 'platinum', name: 'Platinum', icon: svg(`<rect x="4" y="10" width="24" height="12" rx="2" fill="#E7E8EA" stroke="#8D9096" stroke-width="1"/><rect x="7" y="13" width="18" height="6" rx="1" fill="none" stroke="#A3A6AC" stroke-width=".8"/>`) },
   { id: 'emerald', name: 'Emerald', icon: gemIcon('#7CF0B4', '#0FC060', '#056B33') },
   { id: 'sapphire', name: 'Sapphire', icon: gemIcon('#8FB0FF', '#1F4DFF', '#0A1F9E') },
-  { id: 'ancient-chest', name: 'Ancient Treasure Chest', icon: coinIcon('#FFC23D', '#8C6014') },
-  { id: 'pharaoh-mask', name: 'Golden Pharaoh Mask', icon: coinIcon('#FFC23D', '#1B3A8C') },
-  { id: 'dragon-egg', name: 'Dragon Egg', icon: coinIcon('#E0502A', '#5A1206') },
-  { id: 'mountain-crown', name: 'Crown of the Mountain King', icon: coinIcon('#FFC23D', '#8C0F22') },
+  { id: 'ancient-chest', mythical: true, name: 'Ancient Treasure Chest', icon: coinIcon('#FFC23D', '#8C6014') },
+  { id: 'pharaoh-mask', mythical: true, name: 'Golden Pharaoh Mask', icon: coinIcon('#FFC23D', '#1B3A8C') },
+  { id: 'dragon-egg', mythical: true, name: 'Dragon Egg', icon: coinIcon('#E0502A', '#5A1206') },
+  { id: 'mountain-crown', mythical: true, name: 'Crown of the Mountain King', icon: coinIcon('#FFC23D', '#8C0F22') },
 ];
 
 // Pastel vein colours. Each treasure has its own colour (see VEIN_OF in
@@ -168,5 +168,10 @@ export const MAP_ICON = svg(
    <path d="M7 21 C9.5 19.5 11.5 21.5 14 19 S18 15.5 19 14" fill="none" stroke="#8C6E45" stroke-width="1" stroke-dasharray="1.6 1.6" stroke-linecap="round"/>
    <path d="M18.2 11.2 L21.8 14.8 M21.8 11.2 L18.2 14.8" stroke="#C8553D" stroke-width="1.6" stroke-linecap="round"/>`
 );
+
+// A Mythical's fragment (id "<mythical>-piece", see fragmentId in core/treasures.js)
+// is drawn like its Mythical. Without these entries a mine holding a fragment
+// (possible from level 51) froze the board when the fragment was dug.
+for (const m of ITEMS.filter((item) => item.mythical)) ITEMS.push({ id: `${m.id}-piece`, name: `${m.name} fragment`, icon: m.icon });
 
 export const ITEM_BY_ID = Object.fromEntries(ITEMS.map((item) => [item.id, item]));
