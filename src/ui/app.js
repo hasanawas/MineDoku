@@ -56,6 +56,7 @@ import { setupPet, openPet, petAction } from './pet-ui.js';
 import { setupReveal, revealReward } from './reveal.js';
 import { setupHelp, openHelp, helpEvents } from './help.js';
 import { createVault, preloadVault } from './vault.js';
+import { VERSION } from '../version.js';
 
 const app = document.getElementById('app');
 const howto = document.getElementById('howto');
@@ -614,6 +615,7 @@ function openSettings() {
     </div>
     <p class="muted credits">Miner's face: "Infinite" head scan by Lee Perry-Smith, CC BY 3.0</p>
     <p class="muted credits">Music: "Gem" (Crystal Caverns) by Tsorthan Grove, CC0</p>
+    <p class="muted credits">Version ${esc(VERSION)}</p>
     <div class="win-actions">
       <button class="ghost" data-action="howto">How to play</button>
       <button class="primary" data-action="close-modal">Done</button>
@@ -1020,7 +1022,10 @@ async function startSpecial(plan) {
 
 // Any failure while opening a mine shows a way out instead of leaving the
 // loading screen up: the cached mine is dropped and the player can try again.
-async function startLevel(levelNumber, special = null) {
+// If the player's saved progress in that mine is what breaks it (a save from an
+// older version, say), the progress is dropped and the mine opens fresh once, so a
+// level can never stay stuck however the app is restarted.
+async function startLevel(levelNumber, special = null, retried = false) {
   try {
     return await openLevel(levelNumber, special);
   } catch (err) {
@@ -1032,6 +1037,10 @@ async function startLevel(levelNumber, special = null) {
     } catch {}
     session?.stopTimer?.();
     session = null;
+    if (!retried && loadSession(name)) {
+      clearSession(name);
+      return startLevel(levelNumber, special, true);
+    }
     disposeMine();
     document.body.classList.remove('on-landing');
     document.body.classList.add('in-game');
@@ -1153,6 +1162,13 @@ async function openLevel(levelNumber, special = null) {
   const tier = DIFFICULTIES.indexOf(session.info.difficulty);
   levelIntro(special ? (special.kind === 'boss' ? 'Boss mine' : 'Daily Dig') : showsLayer(tier) ? session.info.difficulty.name : `Level ${levelNumber}`, tier);
   watchForStuck();
+  // A saved mine whose treasures were all dug but whose win never ran (an older
+  // version crashed there) finishes now instead of sitting full with nothing to do.
+  if (isSolved(game, session.marks)) {
+    const me = session;
+    const finish = () => (session !== me ? null : me.intro ? setTimeout(finish, 200) : checkWin());
+    setTimeout(finish, 400);
+  }
   if (special) return;
   // A mine holding a Mythical (or a fragment) shimmers orange as play starts.
   if (game.veinItems.some(mythicalOf)) setTimeout(() => mythicShimmer(), calm() ? 800 : 2100);

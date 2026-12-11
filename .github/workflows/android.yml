@@ -34,6 +34,7 @@ jobs:
         run: |
           mkdir -p apk/www
           cp -r index.html styles.css favicon.svg privacy.html src apk/www/
+          echo "export const VERSION = '1.0.${{ github.run_number }}';" > apk/www/src/version.js
           cd apk
           npm init -y > /dev/null
           # Capacitor 8 targets Android 16 (API 36), which Google Play requires.
