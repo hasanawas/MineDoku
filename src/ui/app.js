@@ -42,6 +42,7 @@ import { ITEMS, ITEM_BY_ID, VEIN_COLOURS, RUBBLE_ICON, COMPASS_ICON, MAP_ICON, U
 import { MINER_SCENE } from './miner.js';
 import { newAt, isRare, isMythical, isFragment, mythicalOf, veinColourOf, nextMythical, seasonMythical, lightLamp, fragmentId, MYTHICALS, TREASURES, FRAGMENTS_TO_COMPLETE, TREASURE_BY_ID } from '../core/treasures.js';
 import { loadPlayer, savePlayer } from '../services/progress.js';
+import { setupGrowth, inviteHtml, onShare, afterLevel, collectInvites, shouldAskRating, askRating, rateYes, rateNo, checkForUpdate, updateNow } from './growth.js';
 import { getCurrentUser, initAuth, accountsEnabled, displayName, setName, cleanName, NAME_MAX, deleteAccount } from '../services/auth.js';
 import { adsEnabled, showRewarded, showInterstitial, mountBanner, initAds, privacyChoicesAvailable, showPrivacyChoices, onRewardWatched } from '../services/ads.js';
 import { play, initSound, setMusicScene } from '../services/sound.js';
@@ -620,6 +621,7 @@ function openSettings() {
       ${row('voice', 'Voice', 'The commentator cheers every treasure you find')}
     </div>
     ${accountHtml()}
+    ${inviteHtml()}
     <div class="settings-links">
       <button class="link-button" data-action="privacy">Privacy policy</button>
       ${privacyChoicesAvailable() ? '<button class="link-button" data-action="ad-privacy">Ad privacy choices</button>' : ''}
@@ -2436,6 +2438,11 @@ async function checkWin() {
   await shown;
   rewardUp();
   session.rewardShown = true;
+  if (!wasReplay) {
+    // A friend's code pays out on level 1; a clean win may ask for stars.
+    await afterLevel(levelNumber);
+    if (shouldAskRating(levelNumber, session.livesLost || 0)) setTimeout(() => { if (!modal.open && !session?.wantsHome) askRating(); }, 900);
+  }
   // Home was tapped while the treasure rain or the blast played: ride home now.
   if (session.wantsHome) goNext({ home: true });
 }
@@ -2740,6 +2747,14 @@ async function onAction(action, target) {
       return showPrivacyChoices();
     case 'help':
       return openHelp();
+    case 'invite-share':
+      return onShare();
+    case 'rate-yes':
+      return rateYes();
+    case 'rate-no':
+      return rateNo();
+    case 'update-now':
+      return updateNow(target?.dataset.forced === '1');
     case 'delete-data':
       return confirmDelete();
     case 'delete-data-yes':
@@ -3079,6 +3094,14 @@ function fadeBoot() {
   return new Promise((r) => setTimeout(r, BOOT_FADE));
 }
 
+// Tablets and laptops: scale the game column up with the screen (CSS --ui-z).
+function setUiZoom() {
+  const z = Math.min(1.6, Math.max(1, Math.min(innerWidth / 430, innerHeight / 880)));
+  document.documentElement.style.setProperty('--ui-z', z.toFixed(3));
+}
+setUiZoom();
+addEventListener('resize', setUiZoom);
+
 async function init() {
   initSound();
   // Light work runs while the logo plays: the player, the first mine (built in
@@ -3125,6 +3148,26 @@ async function init() {
     },
   });
   helpEvents(modal);
+  setupGrowth({
+    openModal,
+    modal,
+    reveal: revealReward,
+    player: () => player,
+    save,
+    toast,
+    play,
+    refreshWallet,
+    openHelp,
+    // waits until the player is on the home screen with nothing else open
+    whenIdle: () => new Promise((done) => {
+      const t = setInterval(() => {
+        if (document.body.classList.contains('on-landing') && !modal.open && !document.querySelector('.reveal, .boot')) {
+          clearInterval(t);
+          done();
+        }
+      }, 800);
+    }),
+  });
   setupReveal({
     modal,
     wallet: () => ({ gold: player.gold, diamonds: player.diamonds }),
@@ -3226,6 +3269,9 @@ async function init() {
   } else maybeDailyWelcome();
   // Last week's leaderboard place pays out once.
   setTimeout(() => payLastWeek().catch(() => {}), 4000);
+  // Friends who joined with my code pay out; Google Play may have a newer build.
+  setTimeout(() => collectInvites().catch(() => {}), 6000);
+  setTimeout(() => checkForUpdate().catch(() => {}), 5000);
   // Build today's Daily Dig and this week's boss mine in the background, so
   // they open at once (the boss is a big mine and takes a few seconds).
   setTimeout(() => {
