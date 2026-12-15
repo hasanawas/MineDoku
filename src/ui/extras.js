@@ -22,6 +22,8 @@ import {
 import { DAILY_CHEST, dailyStatus, claimDaily, addReward } from '../core/economy.js';
 import { TREASURE_BY_ID } from '../core/treasures.js';
 import { weekBoard } from '../services/leaderboard.js';
+import { mixBoard } from '../core/bots.js';
+import { getCurrentUser } from '../services/auth.js';
 import { petRailButton } from './pet-ui.js';
 
 let ctx = null;
@@ -349,21 +351,21 @@ function weeklyTab() {
 
 async function loadBoard() {
   const p = P();
-  const rows = isOpen(p, 'leaderboard') ? await weekBoard(weekKey()) : null;
+  const server = isOpen(p, 'leaderboard') ? await weekBoard(weekKey()) : null;
   const el = document.getElementById('x-board');
   if (!el) return;
   if (!isOpen(p, 'leaderboard')) {
     el.innerHTML = `<p class="muted small xc-center">Opens at level ${UNLOCKS.leaderboard}.</p>`;
     return;
   }
-  if (!rows) {
-    el.innerHTML = '<p class="muted small xc-center">The leaderboard needs an internet connection.</p>';
-    return;
-  }
-  if (!rows.length) {
-    el.innerHTML = '<p class="muted small xc-center">No one has cleared a mine this week yet. Be the first!</p>';
-    return;
-  }
+  // Only Miner IDs are shown, for everyone (Hasan 2026-12-10). The player's
+  // own row comes from this phone, so it is up to date even offline.
+  const me = getCurrentUser();
+  const myName = me.isGuest ? 'You' : me.username;
+  const mine = { name: myName, levels: weekState(p, weekKey()).levels || 0, title: p.title || null, crown: !!p.crown, me: true };
+  const others = (server || []).filter((r) => !r.me);
+  const [y, m, d] = weekKey().split('-').map(Number);
+  const rows = mixBoard([...others, mine], new Date(y, m - 1, d));
   el.innerHTML = `<ol class="x-ranks">${rows
     .map((r) => `<li class="${r.me ? 'me' : ''} ${r.rank <= 3 ? `top r${r.rank}` : ''}"><span class="xr-rank">${r.rank}</span><span class="xr-name">${r.crown ? '<span class="xr-crown">♛</span>' : ''}${esc(r.name)}${r.title ? `<i>${esc(r.title)}</i>` : ''}</span><b>${r.levels}</b></li>`)
     .join('')}</ol>`;

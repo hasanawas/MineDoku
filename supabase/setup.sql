@@ -170,7 +170,8 @@ security definer
 set search_path = ''
 as $$
   with ranked as (
-    select s.user_id, coalesce(p.display_name, p.username) as name, s.levels, s.title, s.crown,
+    -- Only Miner IDs on the board (Hasan 2026-12-10), never a player's own name.
+    select s.user_id, p.username as name, s.levels, s.title, s.crown,
            rank() over (order by s.levels desc, s.updated_at asc) as rnk
     from public.weekly_scores s
     join public.profiles p on p.id = s.user_id
