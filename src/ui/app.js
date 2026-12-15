@@ -440,12 +440,23 @@ function renderHomeNow() {
       </div>
     </section>
   `;
-  requestAnimationFrame(() => placeRails());
-  document.fonts?.ready.then(() => placeRails());
+  requestAnimationFrame(() => (placeRails(), placeOverBar()));
+  document.fonts?.ready.then(() => (placeRails(), placeOverBar()));
   selectStation(level);
   mountMine();
   scheduleMystery();
 }
+
+// The Double tap! hint and pop-up messages sit just above the home buttons,
+// wherever those end up on this screen (they grow on tablets and laptops), so
+// they never land on Shop, Book or Level.
+function placeOverBar() {
+  const bar = document.querySelector('.landing .home-tiles');
+  if (!bar) return;
+  const top = bar.getBoundingClientRect().top;
+  if (top > 0) document.documentElement.style.setProperty('--bar-top', `${Math.round(innerHeight - top)}px`);
+}
+addEventListener('resize', () => placeOverBar());
 
 // This week's Mythical season, as a small ribbon under the top bar.
 function seasonRibbon() {

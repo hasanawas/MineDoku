@@ -623,7 +623,9 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     // Narrow screens need a wider view to keep the station in frame.
-    camera.fov = w / h < 0.8 ? 64 : 50;
+    // Wide screens (laptops) need a tighter one, or the last station's sign
+    // hangs into the top corner under the buttons.
+    camera.fov = w / h < 0.8 ? 64 : w / h > 1.2 ? 42 : 50;
     camera.updateProjectionMatrix();
   }
   const ro = new ResizeObserver(resize);
