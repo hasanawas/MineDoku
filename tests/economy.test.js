@@ -19,7 +19,7 @@ test('clearing a level pays gold, moves on, and early levels pay more', () => {
   assert.ok(reward.gold > 0);
   assert.equal(p.level, 2);
   assert.equal(p.finds.dynamite, 1);
-  const late = completeLevel(newPlayer(), { level: 50, time: 30, usedPowerUps: true, items: [] });
+  const late = completeLevel(newPlayer(), { level: 25, time: 30, usedPowerUps: true, items: [] });
   assert.ok(reward.gold > late.reward.gold);
 });
 

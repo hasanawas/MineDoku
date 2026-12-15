@@ -1,3 +1,4 @@
+import { unlockedTreasures } from './treasures.js';
 // Endless level schedule. Level N is built from a seed made of the level number
 // and the player's own mine key, so two players on the same level get different
 // mines (nobody can copy someone else's moves), and there is no last level.
@@ -33,12 +34,23 @@ function roll(level, salt = 0) {
 
 // How likely each layer is at a level. Easy layers fade a little and hard ones
 // grow as the levels go up, levelling off around level 100.
+// Hasan (2026-12-14): levels were too easy up to 100. Now the mix reaches
+// mostly rock by level 60, Soft Soil retires after level 30, and past 100 the
+// hardest layer keeps getting more common, so the game never stops climbing.
+export const SOFT_SOIL_UNTIL = 30;
 export function layerWeights(level) {
   const cap = rotationSize(level);
-  const f = Math.min(1, Math.max(0, (level - UNLOCK_AT[1]) / 93));
-  const w = [1.1 - 0.7 * f, 0.9 - 0.2 * f, 0.55 + 0.5 * f, 0.3 + 0.9 * f];
+  const f = Math.min(1, Math.max(0, (level - UNLOCK_AT[1]) / 53));
+  const deep = level > 100 ? Math.min(1.5, (level - 100) * 0.01) : 0;
+  const w = [1.1 - 0.7 * f, 0.9 - 0.3 * f, 0.55 + 0.6 * f, 0.3 + 1.1 * f + deep];
+  if (level > SOFT_SOIL_UNTIL) w[0] = 0;
   return w.slice(0, cap);
 }
+
+// Every 10th level from 20 is a boss level: the hardest layer, the biggest
+// board and the hardest trick, for double gold and a diamond.
+export const BOSS_EVERY = 10;
+export const isBossLevel = (level) => level >= 20 && level % BOSS_EVERY === 0;
 
 const picks = [0]; // picks[level] = difficulty index (index 0 unused)
 // Which difficulty a level uses.
@@ -52,6 +64,7 @@ function pick(level) {
   const joined = UNLOCK_AT.indexOf(level);
   if (joined > 0) return joined;
   if (cap === 1) return 0;
+  if (isBossLevel(level)) return cap - 1;
   const w = layerWeights(level);
   const prev = picks[level - 1] ?? 0;
   const prev2 = picks[level - 2] ?? -1;
@@ -59,6 +72,9 @@ function pick(level) {
   // never two of the hardest in a row.
   if (prev === prev2) w[prev] = 0;
   if (prev === cap - 1 && cap >= 3) w[prev] = 0;
+  if (isBossLevel(level + 1) && cap >= 3) w[cap - 1] = 0; // the boss comes next
+  // Never leave nothing to pick (Soft Soil can be retired).
+  if (!w.some((x) => x > 0)) w[cap - 2] = 1;
   const total = w.reduce((a, b) => a + b, 0);
   let r = roll(level) * total;
   for (let i = 0; i < w.length; i++) {
@@ -92,22 +108,51 @@ export function levelInfo(level, mineKey = 0) {
   const index = difficultyIndex(level);
   const difficulty = DIFFICULTIES[index];
   // The first mines of each difficulty use the smaller grid. The soil layers
-  // move to their bigger grid sooner; the rock layers keep the old mix, as an
-  // 8x8 rock mine takes much longer to build.
+  // move to their bigger grid sooner; the rock layers keep the old mix.
   const seen = timesSeen(level, index);
   const soil = index < 2;
-  const size = seen < (soil ? 2 : 4) ? difficulty.sizes[0] : difficulty.sizes[seen % (soil ? 4 : 3) === 0 ? 0 : 1];
-  return { level, difficulty, size, seed: levelSeed(level, mineKey), ...tiersAt(level, difficulty) };
+  let size = seen < (soil ? 2 : 4) ? difficulty.sizes[0] : difficulty.sizes[seen % (soil ? 4 : 3) === 0 ? 0 : 1];
+  // Deeper down the boards grow (2026-12-14): one size up from level 40 for
+  // Hard Soil and the rock layers, and the rock layers reach 9x9 from 70.
+  if (level >= 40 && index >= 1) size += 1;
+  if (level >= 70 && index >= 2) size = MAX_SIZE;
+  const boss = isBossLevel(level);
+  if (boss) size = level >= 40 ? MAX_SIZE : difficulty.sizes[1];
+  // Every vein needs its own treasure, so a board is never bigger than the
+  // number of treasures unlocked by then.
+  size = Math.min(MAX_SIZE, size, Math.max(5, unlockedTreasures(level).length));
+  return { level, difficulty, size, boss, seed: levelSeed(level, mineKey), ...tiersAt(level, difficulty, boss) };
 }
+// 10x10 mines took too long to build on a phone, so 9x9 is the biggest.
+export const MAX_SIZE = 9;
 
 // The trick a level must need grows with the level, whatever its layer: from
-// level 4 even Soft Soil needs more than the first rule, and from level 25
-// every mine needs a real chain of deductions.
-export function tiersAt(level, difficulty) {
+// level 4 even Soft Soil needs more than the first rule, from level 25 every
+// mine needs a real chain of deductions, from 45 the rock layers need the vein
+// squeeze, and from 60 the expert trick (tier 5, thinking a few moves ahead)
+// comes in. `minHard` is how many hard steps (tier 3 and up) the mine must
+// take, so a level can't be coasted through after one tricky spot.
+export function tiersAt(level, difficulty, boss = false) {
+  const index = DIFFICULTIES.indexOf(difficulty);
   let minTier = difficulty.minTier;
   if (level >= 4) minTier = Math.max(minTier, 2);
   if (level >= 25) minTier = Math.max(minTier, 3);
-  return { minTier, maxTier: Math.max(difficulty.maxTier, minTier) };
+  if (level >= 45 && index >= 2) minTier = Math.max(minTier, 4);
+  if (level >= 60 && index >= 3) minTier = 5;
+  if (level >= 100 && index >= 2) minTier = 5;
+  // Early mines never need more than their layer's own tricks.
+  let maxTier = Math.max(difficulty.maxTier, minTier);
+  if (level >= 45 && index >= 2) maxTier = Math.max(maxTier, 4);
+  if (level >= 60 && index >= 2) maxTier = 5;
+  if (boss) maxTier = Math.max(maxTier, level >= 60 ? 5 : 4);
+  if (boss) minTier = maxTier;
+  minTier = Math.min(minTier, maxTier);
+  let minHard = 0;
+  if (level >= 30) minHard = 2;
+  if (level >= 60) minHard = 4;
+  if (level >= 100) minHard = Math.min(8, 4 + Math.floor((level - 100) / 50));
+  if (boss) minHard += 2;
+  return { minTier, maxTier, minHard };
 }
 
 // The first level that uses a grid of this size (that's where its new treasure appears).

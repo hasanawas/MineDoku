@@ -143,11 +143,14 @@ const waiting = new Map();
 
 // Levels are cached per player, because every player has their own mines.
 // v2: levels after the layer mix change (a cached mine from before may have the old layer)
-const cacheKey = (level) => `minedoku.level.v2.${player.mineKey}.${level}`;
+// v3 (2026-12-15): harder levels. A mine already built under v2 for the level
+// the player is on is still used, so a level in progress keeps its board.
+const cacheKey = (level) => `minedoku.level.v3.${player.mineKey}.${level}`;
+const legacyKey = (level) => `minedoku.level.v2.${player.mineKey}.${level}`;
 
 // If the worker can't build a mine (it failed to load, crashed, or is taking far
 // too long), the mine is built on the page instead, so Play never hangs.
-const WORKER_PATIENCE_MS = 25000;
+const WORKER_PATIENCE_MS = 60000;
 function buildHere(name, level, key) {
   return import('../core/build-level.js').then(({ buildLevel }) => {
     const data = buildLevel(level, key);
@@ -228,7 +231,7 @@ function requestBuild(name, level, key, message) {
 
 function fetchLevel(level) {
   if (levelCache.has(level)) return Promise.resolve(levelCache.get(level));
-  const stored = localStorage.getItem(cacheKey(level));
+  const stored = localStorage.getItem(cacheKey(level)) || (level === player.level ? localStorage.getItem(legacyKey(level)) : null);
   if (stored) {
     try {
       const data = JSON.parse(stored);
@@ -256,10 +259,11 @@ function fetchSpecial(plan) {
 
 // Drops cached mines from older versions and from levels already cleared.
 function pruneLevelCache() {
-  const keep = `minedoku.level.v2.${player.mineKey}.`;
+  const keep = `minedoku.level.v3.${player.mineKey}.`;
+  const current = legacyKey(player.level);
   for (let k = localStorage.length - 1; k >= 0; k--) {
     const name = localStorage.key(k);
-    if (!name?.startsWith('minedoku.level.')) continue;
+    if (!name?.startsWith('minedoku.level.') || name === current) continue;
     const level = Number(name.slice(keep.length));
     const special = name.slice(keep.length);
     if (/^(daily|boss)-/.test(special)) {
@@ -617,7 +621,7 @@ function openSettings() {
     </div>
     ${accountHtml()}
     <div class="settings-links">
-      <a href="privacy.html" target="_blank" rel="noopener">Privacy policy</a>
+      <button class="link-button" data-action="privacy">Privacy policy</button>
       ${privacyChoicesAvailable() ? '<button class="link-button" data-action="ad-privacy">Ad privacy choices</button>' : ''}
       <button class="link-button" data-action="help">Help &amp; report</button>
       <button class="link-button" data-action="delete-data">Delete my data</button>
@@ -1075,7 +1079,7 @@ async function openLevel(levelNumber, special = null) {
   // Cleared mines can't be played again: it's always the player's own level.
   if (!special) levelNumber = player.level;
   // fetch the treasure vault film while the player thinks, so it's ready at the end
-  setTimeout(preloadVault, 2500);
+  setTimeout(preloadVault, 3500);
   thumbs = { count: 0, at: -1e9 };
   lastMoveAt = performance.now();
   saveSession();
@@ -1197,9 +1201,10 @@ async function openLevel(levelNumber, special = null) {
   if (game.veinItems.some(mythicalOf)) setTimeout(() => mythicShimmer(), calm() ? 800 : 2100);
   // Get the next mine ready in the background.
   fetchLevel(levelNumber + 1).catch(() => {});
-  // Build the Mine cleared chest now, hidden, while the level title shows
-  // (it only animates on the graphics chip), so winning never freezes.
-  setTimeout(prepareRewardEarly, calm() ? 200 : 350);
+  // Build the Mine cleared chest soon after the board is up, hidden, so
+  // winning never freezes. It waits until the board has dropped in, so the
+  // board is never held back by it (a blank board at the start, 2026-12-14).
+  setTimeout(() => (window.requestIdleCallback ? requestIdleCallback(prepareRewardEarly, { timeout: 1500 }) : prepareRewardEarly()), calm() ? 400 : 2300);
 }
 
 // The cleared-mine 3D chest, built early (Hasan 2026-12-09: the screen froze for
@@ -1315,10 +1320,8 @@ function levelIntro(layer, tier) {
   // fades (it used to show, vanish, then drop: a blink at the start of play).
   const board = document.getElementById('board');
   if (!reduce) board?.classList.add('pre-drop');
-  setTimeout(() => {
-    el.classList.add('out');
-    if (!reduce) board?.classList.replace('pre-drop', 'drop-in');
-  }, reduce ? 500 : 1500);
+  // (the board's own CSS animation drops it in at 1.8 s after it is drawn, see .board.pre-drop)
+  setTimeout(() => el.classList.add('out'), reduce ? 500 : 1500);
   setTimeout(() => {
     el.remove();
     me.intro = false;
@@ -2851,6 +2854,15 @@ async function onAction(action, target) {
     case 'special-home':
       closeReward();
       return renderHome();
+    case 'privacy':
+      // Inside the game, with a Done button, so there's always a way back
+      // (Hasan 2026-12-11: in the app the page had no way home).
+      openModal(`<div class="privacy-sheet tab-sheet">
+        <h2>Privacy policy</h2>
+        <iframe class="privacy-frame" src="privacy.html?in=app" title="Privacy policy"></iframe>
+        <div class="win-actions"><button class="primary" data-action="settings">Done</button></div>
+      </div>`);
+      return;
     case 'ad-life': {
       modal.close();
       const watched = await showRewarded('life');

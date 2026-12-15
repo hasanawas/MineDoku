@@ -3,7 +3,7 @@
 import { createRng } from './rng.js';
 import { solveLogically, countSolutions } from './solver.js';
 
-function buryTreasures(size, rng) {
+export function buryTreasures(size, rng) {
   const cols = [];
   const used = new Array(size).fill(false);
   const place = (row) => {
@@ -22,7 +22,7 @@ function buryTreasures(size, rng) {
   return cols.map((c, r) => r * size + c);
 }
 
-function growVeins(size, treasures, rng) {
+export function growVeins(size, treasures, rng) {
   const regions = new Array(size * size).fill(-1);
   treasures.forEach((cell, v) => (regions[cell] = v));
   let left = size * size - size;
@@ -60,6 +60,76 @@ function growVeins(size, treasures, rng) {
     left = regions.filter((v) => v === -1).length;
   }
   return regions;
+}
+
+// How hard a puzzle is to solve by logic: the hardest trick it needs first,
+// then how many hard steps (tier 3 and up) it takes. -1 if logic can't finish it.
+const HARD_FROM = 3;
+export const hardSteps = (counts) => Object.entries(counts).reduce((a, [t, n]) => a + (Number(t) >= HARD_FROM ? n : 0), 0);
+// A puzzle logic can't finish yet scores below 0, higher the more of it logic
+// can work out, so hardening first climbs to a puzzle with one answer.
+function score(result) {
+  if (!result.solved) {
+    if (result.broken) return -2;
+    const known = result.state.filter((v) => v !== 0).length;
+    return -1 + known / result.state.length / 2;
+  }
+  return result.hardest * 1000 + hardSteps(result.counts) * 10 + result.counts[result.hardest];
+}
+
+// Is the vein still in one piece without cell `skip`?
+function connectedWithout(size, regions, vein, skip) {
+  const cells = [];
+  for (let i = 0; i < regions.length; i++) if (regions[i] === vein && i !== skip) cells.push(i);
+  if (!cells.length) return false;
+  const seen = new Set([cells[0]]);
+  const stack = [cells[0]];
+  while (stack.length) {
+    const i = stack.pop();
+    const r = Math.floor(i / size);
+    const c = i % size;
+    for (const j of [r > 0 ? i - size : -1, r < size - 1 ? i + size : -1, c > 0 ? i - 1 : -1, c < size - 1 ? i + 1 : -1]) {
+      if (j < 0 || j === skip || seen.has(j) || regions[j] !== vein) continue;
+      seen.add(j);
+      stack.push(j);
+    }
+  }
+  return seen.size === cells.length;
+}
+
+// Makes a puzzle harder by nudging vein borders: a border cell moves to the
+// neighbouring vein when the puzzle stays logic-solvable (so still one answer)
+// and gets at least as hard. Stops at the target or after `steps` tries.
+// Uses only the seeded rng, so every phone builds the same mine.
+export function harden(puzzle, { minTier, maxTier, minHard = 0, rng, steps = 300 }) {
+  const { size, solution } = puzzle;
+  const buried = new Set(solution);
+  let regions = puzzle.regions.slice();
+  let best = solveLogically({ size, regions, solution }, maxTier);
+  let bestScore = score(best);
+  const done = (r) => r.solved && r.hardest >= minTier && hardSteps(r.counts) >= minHard;
+  // Not solvable yet: allow extra tries to reach a one-answer mine first.
+  const budget = steps + (bestScore < 0 ? steps : 0);
+  for (let k = 0; k < budget && !done(best); k++) {
+    const i = Math.floor(rng.next() * size * size);
+    if (buried.has(i)) continue;
+    const r = Math.floor(i / size);
+    const c = i % size;
+    const near = [r > 0 ? i - size : -1, r < size - 1 ? i + size : -1, c > 0 ? i - 1 : -1, c < size - 1 ? i + 1 : -1].filter((j) => j >= 0 && regions[j] !== regions[i]);
+    if (!near.length) continue;
+    const to = regions[near[Math.floor(rng.next() * near.length)]];
+    if (!connectedWithout(size, regions, regions[i], i)) continue;
+    const next = regions.slice();
+    next[i] = to;
+    const result = solveLogically({ size, regions: next, solution }, maxTier);
+    const s = score(result);
+    if (s >= bestScore) {
+      regions = next;
+      best = result;
+      bestScore = s;
+    }
+  }
+  return { size, regions, solution, solved: best.solved, tier: best.hardest, steps: best.steps, hard: hardSteps(best.counts) };
 }
 
 // Generates a puzzle whose hardest needed deduction is between minTier and maxTier.
@@ -101,4 +171,39 @@ export function generatePuzzle({ size, minTier = 1, maxTier = 4, seed = 1, maxAt
     if (result.solved) return { ...puzzle, tier: result.hardest, steps: result.steps };
   }
   throw new Error(`Could not generate a ${size}x${size} puzzle`);
+}
+
+// The level builder (2026-12-15, harder levels): finds a logic-solvable mine
+// fast, then hardens it until it needs the wanted trick and enough hard steps.
+// Every step counts tries, not time, so each phone builds the same mine.
+export function generateLevel({ size, minTier = 1, maxTier = 5, minHard = 0, seed = 1, tries = 40, hardenSteps = 300, restarts = 3 }) {
+  const rng = createRng(seed);
+  let fallback = null;
+  for (let round = 0; round <= restarts; round++) {
+    let best = null;
+    let bestScore = -Infinity;
+    for (let t = 0; t < tries; t++) {
+      const solution = buryTreasures(size, rng);
+      const regions = growVeins(size, solution, rng);
+      const puzzle = { size, regions, solution };
+      const result = solveLogically(puzzle, maxTier);
+      const s = score(result);
+      if (s > bestScore) {
+        best = puzzle;
+        bestScore = s;
+        if (result.solved && result.hardest >= minTier && hardSteps(result.counts) >= minHard) break;
+      }
+      // Small mines with easy targets are found at once; don't keep looking.
+      if (bestScore >= 0 && t >= 8 && minTier <= 2) break;
+    }
+    const out = harden(best, { minTier, maxTier, minHard, rng, steps: hardenSteps });
+    if (out.solved && out.tier >= minTier && out.hard >= minHard) return out;
+    if (out.solved && (!fallback || out.tier * 1000 + out.hard > fallback.tier * 1000 + fallback.hard)) fallback = out;
+    // A good-enough mine after the first round is kept rather than searching on.
+    if (fallback && round >= 1) return fallback;
+  }
+  if (fallback) return fallback;
+  // Never fail to build, and never take long: a mine one size smaller.
+  if (size > 5) return generateLevel({ size: size - 1, minTier, maxTier, minHard, seed: seed + 1, tries, hardenSteps, restarts: 1 });
+  return { ...generatePuzzle({ size, minTier: 1, maxTier, seed: seed + 1, maxAttempts: 200 }), hard: 0 };
 }

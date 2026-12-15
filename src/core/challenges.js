@@ -138,14 +138,14 @@ export const DAILY_DIG_PAY = { gold: 80, diamonds: 1 };
 export function dailyDigPlan(day) {
   const weekday = new Date(`${day}T12:00:00`).getDay();
   const layer = DIG_LAYER_BY_WEEKDAY[weekday];
-  return { kind: 'daily', id: `daily-${day}`, day, level: standInLevel(layer, 40 + (hash(day) % 40)), key: hash(`dig:${day}`) };
+  return { kind: 'daily', id: `daily-${day}`, day, level: standInLevel(layer, 16 + (hash(day) % 14)), key: hash(`dig:${day}`) };
 }
 export const dailyDigDone = (state, day) => state.dailyDig?.day === day && state.dailyDig.done;
 
 export const BOSS_PAY = { gold: 400, diamonds: 8 };
 export const BOSS_FREE_TRIES = 1;
 export function bossPlan(week) {
-  return { kind: 'boss', id: `boss-${week}`, week, level: standInLevel(3, 60 + (hash(week) % 60), 8), key: hash(`boss:${week}`) };
+  return { kind: 'boss', id: `boss-${week}`, week, level: standInLevel(3, 32 + (hash(week) % 8), 8), key: hash(`boss:${week}`) };
 }
 export function bossState(state, week) {
   if (!state.boss || state.boss.week !== week) state.boss = { week, tries: 0, extra: 0, done: false };

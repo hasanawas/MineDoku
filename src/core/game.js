@@ -26,7 +26,7 @@ export function loadLevel(level, { season = null } = {}) {
   const size = level.size;
   const regions = level.veins.join('').split('').map(Number);
   const puzzle = { size, regions };
-  const result = solveLogically(puzzle, 4);
+  const result = solveLogically(puzzle, 5);
   if (!result.solved) throw new Error(`Level ${level.id} cannot be solved by logic`);
   const solution = [];
   result.state.forEach((v, i) => v === TREASURE && solution.push(i));
@@ -119,7 +119,7 @@ export function hintFor(game, marks) {
   if (findDeadUnit(game, state, game.units)) {
     return { kind: 'mistake', text: 'Something is off. Try undoing your last few moves.', focus: [], clear: [], place: [] };
   }
-  const step = nextStep(game, state, 4, game.units);
+  const step = nextStep(game, state, 5, game.units);
   if (!step) {
     const next = game.solution.find((i) => marks[i] !== DUG);
     if (next === undefined) return null;
@@ -139,7 +139,7 @@ export function isSmartCross(game, marksBefore, i) {
   propagate(game, state);
   for (let n = 0; n < 3; n++) {
     if (state[i] !== UNKNOWN) return state[i] === CLEARED;
-    const step = nextStep(game, state, 4, game.units);
+    const step = nextStep(game, state, 5, game.units);
     if (!step) return false;
     if (step.clear.includes(i)) return true;
     applyStep(game, state, step);

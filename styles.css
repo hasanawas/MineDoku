@@ -2873,8 +2873,11 @@ body.on-landing .player {
     opacity: 0;
   }
 }
+/* The board drops in as the level title fades. The wait is part of the CSS
+   animation (not a JavaScript timer), so a busy phone can't keep the board
+   hidden for seconds (2026-12-14: a blank board at the start, sometimes). */
 .board.pre-drop {
-  opacity: 0;
+  animation: board-drop 0.5s 1.8s cubic-bezier(0.3, 1.5, 0.5, 1) both;
 }
 .board.drop-in {
   animation: board-drop 0.5s 0.08s cubic-bezier(0.3, 1.5, 0.5, 1) both;
@@ -7365,3 +7368,7 @@ dialog.sheet:has(.tab-sheet) {
 .bk-round strong { font-family: var(--game); color: #ffd27a; font-size: 1.1rem; }
 .bk-round-pay { display: inline-flex; align-items: center; gap: 4px; font-size: 0.85rem; color: var(--ink-soft); }
 .bk-round-pay .item-icon { width: 16px; height: 16px; }
+
+/* Privacy policy inside the game (Settings), with Done to go back. */
+.privacy-sheet h2 { margin: 0 0 8px; text-align: center; }
+.privacy-frame { flex: 1 1 auto; min-height: 0; width: 100%; border: 0; border-radius: 12px; background: #1a120b; }

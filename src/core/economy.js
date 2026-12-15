@@ -144,9 +144,14 @@ export function describeReward(reward) {
 
 // What clearing a level pays, before any gift.
 export function clearReward(level, { usedPowerUps, rush = 1 }) {
-  const { difficulty } = levelInfo(level);
+  const { difficulty, boss } = levelInfo(level);
   let gold = difficulty.gold;
   let diamonds = difficulty.diamonds;
+  // Boss levels (every 10th from 20) pay double gold and a diamond more.
+  if (boss) {
+    gold *= 2;
+    diamonds += 1;
+  }
   if (level <= EARLY_BOOST_UNTIL) {
     gold *= 2;
     if (level % 2 === 0) diamonds += 1;
@@ -157,7 +162,7 @@ export function clearReward(level, { usedPowerUps, rush = 1 }) {
   if (perfect) gold += PERFECT_BONUS;
   // Weekend Gold Rush (see challenges.js): mines pay more gold.
   if (rush > 1) gold = Math.round(gold * rush);
-  return { gold, diamonds, perfect, rush: rush > 1 };
+  return { gold, diamonds, perfect, rush: rush > 1, boss: !!boss };
 }
 
 // ---- Mythicals ----

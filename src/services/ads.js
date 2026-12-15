@@ -287,7 +287,7 @@ const rewardUp = () => document.querySelector('#reward:not(.preparing)');
 const bannerWanted = () => {
   if (document.querySelector('dialog[open], .curtain, .trophy, .ad-overlay, .reveal')) return false;
   if (rewardUp()) return true;
-  return bannerSlot?.isConnected && document.body.classList.contains('in-game') && !document.querySelector('.reward');
+  return bannerSlot?.isConnected && document.body.classList.contains('in-game') && !document.querySelector('.reward:not(.preparing)');
 };
 let bannerBusy = Promise.resolve();
 function syncBanner() {
