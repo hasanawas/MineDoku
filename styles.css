@@ -7418,3 +7418,23 @@ body.in-game .banner-slot {
 @media (max-width: 340px) {
   .shop-tabs button { font-size: 0.74rem; padding: 0.45rem 0.1rem; }
 }
+
+/* Home screen on every device (2026-12-15): the hint and pop-up messages
+   stack above the home buttons (--bar-top is measured in app.js), and the top
+   bar spans the full width so it lines up with the side buttons. */
+.landing .tap-hint {
+  bottom: calc(var(--bar-top, 164px) + 12px);
+}
+body.on-landing .toast {
+  bottom: calc(var(--bar-top, 164px) + 112px);
+}
+body.on-landing .topbar {
+  max-width: none;
+  padding-left: max(14px, env(safe-area-inset-left));
+  padding-right: max(14px, env(safe-area-inset-right));
+}
+@media (min-width: 700px) {
+  .landing .tap-hint {
+    left: var(--hint-x, 50%);
+  }
+}

@@ -440,12 +440,29 @@ function renderHomeNow() {
       </div>
     </section>
   `;
-  requestAnimationFrame(() => placeRails());
-  document.fonts?.ready.then(() => placeRails());
+  requestAnimationFrame(() => (placeRails(), placeOverBar()));
+  // The buttons slide in: measure again once they have landed.
+  document.querySelector('.landing .home-tiles')?.addEventListener('animationend', () => placeOverBar(), { once: true });
+  document.fonts?.ready.then(() => (placeRails(), placeOverBar()));
   selectStation(level);
   mountMine();
   scheduleMystery();
 }
+
+// The Double tap! hint and pop-up messages sit just above the home buttons,
+// wherever those end up on this screen (they grow on tablets and laptops), so
+// they never land on Shop, Book or Level.
+function placeOverBar() {
+  const bar = document.querySelector('.landing .home-tiles');
+  if (!bar) return;
+  const top = bar.getBoundingClientRect().top;
+  if (top > 0) document.documentElement.style.setProperty('--bar-top', `${Math.round(innerHeight - top)}px`);
+  // On tablets and laptops the hint lines up over Shop and Book (the middle of
+  // the Level plank), not over the gap next to PLAY.
+  const plank = bar.querySelector('.tile-level')?.getBoundingClientRect();
+  if (plank?.width) document.documentElement.style.setProperty('--hint-x', `${Math.round((plank.left + plank.right) / 2)}px`);
+}
+addEventListener('resize', () => placeOverBar());
 
 // This week's Mythical season, as a small ribbon under the top bar.
 function seasonRibbon() {
