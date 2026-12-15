@@ -1062,21 +1062,37 @@ export function cart({ style = 'timber', showLoad = true } = {}) {
   return g;
 }
 
-// A timber frame that holds up the tunnel.
+// A timber frame that holds up the tunnel: two posts, a cap beam, corner
+// knee braces and iron straps with bolts.
 export function timberFrame(width = 4.4, height = 3.3) {
   const g = new THREE.Group();
   const wood = new THREE.MeshStandardMaterial({ map: timberTexture([1, 2]), color: 0xb09080, roughness: 0.85 });
+  const beamWood = new THREE.MeshStandardMaterial({ map: timberTexture([1, 2]), color: 0xb09080, roughness: 0.85 });
+  beamWood.map.rotation = Math.PI / 2;
+  const strap = new THREE.MeshStandardMaterial({ color: 0x2c2a28, metalness: 0.8, roughness: 0.5 });
   const post = (x) => {
     const p = new THREE.Mesh(new THREE.BoxGeometry(0.26, height, 0.26), wood);
     p.position.set(x, height / 2, 0);
     p.rotation.z = -x * 0.012;
     return p;
   };
-  const beamWood = new THREE.MeshStandardMaterial({ map: timberTexture([1, 2]), color: 0xb09080, roughness: 0.85 });
-  beamWood.map.rotation = Math.PI / 2;
   const beam = new THREE.Mesh(new THREE.BoxGeometry(width + 0.5, 0.3, 0.3), beamWood);
   beam.position.y = height + 0.1;
   g.add(post(-width / 2), post(width / 2), beam);
+  // Knee braces in the top corners.
+  for (const s of [-1, 1]) {
+    const brace = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.95, 0.16), beamWood);
+    brace.position.set(s * (width / 2 - 0.36), height - 0.33, 0);
+    brace.rotation.z = s * 0.78;
+    g.add(brace);
+    // An iron strap wrapped round the post just under the beam, with a bolt.
+    const band = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.07, 0.3), strap);
+    band.position.set(s * width / 2, height - 0.12, 0);
+    const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.05, 6), strap);
+    bolt.rotation.x = Math.PI / 2;
+    bolt.position.set(s * width / 2, height - 0.12, 0.16);
+    g.add(band, bolt);
+  }
   g.traverse((o) => {
     if (o.isMesh) {
       o.castShadow = true;
@@ -1086,16 +1102,29 @@ export function timberFrame(width = 4.4, height = 3.3) {
   return g;
 }
 
+// A miner's lantern: a glass chimney in a wire cage, with a bright flame core,
+// a vented top and a carry hoop.
 export function lantern() {
   const g = new THREE.Group();
   const frame = mat.darkSteel();
-  const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.24, 16), new THREE.MeshStandardMaterial({ color: 0xffd58a, emissive: 0xffa94a, emissiveIntensity: 2.5 }));
+  const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.11, 0.24, 16), new THREE.MeshStandardMaterial({ color: 0xffd58a, emissive: 0xffa94a, emissiveIntensity: 1.8, transparent: true, opacity: 0.85 }));
+  const flame = new THREE.Mesh(new THREE.SphereGeometry(0.045, 10, 8), new THREE.MeshBasicMaterial({ color: 0xfff2c8, toneMapped: false }));
+  flame.scale.y = 1.6;
+  flame.position.y = -0.02;
   const top = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.12, 16), frame);
   top.position.y = 0.18;
-  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.04, 16), frame);
+  const vent = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.06, 10), frame);
+  vent.position.y = 0.26;
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.15, 0.05, 16), frame);
   base.position.y = -0.14;
-  const hook = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.012, 6, 16), frame);
-  hook.position.y = 0.28;
-  g.add(glass, top, base, hook);
+  const hook = new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.01, 6, 18, Math.PI), frame);
+  hook.position.y = 0.29;
+  g.add(glass, flame, top, vent, base, hook);
+  for (let k = 0; k < 4; k++) {
+    const a = (k / 4) * Math.PI * 2 + Math.PI / 4;
+    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.28, 4), frame);
+    bar.position.set(Math.cos(a) * 0.125, 0.01, Math.sin(a) * 0.125);
+    g.add(bar);
+  }
   return g;
 }

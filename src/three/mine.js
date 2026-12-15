@@ -230,15 +230,26 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
   const m4 = new THREE.Matrix4();
   const q = new THREE.Quaternion();
   const s1 = new THREE.Vector3(1, 1, 1);
+  // Iron tie plates where each rail sits on a sleeper (one instanced mesh).
+  const plates = new THREE.InstancedMesh(keep(new THREE.BoxGeometry(0.2, 0.035, 0.2)), keep(new THREE.MeshStandardMaterial({ color: 0x3a3634, metalness: 0.7, roughness: 0.6 })), sleeperCount * 2);
+  const jit = (k) => ((Math.sin(k * 12.9898) * 43758.5453) % 1 + 1) % 1;
+  const up = new THREE.Vector3(0, 1, 0);
   for (let k = 0; k < sleeperCount; k++) {
     const t = tStart + k * 0.1;
-    const { p, ahead } = trackFrame(t);
+    const { p, ahead, side } = trackFrame(t);
     q.setFromUnitVectors(new THREE.Vector3(0, 0, -1), new THREE.Vector3(ahead.x, 0, ahead.z).normalize());
-    m4.compose(p.clone().add(new THREE.Vector3(0, 0.05, 0)), q, s1);
+    // Hand-laid look: each sleeper sits a touch skewed and at its own height.
+    const qj = q.clone().multiply(new THREE.Quaternion().setFromAxisAngle(up, (jit(k) - 0.5) * 0.09));
+    m4.compose(p.clone().add(new THREE.Vector3(0, 0.045 + jit(k + 7) * 0.012, 0)), qj, s1);
     sleepers.setMatrixAt(k, m4);
+    for (const [j, off] of [[0, -0.42], [1, 0.42]]) {
+      m4.compose(p.clone().addScaledVector(side, off).add(new THREE.Vector3(0, 0.1, 0)), q, s1);
+      plates.setMatrixAt(k * 2 + j, m4);
+    }
   }
   sleepers.receiveShadow = true;
-  scene.add(sleepers);
+  plates.receiveShadow = true;
+  scene.add(sleepers, plates);
 
   // Ground: a strip of gravel under the track.
   {
@@ -331,43 +342,6 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
     };
   }
 
-  // ---- Trophy shelf ----------------------------------------------------------
-  // Every Mythical the player has completed sits on a plank shelf beside their
-  // station, so the trophies are there each time they open the game.
-  const TROPHY = { 'ancient-chest': ancientChest, 'pharaoh-mask': pharaohMask, 'dragon-egg': dragonEgg, 'mountain-crown': mountainCrown };
-  function trophyShelf(ids) {
-    const shelf = new THREE.Group();
-    const wood = keep(new THREE.MeshStandardMaterial({ color: 0x6b4428, roughness: 0.8 }));
-    const plank = new THREE.Mesh(keep(new THREE.BoxGeometry(1.5, 0.08, 0.5)), wood);
-    shelf.add(plank);
-    for (const x of [-0.6, 0.6]) {
-      const leg = new THREE.Mesh(keep(new THREE.BoxGeometry(0.08, 1.1, 0.08)), wood);
-      leg.position.set(x, -0.55, 0);
-      shelf.add(leg);
-    }
-    const cubes = gemCubes(renderer, gpuOpen ? null : gpuLater);
-    disposables.push(cubes);
-    ids.slice(0, 4).forEach((id, k) => {
-      const obj = TROPHY[id]?.();
-      if (!obj) return;
-      const box = new THREE.Box3().setFromObject(obj);
-      const size = box.getSize(new THREE.Vector3());
-      obj.scale.multiplyScalar(0.36 / Math.max(size.x, size.y, size.z));
-      const b2 = new THREE.Box3().setFromObject(obj);
-      obj.position.set(-0.54 + k * 0.36, 0.04 - b2.min.y, 0);
-      applyGemEnv(obj, cubes);
-      obj.traverse((o) => o.isMesh && (o.castShadow = true));
-      shelf.add(obj);
-    });
-    const glow = new THREE.PointLight(0xffc06a, 3, 3, 1.5);
-    glow.position.set(0, 0.6, 0.5);
-    shelf.add(glow);
-    // Just inside the right-hand post, where the camera sees it behind the cart.
-    shelf.position.set(1.5, 1.05, 0.35);
-    shelf.rotation.y = -0.35;
-    return shelf;
-  }
-
   // ---- Stations ------------------------------------------------------------
   const stations = new Map(); // level -> { group, sign, lamp }
   const signs = [];
@@ -401,7 +375,7 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
     g.add(lamp);
     if (state === 'locked') {
       // Boarded up: two planks across the portal.
-      const plank = new THREE.MeshStandardMaterial({ color: 0x5a3c26, roughness: 0.9 });
+      const plank = new THREE.MeshStandardMaterial({ map: keep(timberTexture([1.6, 0.3])), color: 0x8a6a50, roughness: 0.9 });
       keep(plank);
       for (const [y, rz] of [
         [1.3, 0.32],
@@ -435,7 +409,6 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
       g.add(halo);
       g.userData.mythicHalo = halo;
     }
-    if (lv === level && trophies.length) g.add(trophyShelf(trophies));
     g.userData.planks = g.children.filter((c) => c.geometry?.parameters?.width === 4.7);
     scene.add(g);
     stations.set(lv, { group: g, sign, lamp, state });
