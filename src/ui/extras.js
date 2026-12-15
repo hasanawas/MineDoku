@@ -22,6 +22,8 @@ import {
 import { DAILY_CHEST, dailyStatus, claimDaily, addReward } from '../core/economy.js';
 import { TREASURE_BY_ID } from '../core/treasures.js';
 import { weekBoard } from '../services/leaderboard.js';
+import { mixBoard } from '../core/bots.js';
+import { getCurrentUser } from '../services/auth.js';
 import { petRailButton } from './pet-ui.js';
 
 let ctx = null;
@@ -244,7 +246,7 @@ export function openHub(tab = hubTab) {
   const w = waiting(P());
   const dots = { daily: w.calendar || w.dig || w.tasks, weekly: w.track || w.boss, event: w.event, trophies: w.trophies };
   const body = { daily: dailyTab, weekly: weeklyTab, event: eventTab, trophies: trophiesTab }[tab]();
-  ctx.openModal(`<div class="x-sheet x-hub">
+  ctx.openModal(`<div class="x-sheet x-hub tab-sheet">
     <nav class="shop-tabs x-tabs" role="tablist">
       ${TABS.map((t) => `<button role="tab" class="${t.id === tab ? 'active' : ''}" aria-selected="${t.id === tab}" data-action="x-tab" data-tab="${t.id}">${t.name}${dots[t.id] && t.id !== tab ? '<i class="xt-dot"></i>' : ''}</button>`).join('')}
     </nav>
@@ -349,21 +351,21 @@ function weeklyTab() {
 
 async function loadBoard() {
   const p = P();
-  const rows = isOpen(p, 'leaderboard') ? await weekBoard(weekKey()) : null;
+  const server = isOpen(p, 'leaderboard') ? await weekBoard(weekKey()) : null;
   const el = document.getElementById('x-board');
   if (!el) return;
   if (!isOpen(p, 'leaderboard')) {
     el.innerHTML = `<p class="muted small xc-center">Opens at level ${UNLOCKS.leaderboard}.</p>`;
     return;
   }
-  if (!rows) {
-    el.innerHTML = '<p class="muted small xc-center">The leaderboard needs an internet connection.</p>';
-    return;
-  }
-  if (!rows.length) {
-    el.innerHTML = '<p class="muted small xc-center">No one has cleared a mine this week yet. Be the first!</p>';
-    return;
-  }
+  // Only Miner IDs are shown, for everyone (Hasan 2026-12-10). The player's
+  // own row comes from this phone, so it is up to date even offline.
+  const me = getCurrentUser();
+  const myName = me.isGuest ? 'You' : me.username;
+  const mine = { name: myName, levels: weekState(p, weekKey()).levels || 0, title: p.title || null, crown: !!p.crown, me: true };
+  const others = (server || []).filter((r) => !r.me);
+  const [y, m, d] = weekKey().split('-').map(Number);
+  const rows = mixBoard([...others, mine], new Date(y, m - 1, d));
   el.innerHTML = `<ol class="x-ranks">${rows
     .map((r) => `<li class="${r.me ? 'me' : ''} ${r.rank <= 3 ? `top r${r.rank}` : ''}"><span class="xr-rank">${r.rank}</span><span class="xr-name">${r.crown ? '<span class="xr-crown">♛</span>' : ''}${esc(r.name)}${r.title ? `<i>${esc(r.title)}</i>` : ''}</span><b>${r.levels}</b></li>`)
     .join('')}</ol>`;
@@ -411,7 +413,16 @@ function eventTab() {
 function trophiesTab() {
   const p = P();
   const adOk = ctx.adsEnabled() && extraAdsLeft(p, dayKey(), 'achieve2x') > 0;
-  return `<ul class="x-list">${ACHIEVEMENTS.map((a) => {
+  // Ready to claim first, then the closest to done (Hasan 2026-12-13);
+  // fully finished trophies go last.
+  const rank = (a) => {
+    const s = achievementStatus(p, a);
+    if (s.ready) return 2;
+    if (s.done) return -1;
+    return Math.min(0.999, s.have / s.goal);
+  };
+  const sorted = ACHIEVEMENTS.map((a, i) => ({ a, i, r: rank(a) })).sort((x, y) => y.r - x.r || x.i - y.i).map((x) => x.a);
+  return `<ul class="x-list">${sorted.map((a) => {
     const s = achievementStatus(p, a);
     const pay = ACHIEVEMENT_PAY(s.tier);
     const stars = a.tiers.map((_, k) => `<i class="${k < s.claimed ? 'on' : ''}">★</i>`).join('');

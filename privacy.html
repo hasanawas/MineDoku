@@ -18,6 +18,19 @@
         color: #f3e6d2;
         font: 16px/1.6 system-ui, -apple-system, 'Segoe UI', sans-serif;
       }
+      .back {
+        position: sticky;
+        top: 0;
+        z-index: 5;
+        display: block;
+        padding: 14px 20px;
+        background: #1a120b;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        color: #ffd27a;
+        font-family: 'Lilita One', system-ui, sans-serif;
+        font-size: 1.1rem;
+        text-decoration: none;
+      }
       main {
         max-width: 720px;
         margin: 0 auto;
@@ -65,6 +78,14 @@
     </style>
   </head>
   <body>
+    <a class="back" href="./" id="back">&larr; Back to the game</a>
+    <script>
+      // Shown inside the game's own sheet: the sheet has Done, so hide this.
+      if (location.search.includes('in=app')) document.getElementById('back').hidden = true;
+      document.getElementById('back').addEventListener('click', (e) => {
+        if (history.length > 1 && document.referrer) { e.preventDefault(); history.back(); }
+      });
+    </script>
     <main>
       <a class="brand" href="./"><img src="src/assets/logo-icon.svg" alt="" /><span>MineDoku</span></a>
       <h1>Privacy policy</h1>

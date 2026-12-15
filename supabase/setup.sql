@@ -170,7 +170,8 @@ security definer
 set search_path = ''
 as $$
   with ranked as (
-    select s.user_id, coalesce(p.display_name, p.username) as name, s.levels, s.title, s.crown,
+    -- Only Miner IDs on the board (Hasan 2026-12-10), never a player's own name.
+    select s.user_id, p.username as name, s.levels, s.title, s.crown,
            rank() over (order by s.levels desc, s.updated_at asc) as rnk
     from public.weekly_scores s
     join public.profiles p on p.id = s.user_id
@@ -187,3 +188,91 @@ revoke execute on function public.submit_week_score(date, int, text, boolean) fr
 grant execute on function public.submit_week_score(date, int, text, boolean) to authenticated;
 revoke execute on function public.week_leaderboard(date) from public, anon;
 grant execute on function public.week_leaderboard(date) to authenticated;
+
+-- ---------- Referral bonus (2026-12-15) ----------
+-- A new player types a friend's Miner ID. Once the new player has cleared
+-- level 1, the friend collects 150 gold and 3 diamonds the next time they open
+-- the game. Each player can be invited once, never by themselves, and an
+-- inviter is paid for at most 20 friends.
+create table if not exists public.referrals (
+  friend_id uuid primary key references auth.users (id) on delete cascade,
+  inviter_id uuid not null references auth.users (id) on delete cascade,
+  ready boolean not null default false, -- the friend has cleared level 1
+  paid boolean not null default false,  -- the inviter has collected
+  created_at timestamptz not null default now()
+);
+create index if not exists referrals_inviter on public.referrals (inviter_id) where ready and not paid;
+alter table public.referrals enable row level security;
+revoke all on public.referrals from anon, authenticated;
+
+-- The new player enters a code. Returns 'ok', 'self', 'unknown' or 'used'.
+create or replace function public.use_referral(p_code text, p_ready boolean default false)
+returns text
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  inviter uuid;
+begin
+  if auth.uid() is null then
+    raise exception 'not signed in';
+  end if;
+  select id into inviter from public.profiles where lower(username) = lower(trim(p_code));
+  if inviter is null then
+    return 'unknown';
+  end if;
+  if inviter = auth.uid() then
+    return 'self';
+  end if;
+  if exists (select 1 from public.referrals where friend_id = auth.uid()) then
+    return 'used';
+  end if;
+  insert into public.referrals (friend_id, inviter_id, ready) values (auth.uid(), inviter, coalesce(p_ready, false));
+  return 'ok';
+end;
+$$;
+
+-- The new player has cleared level 1: their inviter can now be paid.
+create or replace function public.referral_ready()
+returns void
+language sql
+security definer
+set search_path = ''
+as $$
+  update public.referrals set ready = true where friend_id = auth.uid();
+$$;
+
+-- The inviter collects: returns how many friends to pay for now (at most 20 ever).
+create or replace function public.collect_referrals()
+returns int
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  done int;
+  n int;
+begin
+  if auth.uid() is null then
+    return 0;
+  end if;
+  select count(*) into done from public.referrals where inviter_id = auth.uid() and paid;
+  with due as (
+    select friend_id from public.referrals
+    where inviter_id = auth.uid() and ready and not paid
+    order by created_at
+    limit greatest(0, 20 - done)
+  )
+  update public.referrals r set paid = true from due where r.friend_id = due.friend_id;
+  get diagnostics n = row_count;
+  return n;
+end;
+$$;
+
+revoke execute on function public.use_referral(text, boolean) from public, anon;
+grant execute on function public.use_referral(text, boolean) to authenticated;
+revoke execute on function public.referral_ready() from public, anon;
+grant execute on function public.referral_ready() to authenticated;
+revoke execute on function public.collect_referrals() from public, anon;
+grant execute on function public.collect_referrals() to authenticated;

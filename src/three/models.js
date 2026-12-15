@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { timberTexture } from './textures.js';
 import { RoundedBoxGeometry } from '../vendor/three/RoundedBoxGeometry.js';
-import { stone, platinum } from './gems.js';
+import { stone, platinum, silverBar } from './gems.js';
 import { ancientChest, pharaohMask, dragonEgg, mountainCrown } from './mythicals.js';
 
 // Small deterministic noise so rocks and nuggets look the same every time.
@@ -104,19 +104,45 @@ export function crystal() {
   return g;
 }
 
-export function nugget(seed = 1, scale = 1, material = mat.gold()) {
-  const m = new THREE.Mesh(lumpy(new THREE.IcosahedronGeometry(0.62 * scale, 2), 0.55, seed), material);
+export function nugget(seed = 1, scale = 1, material = mat.gold(), detail = 2) {
+  const m = new THREE.Mesh(lumpy(new THREE.IcosahedronGeometry(0.62 * scale, detail), 0.55, seed), material);
+  m.scale.set(1.15, 0.72, 0.95);
+  return m;
+}
+
+// A smooth cast nugget: a sphere pushed in and out by gentle waves, so it
+// reads as poured, polished gold rather than a crumpled low-poly rock.
+function smoothNugget(seed, scale, material) {
+  // (a sphere with shared vertices, so the normals stay smooth)
+  const geo = new THREE.SphereGeometry(0.62 * scale, 72, 54);
+  const pos = geo.attributes.position;
+  const v = new THREE.Vector3();
+  const a = 1.7 + (seed % 5) * 0.3;
+  for (let i = 0; i < pos.count; i++) {
+    v.fromBufferAttribute(pos, i);
+    const n =
+      Math.sin(v.x * a * 2.1 + seed) * 0.5 +
+      Math.sin(v.y * a * 2.7 + seed * 1.7) * 0.35 +
+      Math.sin(v.z * a * 3.3 + seed * 0.6) * 0.3 +
+      Math.sin((v.x + v.z) * a * 5.1 + seed) * 0.16 +
+      Math.sin((v.y - v.x) * a * 7.3 + seed * 2.3) * 0.08;
+    v.multiplyScalar(1 + n * 0.24);
+    pos.setXYZ(i, v.x, v.y, v.z);
+  }
+  geo.computeVertexNormals();
+  const m = new THREE.Mesh(geo, material);
   m.scale.set(1.15, 0.72, 0.95);
   return m;
 }
 
 export function gold() {
   const g = new THREE.Group();
-  const material = mat.gold();
-  const a = nugget(1, 1, material);
-  const b = nugget(7, 0.62, material);
+  // Smooth, polished nuggets with a clearcoat, like the platinum bar's finish.
+  const material = new THREE.MeshPhysicalMaterial({ color: 0xf0ad2a, metalness: 1, roughness: 0.16, clearcoat: 0.6, clearcoatRoughness: 0.1, envMapIntensity: 1.8 });
+  const a = smoothNugget(1, 1, material);
+  const b = smoothNugget(7, 0.62, material);
   b.position.set(0.62, -0.18, 0.25);
-  const c = nugget(13, 0.5, material);
+  const c = smoothNugget(13, 0.5, material);
   c.position.set(-0.6, -0.22, 0.2);
   g.add(a, b, c);
   return g;
@@ -194,8 +220,8 @@ export function pickaxe() {
 export function fossil() {
   const g = new THREE.Group();
   const stone = new THREE.Mesh(
-    lumpy(new THREE.CylinderGeometry(1, 1.05, 0.34, 28, 2), 0.12, 5),
-    new THREE.MeshStandardMaterial({ color: 0xdcb27a, roughness: 0.95, flatShading: true })
+    lumpy(new THREE.CylinderGeometry(1, 1.05, 0.34, 64, 4), 0.1, 5),
+    new THREE.MeshPhysicalMaterial({ color: 0xdcb27a, roughness: 0.75, clearcoat: 0.25, clearcoatRoughness: 0.5 })
   );
   g.add(stone);
   // The ammonite: a spiral ridge with ribs across it.
@@ -206,7 +232,8 @@ export function fossil() {
     pts.push(new THREE.Vector3(Math.cos(a) * r, 0.18, Math.sin(a) * r));
   }
   const curve = new THREE.CatmullRomCurve3(pts);
-  const shellMat = new THREE.MeshStandardMaterial({ color: 0x9a5f2c, roughness: 0.7, metalness: 0.05 });
+  // The shell is polished, as a fossil on a collector's shelf.
+  const shellMat = new THREE.MeshPhysicalMaterial({ color: 0x9a5f2c, roughness: 0.35, metalness: 0.1, clearcoat: 0.8, clearcoatRoughness: 0.15, envMapIntensity: 1.4 });
   const ridge = new THREE.Mesh(new THREE.TubeGeometry(curve, 220, 0.075, 10, false), shellMat);
   g.add(ridge);
   for (let k = 8; k < 100; k += 3) {
@@ -703,7 +730,7 @@ export const BUILDERS = {
   'cur-gem': gemCurrency,
   dynamite,
   gold,
-  silver,
+  silver: silverBar,
   fossil,
   ruby: () => stone('ruby'),
   diamond: () => stone('diamond'),

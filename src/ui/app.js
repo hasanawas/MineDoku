@@ -31,13 +31,20 @@ import {
   clearReward,
   LIVES_PER_LEVEL,
   CONTINUE_PRICE,
+  noteAdForChest,
+  AD_REWARDS,
+  MINER_CHEST,
+  roundProgress,
+  mythRound,
+  roundBonusFor,
 } from '../core/economy.js';
 import { ITEMS, ITEM_BY_ID, VEIN_COLOURS, RUBBLE_ICON, COMPASS_ICON, MAP_ICON, UI } from './items.js';
 import { MINER_SCENE } from './miner.js';
 import { newAt, isRare, isMythical, isFragment, mythicalOf, veinColourOf, nextMythical, seasonMythical, lightLamp, fragmentId, MYTHICALS, TREASURES, FRAGMENTS_TO_COMPLETE, TREASURE_BY_ID } from '../core/treasures.js';
 import { loadPlayer, savePlayer } from '../services/progress.js';
+import { setupGrowth, inviteHtml, onShare, afterLevel, collectInvites, shouldAskRating, askRating, rateYes, rateNo, checkForUpdate, updateNow } from './growth.js';
 import { getCurrentUser, initAuth, accountsEnabled, displayName, setName, cleanName, NAME_MAX, deleteAccount } from '../services/auth.js';
-import { adsEnabled, showRewarded, showInterstitial, mountBanner, initAds, privacyChoicesAvailable, showPrivacyChoices } from '../services/ads.js';
+import { adsEnabled, showRewarded, showInterstitial, mountBanner, initAds, privacyChoicesAvailable, showPrivacyChoices, onRewardWatched } from '../services/ads.js';
 import { play, initSound, setMusicScene } from '../services/sound.js';
 import { getSetting, setSetting } from '../services/settings.js';
 import { commentate, preloadVoice } from '../services/voice.js';
@@ -137,11 +144,14 @@ const waiting = new Map();
 
 // Levels are cached per player, because every player has their own mines.
 // v2: levels after the layer mix change (a cached mine from before may have the old layer)
-const cacheKey = (level) => `minedoku.level.v2.${player.mineKey}.${level}`;
+// v3 (2026-12-15): harder levels. A mine already built under v2 for the level
+// the player is on is still used, so a level in progress keeps its board.
+const cacheKey = (level) => `minedoku.level.v3.${player.mineKey}.${level}`;
+const legacyKey = (level) => `minedoku.level.v2.${player.mineKey}.${level}`;
 
 // If the worker can't build a mine (it failed to load, crashed, or is taking far
 // too long), the mine is built on the page instead, so Play never hangs.
-const WORKER_PATIENCE_MS = 25000;
+const WORKER_PATIENCE_MS = 60000;
 function buildHere(name, level, key) {
   return import('../core/build-level.js').then(({ buildLevel }) => {
     const data = buildLevel(level, key);
@@ -222,7 +232,7 @@ function requestBuild(name, level, key, message) {
 
 function fetchLevel(level) {
   if (levelCache.has(level)) return Promise.resolve(levelCache.get(level));
-  const stored = localStorage.getItem(cacheKey(level));
+  const stored = localStorage.getItem(cacheKey(level)) || (level === player.level ? localStorage.getItem(legacyKey(level)) : null);
   if (stored) {
     try {
       const data = JSON.parse(stored);
@@ -250,10 +260,11 @@ function fetchSpecial(plan) {
 
 // Drops cached mines from older versions and from levels already cleared.
 function pruneLevelCache() {
-  const keep = `minedoku.level.v2.${player.mineKey}.`;
+  const keep = `minedoku.level.v3.${player.mineKey}.`;
+  const current = legacyKey(player.level);
   for (let k = localStorage.length - 1; k >= 0; k--) {
     const name = localStorage.key(k);
-    if (!name?.startsWith('minedoku.level.')) continue;
+    if (!name?.startsWith('minedoku.level.') || name === current) continue;
     const level = Number(name.slice(keep.length));
     const special = name.slice(keep.length);
     if (/^(daily|boss)-/.test(special)) {
@@ -350,6 +361,9 @@ function fitModal() {
   const box = modal.firstElementChild;
   if (!box || !modal.open) return;
   box.style.zoom = '';
+  // Tabbed sheets (Shop, Challenges) keep one fixed size on every tab; only
+  // their list scrolls inside (Hasan 2026-12-13).
+  if (box.classList.contains('tab-sheet')) return;
   box.classList.add('fit-open');
   const ratio = () => modal.scrollHeight / Math.max(1, modal.clientHeight);
   let r = ratio();
@@ -607,8 +621,9 @@ function openSettings() {
       ${row('voice', 'Voice', 'The commentator cheers every treasure you find')}
     </div>
     ${accountHtml()}
+    ${inviteHtml()}
     <div class="settings-links">
-      <a href="privacy.html" target="_blank" rel="noopener">Privacy policy</a>
+      <button class="link-button" data-action="privacy">Privacy policy</button>
       ${privacyChoicesAvailable() ? '<button class="link-button" data-action="ad-privacy">Ad privacy choices</button>' : ''}
       <button class="link-button" data-action="help">Help &amp; report</button>
       <button class="link-button" data-action="delete-data">Delete my data</button>
@@ -791,6 +806,20 @@ async function trophyMoment(id) {
   }, 400);
 }
 
+// The Mythical round: complete every unlocked Mythical once more to finish it.
+// Rounds never end, and each one pays a bigger bonus (Hasan 2026-12-11).
+function roundHtml() {
+  const { round, done, need } = roundProgress(player);
+  if (!need) return '';
+  const bonus = roundBonusFor(round);
+  const pct = Math.round((100 * done) / need);
+  return `<div class="bk-round">
+    <strong>Round ${round}</strong>
+    <span class="x-bar wide"><i style="width:${pct}%"></i><b>${done} / ${need} Mythicals</b></span>
+    <span class="bk-round-pay">Finish it for <span class="item-icon">${GOLD_ICON}</span>${bonus.gold} <span class="item-icon">${DIAMOND_ICON}</span>${bonus.diamonds}</span>
+  </div>`;
+}
+
 // ---------- Treasure Book ----------
 // Every treasure as a card: found ones in colour with how many, locked ones as
 // a dark outline. Of the Mythicals still locked only the next one names its
@@ -825,7 +854,7 @@ function openBook() {
       ${
         open
           ? `<span class="bk-frags" aria-label="${st.frags} of ${FRAGMENTS_TO_COMPLETE} fragments">${Array.from({ length: FRAGMENTS_TO_COMPLETE }, (_, k) => `<i class="${k < st.frags ? 'on' : ''}"></i>`).join('')}</span>
-             <span class="bk-note">${st.found ? `Completed ×${st.found} · ` : ''}Pays ${pay.gold} gold + ${pay.diamonds} diamonds</span>`
+             <span class="bk-note">${st.found >= mythRound(player) ? '✓ Done this round · ' : st.found ? `Completed ×${st.found} · ` : ''}Pays ${pay.gold} gold + ${pay.diamonds} diamonds</span>`
           : `<span class="bk-note">${m === next ? `Unlocks at level ${m.unlock}` : 'Keep digging'}</span>`
       }
     </li>`;
@@ -850,7 +879,8 @@ function openBook() {
       <header class="book-head"><h2>Treasure Book</h2></header>
       <div class="book-scroll">
         <h3>Mythicals</h3>
-        <p class="bk-help">Find a whole one, or 5 fragments, to complete it. Stars: Bronze, Silver and Gold at 1, 3 and 6 completed, each +25% pay.</p>
+        ${roundHtml()}
+        <p class="bk-help">Find a whole one, or ${FRAGMENTS_TO_COMPLETE} fragments, to complete it. Stars: Bronze, Silver and Gold at 1, 3 and 6 completed, each +25% pay. Every round pays 10% more.</p>
         <ul class="bk-grid">${MYTHICALS.map(mcard).join('')}</ul>
         <h3>Treasures</h3>
         <ul class="bk-grid">${TREASURES.map(card).join('')}</ul>
@@ -877,67 +907,57 @@ function priceHtml(price) {
     .join('');
 }
 
-// The Free tab: rewarded ads for gold, a diamond, a Compass, and doubling
-// today's daily chest. Shown first while any are left today.
+// The Free tab: rewarded ads for gold, diamonds, a Compass, and doubling
+// today's daily chest, once a day each. Its cards look like every other tab's
+// (Hasan 2026-12-13). The Miner's Chest bar shows how close the next big
+// chest is: every ad watched anywhere fills one step.
+const AD_REWARD_DIAMONDS = AD_REWARDS.freeDiamond;
 function freeCards() {
   const left = adsLeft(player, today());
   const cards = [
     { kind: 'freeGold', art: 'gold', name: `${freeGoldFor(player.level)} gold`, note: 'Watch a short ad', left: left.freeGold },
-    { kind: 'freeDiamond', art: 'diamond', name: '1 diamond', note: 'Watch a short ad', left: left.freeDiamond },
+    { kind: 'freeDiamond', art: 'diamond', name: `${AD_REWARD_DIAMONDS} diamonds`, note: 'Watch a short ad', left: left.freeDiamond },
     { kind: 'compass', art: 'compass', name: 'A Compass', note: 'Watch a short ad', left: left.compass },
     { kind: 'doubleDaily', art: 'chest', name: 'Daily chest ×2', note: "Get today's chest again", left: left.doubleDaily },
-  ].filter((c) => c.left > 0);
-  if (!adsEnabled() || !cards.length) return '<p class="muted small shop-empty">No more free rewards today. Come back tomorrow!</p>';
-  return `<ul class="shop-grid">${cards
+  ];
+  if (!adsEnabled()) return '<p class="muted small shop-empty">Free rewards come with the app.</p>';
+  return cards
     .map(
-      (c) => `<li class="shop-card free">
+      (c) => `<li class="shop-card ${c.left > 0 ? '' : 'used'}">
         <div class="shop-art">${ART[c.art] ? `<img src="${ART[c.art]}" alt="" />` : ''}</div>
         <strong>${esc(c.name)}</strong>
-        <span class="muted small">${esc(c.note)} · ${c.left} left today</span>
-        <button class="small primary ad-btn" data-action="ad-free" data-kind="${c.kind}"><span class="rw-ad-tag">AD</span>Free</button>
+        <span class="muted small">${c.left > 0 ? `${esc(c.note)} · once a day` : 'Back tomorrow'}</span>
+        ${c.left > 0 ? `<button class="small primary ad-btn" data-action="ad-free" data-kind="${c.kind}"><span class="rw-ad-tag">AD</span>Free</button>` : '<span class="tag">Claimed</span>'}
       </li>`
     )
-    .join('')}</ul>`;
+    .join('');
+}
+
+function minerChestHtml() {
+  if (!adsEnabled()) return '';
+  const n = player.adChest || 0;
+  const pct = Math.round((100 * n) / MINER_CHEST.every);
+  return `<div class="miner-chest" aria-label="Miner's Chest: ${n} of ${MINER_CHEST.every} ads">
+    <span class="mc-ic">${ART.chest ? `<img src="${ART.chest}" alt="" />` : ''}</span>
+    <div class="mc-body"><strong>Miner's Chest</strong><span class="x-bar wide"><i style="width:${pct}%"></i><b>${n} / ${MINER_CHEST.every} ads</b></span></div>
+  </div>`;
 }
 
 async function openShop(tab = shopTab) {
   shopTab = tab;
-  if (tab === 'free') {
-    await ensureArt(['gold', 'diamond', 'compass', 'chest']);
-    openModal(`
-    <div class="shop">
-      <header class="shop-head">
-        <h2>Shop</h2>
-        ${walletHtml().replace('data-action="shop"', 'data-action="none" tabindex="-1"')}
-      </header>
-      <nav class="shop-tabs" role="tablist">
-        ${SHOP_TABS.map((t) => `<button role="tab" class="${t.id === tab ? 'active' : ''}" aria-selected="${t.id === tab}" data-action="shop-tab" data-tab="${t.id}">${t.name}</button>`).join('')}
-      </nav>
-      ${freeCards()}
-      <div class="win-actions"><button class="primary" data-action="close-modal">Done</button></div>
-    </div>`);
-    return;
-  }
-  const items = SHOP.filter((x) => x.kind === tab);
+  const items = tab === 'free' ? [] : SHOP.filter((x) => x.kind === tab);
   const ids = items.map((x) => x.id);
-  if (tab !== 'powerup') ids.push(`${tab}-${tab === 'helmet' ? 'classic' : 'timber'}`);
-  await ensureArt(ids);
+  if (tab === 'helmet' || tab === 'cart') ids.push(`${tab}-${tab === 'helmet' ? 'classic' : 'timber'}`);
+  await ensureArt(tab === 'free' ? ['gold', 'diamond', 'compass', 'chest'] : [...ids, 'chest']);
   const base = tab === 'helmet' ? { id: 'helmet-classic', name: 'Classic helmet', note: 'The one you started with', style: 'classic', kind: 'helmet' } : tab === 'cart' ? { id: 'cart-timber', name: 'Timber cart', note: 'The one you started with', style: 'timber', kind: 'cart' } : null;
   const list = base ? [base, ...items] : items;
   const owned = (it) => it.kind !== 'powerup' && player.owned?.[it.id];
   const equipped = (it) => it.kind !== 'powerup' && player.equipped?.[it.kind] === it.style;
   const count = (it) => ({ compass: player.compasses, map: player.maps, heart: player.spareHearts || 0 })[it.id];
-  openModal(`
-    <div class="shop">
-      <header class="shop-head">
-        <h2>Shop</h2>
-        ${walletHtml().replace('data-action="shop"', 'data-action="none" tabindex="-1"')}
-      </header>
-      <nav class="shop-tabs" role="tablist">
-        ${SHOP_TABS.map((t) => `<button role="tab" class="${t.id === tab ? 'active' : ''}" aria-selected="${t.id === tab}" data-action="shop-tab" data-tab="${t.id}">${t.name}</button>`).join('')}
-      </nav>
-      <ul class="shop-grid">
-        ${list
+  const cards =
+    tab === 'free'
+      ? freeCards()
+      : list
           .map((it) => {
             const art = ART[it.id] ? `<img src="${ART[it.id]}" alt="" />` : '';
             let action;
@@ -953,9 +973,18 @@ async function openShop(tab = shopTab) {
               ${action}
             </li>`;
           })
-          .join('')}
-      </ul>
-      <p class="muted small shop-foot">Earn gold and diamonds by clearing mines, blasting through, and opening the daily chest.</p>
+          .join('');
+  openModal(`
+    <div class="shop tab-sheet">
+      <header class="shop-head">
+        <h2>Shop</h2>
+        ${walletHtml().replace('data-action="shop"', 'data-action="none" tabindex="-1"')}
+      </header>
+      <nav class="shop-tabs" role="tablist">
+        ${SHOP_TABS.map((t) => `<button role="tab" class="${t.id === tab ? 'active' : ''}" aria-selected="${t.id === tab}" data-action="shop-tab" data-tab="${t.id}">${t.name}</button>`).join('')}
+      </nav>
+      ${tab === 'free' ? minerChestHtml() : ''}
+      <ul class="shop-grid">${cards}</ul>
       <div class="win-actions"><button class="primary" data-action="close-modal">Done</button></div>
     </div>`);
 }
@@ -1052,7 +1081,7 @@ async function openLevel(levelNumber, special = null) {
   // Cleared mines can't be played again: it's always the player's own level.
   if (!special) levelNumber = player.level;
   // fetch the treasure vault film while the player thinks, so it's ready at the end
-  setTimeout(preloadVault, 2500);
+  setTimeout(preloadVault, 3500);
   thumbs = { count: 0, at: -1e9 };
   lastMoveAt = performance.now();
   saveSession();
@@ -1160,7 +1189,7 @@ async function openLevel(levelNumber, special = null) {
   openDailyChest();
   // The layer is announced only on the two hardest layers; easier mines just show the level.
   const tier = DIFFICULTIES.indexOf(session.info.difficulty);
-  levelIntro(special ? (special.kind === 'boss' ? 'Boss mine' : 'Daily Dig') : showsLayer(tier) ? session.info.difficulty.name : `Level ${levelNumber}`, tier);
+  levelIntro(special ? (special.kind === 'boss' ? 'Boss mine' : 'Daily Dig') : session.info.boss ? 'Boss Level' : showsLayer(tier) ? session.info.difficulty.name : `Level ${levelNumber}`, tier);
   watchForStuck();
   // A saved mine whose treasures were all dug but whose win never ran (an older
   // version crashed there) finishes now instead of sitting full with nothing to do.
@@ -1174,9 +1203,10 @@ async function openLevel(levelNumber, special = null) {
   if (game.veinItems.some(mythicalOf)) setTimeout(() => mythicShimmer(), calm() ? 800 : 2100);
   // Get the next mine ready in the background.
   fetchLevel(levelNumber + 1).catch(() => {});
-  // Build the Mine cleared chest now, hidden, while the level title shows
-  // (it only animates on the graphics chip), so winning never freezes.
-  setTimeout(prepareRewardEarly, calm() ? 200 : 350);
+  // Build the Mine cleared chest soon after the board is up, hidden, so
+  // winning never freezes. It waits until the board has dropped in, so the
+  // board is never held back by it (a blank board at the start, 2026-12-14).
+  setTimeout(() => (window.requestIdleCallback ? requestIdleCallback(prepareRewardEarly, { timeout: 1500 }) : prepareRewardEarly()), calm() ? 400 : 2300);
 }
 
 // The cleared-mine 3D chest, built early (Hasan 2026-12-09: the screen froze for
@@ -1292,10 +1322,8 @@ function levelIntro(layer, tier) {
   // fades (it used to show, vanish, then drop: a blink at the start of play).
   const board = document.getElementById('board');
   if (!reduce) board?.classList.add('pre-drop');
-  setTimeout(() => {
-    el.classList.add('out');
-    if (!reduce) board?.classList.replace('pre-drop', 'drop-in');
-  }, reduce ? 500 : 1500);
+  // (the board's own CSS animation drops it in at 1.8 s after it is drawn, see .board.pre-drop)
+  setTimeout(() => el.classList.add('out'), reduce ? 500 : 1500);
   setTimeout(() => {
     el.remove();
     me.intro = false;
@@ -1656,6 +1684,10 @@ function breakHeart() {
   }, 1500);
 }
 
+// The ad for one more life is offered once per level (Hasan 2026-12-12), even
+// if the level is restarted, so running out of hearts still matters.
+const adLifeOffer = (left) => adsEnabled() && left.life > 0 && !session?.special && player.adLifeLevel !== session?.levelNumber;
+
 function outOfLives() {
   const left = adsLeft(player, today());
   const canPay = player.diamonds >= CONTINUE_PRICE.diamonds;
@@ -1663,9 +1695,9 @@ function outOfLives() {
     <h2>Out of lives</h2>
     <p class="muted">Three wrong digs on this level. Keep your progress with one more life, or start the level again.</p>
     <div class="win-actions column">
-      ${adsEnabled() && left.life > 0 ? '<button class="primary" data-action="ad-life">Watch an ad for 1 life</button>' : ''}
-      <button ${adsEnabled() && left.life > 0 ? '' : 'class="primary"'} data-action="buy-life" ${canPay ? '' : 'disabled'}>
-        Use ${CONTINUE_PRICE.diamonds} diamond for 1 life
+      ${adLifeOffer(left) ? '<button class="primary" data-action="ad-life">Watch an ad for 1 life</button>' : ''}
+      <button ${adLifeOffer(left) ? '' : 'class="primary"'} data-action="buy-life" ${canPay ? '' : 'disabled'}>
+        Use ${CONTINUE_PRICE.diamonds} diamonds for 1 life
       </button>
       <button class="ghost" data-action="retry">Restart level</button>
     </div>`);
@@ -2364,6 +2396,7 @@ async function checkWin() {
       wasReplay ? '<span class="rw-badge plain">Practice run, no rewards</span>' : '',
       reward.perfect ? '<span class="rw-badge gold">★ No power-ups bonus</span>' : '',
       reward.rush ? '<span class="rw-badge gold">Weekend Gold Rush ×1.5</span>' : '',
+      reward.boss ? '<span class="rw-badge gold">Boss level: gold ×2</span>' : '',
       petGold ? `<span class="rw-badge pet">Canary +${petGold} gold</span>` : '',
       chest ? '<span class="rw-badge gift">Bonus chest earned!</span>' : '',
       tokens ? `<span class="rw-badge event" style="--ev:${currentEvent().color}">+${tokens} ${esc(currentEvent().token)}${tokens > 1 ? 's' : ''}</span>` : '',
@@ -2387,6 +2420,17 @@ async function checkWin() {
   await rained;
   // The first time a Mythical is completed: a trophy moment, then it goes on the shelf.
   if (reward.found?.firstTime) await trophyMoment(reward.found.id);
+  // A completed Mythical opens like every reward: its gold and diamonds pop out
+  // of the box, so the player sees what it paid (Hasan 2026-12-11). A finished
+  // round adds its bonus.
+  if (reward.found?.completed) {
+    const f = reward.found;
+    await revealReward({
+      title: f.roundDone ? `Round ${f.roundDone} complete!` : `${TREASURE_BY_ID[f.id].name}!`,
+      box: f.roundDone ? 'trophy' : 'chest',
+      pay: { gold: f.pay.gold, diamonds: f.pay.diamonds, treasure: f.id },
+    });
+  }
   // Hasan (2026-12-09): no going back to the board after the rain. The rain
   // stays up until the treasure vault is on screen and then fades over it;
   // the dynamite's loot is already counted in the vault's total.
@@ -2394,6 +2438,11 @@ async function checkWin() {
   await shown;
   rewardUp();
   session.rewardShown = true;
+  if (!wasReplay) {
+    // A friend's code pays out on level 1; a clean win may ask for stars.
+    await afterLevel(levelNumber);
+    if (shouldAskRating(levelNumber, session.livesLost || 0)) setTimeout(() => { if (!modal.open && !session?.wantsHome) askRating(); }, 900);
+  }
   // Home was tapped while the treasure rain or the blast played: ride home now.
   if (session.wantsHome) goNext({ home: true });
 }
@@ -2698,6 +2747,14 @@ async function onAction(action, target) {
       return showPrivacyChoices();
     case 'help':
       return openHelp();
+    case 'invite-share':
+      return onShare();
+    case 'rate-yes':
+      return rateYes();
+    case 'rate-no':
+      return rateNo();
+    case 'update-now':
+      return updateNow(target?.dataset.forced === '1');
     case 'delete-data':
       return confirmDelete();
     case 'delete-data-yes':
@@ -2813,10 +2870,20 @@ async function onAction(action, target) {
     case 'special-home':
       closeReward();
       return renderHome();
+    case 'privacy':
+      // Inside the game, with a Done button, so there's always a way back
+      // (Hasan 2026-12-11: in the app the page had no way home).
+      openModal(`<div class="privacy-sheet tab-sheet">
+        <h2>Privacy policy</h2>
+        <iframe class="privacy-frame" src="privacy.html?in=app" title="Privacy policy"></iframe>
+        <div class="win-actions"><button class="primary" data-action="settings">Done</button></div>
+      </div>`);
+      return;
     case 'ad-life': {
       modal.close();
       const watched = await showRewarded('life');
       if (watched && rewardAdWatched(player, today(), 'life')) {
+        if (session) player.adLifeLevel = session.levelNumber;
         await save();
         addLife();
         toast('1 life added');
@@ -3027,6 +3094,14 @@ function fadeBoot() {
   return new Promise((r) => setTimeout(r, BOOT_FADE));
 }
 
+// Tablets and laptops: scale the game column up with the screen (CSS --ui-z).
+function setUiZoom() {
+  const z = Math.min(1.6, Math.max(1, Math.min(innerWidth / 430, innerHeight / 880)));
+  document.documentElement.style.setProperty('--ui-z', z.toFixed(3));
+}
+setUiZoom();
+addEventListener('resize', setUiZoom);
+
 async function init() {
   initSound();
   // Light work runs while the logo plays: the player, the first mine (built in
@@ -3073,6 +3148,26 @@ async function init() {
     },
   });
   helpEvents(modal);
+  setupGrowth({
+    openModal,
+    modal,
+    reveal: revealReward,
+    player: () => player,
+    save,
+    toast,
+    play,
+    refreshWallet,
+    openHelp,
+    // waits until the player is on the home screen with nothing else open
+    whenIdle: () => new Promise((done) => {
+      const t = setInterval(() => {
+        if (document.body.classList.contains('on-landing') && !modal.open && !document.querySelector('.reveal, .boot')) {
+          clearInterval(t);
+          done();
+        }
+      }, 800);
+    }),
+  });
   setupReveal({
     modal,
     wallet: () => ({ gold: player.gold, diamonds: player.diamonds }),
@@ -3083,6 +3178,23 @@ async function init() {
     artUrl,
     treasureName: (id) => TREASURE_BY_ID[id]?.name || id,
     icons: { gold: GOLD_ICON, diamond: DIAMOND_ICON, compass: COMPASS, map: MAP },
+  });
+  // Miner's Chest: every rewarded ad watched fills one step; the fifth opens a
+  // big chest (after the ad's own reward has shown).
+  onRewardWatched(async () => {
+    const pay = noteAdForChest(player);
+    await save();
+    if (!pay) return;
+    setTimeout(() => {
+      refreshWallet();
+      revealReward({
+        title: "Miner's Chest!",
+        box: 'chest',
+        pay: { gold: pay.gold, diamonds: pay.diamonds, compasses: pay.compasses, ...(pay.found ? { fragment: `${pay.found.id}-piece` } : {}) },
+      }).then(() => {
+        if (modal.open && document.querySelector('.shop')) openShop(shopTab);
+      });
+    }, 1600);
   });
   setupExtras({
     reveal: revealReward,
@@ -3157,6 +3269,9 @@ async function init() {
   } else maybeDailyWelcome();
   // Last week's leaderboard place pays out once.
   setTimeout(() => payLastWeek().catch(() => {}), 4000);
+  // Friends who joined with my code pay out; Google Play may have a newer build.
+  setTimeout(() => collectInvites().catch(() => {}), 6000);
+  setTimeout(() => checkForUpdate().catch(() => {}), 5000);
   // Build today's Daily Dig and this week's boss mine in the background, so
   // they open at once (the boss is a big mine and takes a few seconds).
   setTimeout(() => {

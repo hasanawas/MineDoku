@@ -34,12 +34,13 @@ export const MYTHICALS = [
   { id: 'mountain-crown', name: 'Crown of the Mountain King', color: '#FFD447', rarity: 'Mythical', unlock: 150, pay: { gold: 750, diamonds: 15 } },
 ];
 
-// Mythicals turn up again and again once unlocked: about one mine in three
-// holds a fragment (five fragments complete a Mythical), and about one mine in
-// fifteen holds a whole one, a jackpot. Each week one unlocked Mythical is "in
-// season": its fragments drop twice as often.
-export const FRAGMENT_EVERY = 3;
-export const WHOLE_EVERY = 15;
+// Mythicals keep turning up once unlocked, but rarely (Hasan 2026-12-15:
+// "once in a blue moon", they felt like free gold and diamonds): about one
+// mine in 25 holds a fragment (five fragments complete a Mythical), and about
+// one mine in 150 holds a whole one, a jackpot. Each week one unlocked
+// Mythical is "in season": its fragments drop more often.
+export const FRAGMENT_EVERY = 25;
+export const WHOLE_EVERY = 150;
 export const FRAGMENTS_TO_COMPLETE = 5;
 // Every vein of a mine hides a different treasure, so each vein's colour can
 // name its treasure. (Only if a mine had more veins than unlocked treasures

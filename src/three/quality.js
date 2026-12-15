@@ -7,7 +7,7 @@
 // governor settles on is remembered, so the next visit starts right.
 import * as THREE from 'three';
 
-const KEY = 'minedoku.gfx.v1';
+const KEY = 'minedoku.gfx.v2'; // v2: pixel budget (old remembered drops no longer apply)
 
 let probed = null;
 // The graphics chip's name, read once from a throwaway context.
@@ -45,6 +45,13 @@ export function tier() {
 }
 
 const CAP = { high: 1.75, mid: 1.5, low: 1.25 };
+// Most pixels a full-screen scene may draw per frame. A phone screen is small,
+// so it gets its full sharpness; a tablet or laptop screen has 3-6x the area,
+// and drawing it at the phone's density made it stutter, then the governor
+// dropped it to a blurry floor (Hasan 2026-12-14: big screens low quality and
+// stuck). Spreading a fixed budget over the screen keeps big screens smooth
+// and evenly sharp from the first frame.
+const BUDGET = { high: 2.6e6, mid: 1.7e6, low: 1.0e6 };
 // How far the governor may go to keep motion smooth (Hasan: smooth beats sharp).
 const FLOOR = { high: 1, mid: 0.85, low: 0.75 };
 
@@ -53,14 +60,15 @@ const FLOOR = { high: 1, mid: 0.85, low: 0.75 };
 export function settings() {
   const t = tier();
   const device = window.devicePixelRatio || 1;
-  const cap = Math.min(device, CAP[t]);
+  const area = Math.max(1, (window.innerWidth || 390) * (window.innerHeight || 844));
+  const cap = Math.max(0.75, Math.min(device, CAP[t], Math.sqrt(BUDGET[t] / area)));
   const remembered = saved()?.dpr;
   return {
     tier: t,
     antialias: t === 'high',
     maxDpr: cap,
-    minDpr: Math.min(cap, FLOOR[t]),
-    dpr: remembered ? Math.max(Math.min(cap, FLOOR[t]), Math.min(cap, remembered)) : cap,
+    minDpr: Math.min(cap, FLOOR[t], cap * 0.85),
+    dpr: remembered ? Math.max(Math.min(cap, FLOOR[t], cap * 0.85), Math.min(cap, remembered)) : cap,
     shadowSize: t === 'low' ? 512 : 1024,
     shadowType: t === 'high' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap,
   };

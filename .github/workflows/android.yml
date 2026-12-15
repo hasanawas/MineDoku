@@ -38,7 +38,10 @@ jobs:
           cd apk
           npm init -y > /dev/null
           # Capacitor 8 targets Android 16 (API 36), which Google Play requires.
-          npm install --no-audit --no-fund @capacitor/core@8 @capacitor/cli@8 @capacitor/android@8 @capacitor-community/admob@8.5.1
+          # Share (invite a friend), AppUpdate (Google Play in-app updates) and
+          # AppReview (Google Play's own rating pop-up) are used from
+          # src/services/native.js through window.Capacitor.
+          npm install --no-audit --no-fund @capacitor/core@8 @capacitor/cli@8 @capacitor/android@8 @capacitor-community/admob@8.5.1 @capacitor/share@8.0.3 @capawesome/capacitor-app-update@8.1.1 @capawesome/capacitor-app-review@8.1.0
           cat > capacitor.config.json <<'JSON'
           {
             "appId": "io.github.hasanawas.minedoku",

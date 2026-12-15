@@ -17,6 +17,7 @@ export const TIER_NAMES = {
   2: 'Locked line',
   3: 'Cave-in check',
   4: 'Vein squeeze',
+  5: 'Deep cave-in',
 };
 
 export function buildUnits(size, regions) {
@@ -283,10 +284,40 @@ function veinSqueeze(puzzle, state, units) {
   return null;
 }
 
-const STEPS = [lastSpot, lockedLine, caveIn, veinSqueeze];
+// Tier 5 (expert, from level 60): try a treasure in a cell and follow what it
+// forces, step by step with the simple rules (last spot, locked line). If that
+// chain ends with a row, column or vein that has nowhere left, the cell must be
+// rubble. A person does this by thinking a few moves ahead.
+function deepCaveIn(puzzle, state, units) {
+  for (let i = 0; i < state.length; i++) {
+    if (state[i] !== UNKNOWN) continue;
+    const trial = state.slice();
+    trial[i] = TREASURE;
+    propagate(puzzle, trial);
+    let dead = findDeadUnit(puzzle, trial, units);
+    for (let depth = 0; !dead && depth < 12; depth++) {
+      const step = lastSpot(puzzle, trial, units) || lockedLine(puzzle, trial, units);
+      if (!step) break;
+      applyStep(puzzle, trial, step);
+      dead = findDeadUnit(puzzle, trial, units);
+    }
+    if (dead) {
+      return {
+        tier: 5,
+        place: [],
+        clear: [i],
+        focus: [i, ...dead.cells],
+        text: `Think a few moves ahead: a treasure here forces other treasures into place, and in the end ${unitLabel(dead.kind, dead.index)} has nowhere to hide its treasure. So this spot is rubble.`,
+      };
+    }
+  }
+  return null;
+}
+
+const STEPS = [lastSpot, lockedLine, caveIn, veinSqueeze, deepCaveIn];
 
 // Returns the easiest next deduction allowed by maxTier, or null.
-export function nextStep(puzzle, state, maxTier = 4, units = buildUnits(puzzle.size, puzzle.regions)) {
+export function nextStep(puzzle, state, maxTier = 5, units = buildUnits(puzzle.size, puzzle.regions)) {
   for (let t = 0; t < Math.min(maxTier, STEPS.length); t++) {
     const step = STEPS[t](puzzle, state, units);
     if (step) return step;
@@ -307,7 +338,7 @@ export function solveLogically(puzzle, maxTier = 4, startState) {
   propagate(puzzle, state);
   let hardest = 0;
   let steps = 0;
-  const counts = { 1: 0, 2: 0, 3: 0, 4: 0 };
+  const counts = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
   while (true) {
     if (findDeadUnit(puzzle, state, units)) return { solved: false, broken: true, hardest, steps, counts, state };
     const placed = state.filter((v) => v === TREASURE).length;

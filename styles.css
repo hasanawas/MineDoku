@@ -2873,8 +2873,11 @@ body.on-landing .player {
     opacity: 0;
   }
 }
+/* The board drops in as the level title fades. The wait is part of the CSS
+   animation (not a JavaScript timer), so a busy phone can't keep the board
+   hidden for seconds (2026-12-14: a blank board at the start, sometimes). */
 .board.pre-drop {
-  opacity: 0;
+  animation: board-drop 0.5s 1.8s cubic-bezier(0.3, 1.5, 0.5, 1) both;
 }
 .board.drop-in {
   animation: board-drop 0.5s 0.08s cubic-bezier(0.3, 1.5, 0.5, 1) both;
@@ -7287,4 +7290,131 @@ dialog button.x-gold:disabled { opacity: 0.5; }
   .vault.held .vault-twinkle {
     animation: none;
   }
+}
+
+/* Mine cleared with the banner showing (Android): the panel lifts above the
+   banner's 50 px strip, with a clear gap, so no button sits next to the ad. */
+body.banner-on .reward-panel {
+  margin-bottom: calc(50px + 18px + env(safe-area-inset-bottom));
+  transition: margin-bottom 0.25s ease-out;
+}
+
+/* Tabbed sheets (Shop, Challenges): every tab is exactly the same size, and
+   only the list inside scrolls, never the sheet (Hasan 2026-12-13). */
+dialog.sheet:has(.tab-sheet) {
+  width: min(460px, 94vw);
+  max-width: min(460px, 94vw);
+  overflow: hidden;
+}
+.tab-sheet {
+  display: flex;
+  flex-direction: column;
+  height: min(78dvh, 700px);
+  max-height: none;
+  min-height: 0;
+}
+.tab-sheet > .shop-grid,
+.tab-sheet > .x-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  align-content: start;
+  padding-bottom: 6px;
+}
+.tab-sheet > .win-actions { flex: none; margin-top: 10px; }
+.tab-sheet > .shop-tabs, .tab-sheet > .shop-head { flex: none; }
+.tab-sheet .shop-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.tab-sheet .shop-art { width: 72px; height: 72px; }
+.shop-card.used { opacity: 0.6; }
+.shop-card .ad-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: linear-gradient(180deg, #9a6cff, #6a3ad8);
+  border-color: #26105a;
+  color: #fff;
+}
+
+/* Miner's Chest: every ad watched fills one step of a big chest. */
+.miner-chest {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 10px;
+  padding: 8px 12px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #3a2a50, #241a34);
+  border: 1px solid rgba(180, 139, 255, 0.35);
+}
+.miner-chest .mc-ic { width: 44px; height: 44px; flex: none; }
+.miner-chest .mc-ic img { width: 100%; height: 100%; object-fit: contain; }
+.miner-chest .mc-body { flex: 1; display: grid; gap: 4px; }
+.miner-chest strong { font-family: var(--game); color: #e6d4ff; font-size: 1rem; }
+
+/* Treasure Book: the endless Mythical round. */
+.bk-round {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  margin: 4px 0 8px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #3a2410, #24160a);
+  border: 1px solid rgba(255, 200, 90, 0.35);
+}
+.bk-round strong { font-family: var(--game); color: #ffd27a; font-size: 1.1rem; }
+.bk-round-pay { display: inline-flex; align-items: center; gap: 4px; font-size: 0.85rem; color: var(--ink-soft); }
+.bk-round-pay .item-icon { width: 16px; height: 16px; }
+
+/* Privacy policy inside the game (Settings), with Done to go back. */
+.privacy-sheet h2 { margin: 0 0 8px; text-align: center; }
+.privacy-frame { flex: 1 1 auto; min-height: 0; width: 100%; border: 0; border-radius: 12px; background: #1a120b; }
+
+/* Invite friends (Settings) and the New update! pop-up (2026-12-15) */
+.invite { display: grid; gap: 6px; margin: 10px 0; padding: 10px 12px; border-radius: 14px; background: rgba(255, 214, 120, 0.08); border: 1px solid rgba(255, 214, 120, 0.25); }
+.invite-top { display: flex; gap: 10px; align-items: center; justify-content: space-between; }
+.invite-top > span { display: grid; gap: 2px; }
+.invite-form { display: flex; gap: 8px; }
+.invite-form input { flex: 1; min-width: 0; padding: 8px 10px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.2); background: rgba(0, 0, 0, 0.3); color: inherit; font: inherit; text-transform: uppercase; }
+.update-sheet { text-align: center; }
+.upd-badge { display: inline-block; padding: 4px 14px; border-radius: 999px; background: linear-gradient(#ffd66b, #e59a1c); color: #4a2a05; font-family: 'Lilita One', sans-serif; letter-spacing: 0.04em; transform: rotate(-4deg); box-shadow: 0 3px 0 #9a5a0a; }
+
+/* Big screens (tablets, laptops): the game column and the home buttons scale
+   up with the screen instead of sitting small in the middle (2026-12-15).
+   --ui-z is set from the window size in app.js (1 on phones, up to 1.6). */
+body.in-game main {
+  zoom: var(--ui-z, 1);
+  height: calc(100dvh / var(--ui-z, 1));
+}
+@media (min-width: 700px) {
+  .landing-bar.home-tiles {
+    max-width: 560px;
+    margin: 0 auto;
+    zoom: var(--ui-z, 1);
+  }
+}
+/* Keep a clear gap between the tool buttons and the banner, so a tap meant
+   for Compass or Map never lands on the ad. */
+body.in-game .banner-slot {
+  margin-top: 8px;
+}
+/* Very narrow phones (320-360 px): the level plaque must not run under the timer. */
+@media (max-width: 360px) {
+  .hud-top { gap: 5px; }
+  .hud-level { font-size: 0.95rem; }
+  .hud-layer { font-size: 0.68rem; padding: 2px 6px 3px; letter-spacing: 0.03em; }
+  .hud-timer { padding: 0 7px 0 6px; gap: 3px; }
+  .hud-timer b { font-size: 0.98rem; }
+}
+/* All four Shop tabs fit on narrow phones too. */
+.shop-tabs button { min-width: 0; flex: 1 1 0; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 380px) {
+  .shop-tabs { gap: 2px; padding: 3px; }
+  .shop-tabs button { padding: 0.45rem 0.15rem; font-size: 0.82rem; }
+}
+@media (max-width: 340px) {
+  .shop-tabs button { font-size: 0.74rem; padding: 0.45rem 0.1rem; }
 }

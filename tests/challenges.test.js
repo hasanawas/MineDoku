@@ -87,28 +87,30 @@ test('lucky wheel: free spin on a timer, every segment can come up', () => {
   assert.equal(spinWheel(p, 2000, 0.5, { free: true }), -1);
   assert.equal(spinWheel(p, 2000, 0.9999, { free: false }), WHEEL.length - 1);
   assert.equal(spinWheel(p, 2000, 0, { free: false }), 0);
-  assert.ok(freeSpinReady(p, 1000 + FREE_TIMER_EARLY_MS));
+  assert.ok(freeSpinReady(p, 1000 + FREE_TIMER_LATE_MS));
 });
 
-test('free gift: every 4 hours early on, or now with an ad', () => {
+test('free gift: every 24 hours, or now with an ad', () => {
   const p = player(5);
   assert.ok(claimGift(p, 1000));
   assert.equal(claimGift(p, 2000), null);
   assert.ok(giftMsLeft(p, 2000) > 0);
   assert.ok(claimGift(p, 2000, { skip: true }));
-  assert.ok(claimGift(p, 2000 + GIFT_EVERY_MS));
+  assert.ok(claimGift(p, 2000 + FREE_TIMER_LATE_MS));
 });
 
-test('free gift and spin wait 24 hours from level 20', () => {
-  assert.equal(freeTimerMs(19), FREE_TIMER_EARLY_MS);
+test('free gift and spin wait 24 hours for everyone (Hasan 2026-12-10)', () => {
+  assert.equal(freeTimerMs(1), FREE_TIMER_LATE_MS);
   assert.equal(freeTimerMs(EASY_TIMER_UNTIL), FREE_TIMER_LATE_MS);
-  const p = player(25);
-  claimGift(p, 0);
-  spinWheel(p, 0, 0.5, { free: true });
-  assert.ok(giftMsLeft(p, FREE_TIMER_EARLY_MS) > 0);
-  assert.equal(freeSpinReady(p, FREE_TIMER_EARLY_MS), false);
-  assert.equal(giftMsLeft(p, FREE_TIMER_LATE_MS), 0);
-  assert.ok(freeSpinReady(p, FREE_TIMER_LATE_MS));
+  for (const lv of [3, 25]) {
+    const p = player(lv);
+    claimGift(p, 0);
+    spinWheel(p, 0, 0.5, { free: true });
+    assert.ok(giftMsLeft(p, FREE_TIMER_EARLY_MS) > 0);
+    assert.equal(freeSpinReady(p, FREE_TIMER_EARLY_MS), false);
+    assert.equal(giftMsLeft(p, FREE_TIMER_LATE_MS), 0);
+    assert.ok(freeSpinReady(p, FREE_TIMER_LATE_MS));
+  }
 });
 
 test('bonus chests every 5 levels, 4 slots, open later or now with an ad', () => {

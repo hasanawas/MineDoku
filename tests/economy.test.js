@@ -19,7 +19,7 @@ test('clearing a level pays gold, moves on, and early levels pay more', () => {
   assert.ok(reward.gold > 0);
   assert.equal(p.level, 2);
   assert.equal(p.finds.dynamite, 1);
-  const late = completeLevel(newPlayer(), { level: 50, time: 30, usedPowerUps: true, items: [] });
+  const late = completeLevel(newPlayer(), { level: 25, time: 30, usedPowerUps: true, items: [] });
   assert.ok(reward.gold > late.reward.gold);
 });
 
@@ -55,18 +55,10 @@ test('rewarded ads are capped per day', () => {
   assert.equal(adsLeft(p, '2026-12-02').compass, AD_LIMITS.compassPerDay);
 });
 
-test('between-level ads start at level 30, every 2nd level, every level from 60, 3 minutes apart', () => {
+test('no forced ads: the between-level ad never plays (Hasan 2026-12-12)', () => {
   const p = newPlayer();
   const now = 10 * 60 * 1000;
-  for (let l = 1; l < 30; l++) assert.equal(shouldShowInterstitial(p, l, now), false);
-  assert.equal(shouldShowInterstitial(p, 30, now), true);
-  p.lastInterstitialLevel = 30;
-  p.lastInterstitialAt = now;
-  assert.equal(shouldShowInterstitial(p, 31, now + 4 * 60000), false);
-  assert.equal(shouldShowInterstitial(p, 32, now + 4 * 60000), true);
-  assert.equal(shouldShowInterstitial(p, 32, now + 60000), false, 'never twice in 3 minutes');
-  p.lastInterstitialLevel = 60;
-  assert.equal(shouldShowInterstitial(p, 61, now + 4 * 60000), true);
+  for (let l = 1; l < 200; l++) assert.equal(shouldShowInterstitial(p, l, now), false);
 });
 
 test('weekend Gold Rush pays 1.5x gold', () => {
@@ -121,7 +113,8 @@ test('shop: power-ups stack, cosmetics are bought once and equipped', async () =
   p.gold = 1000;
   p.diamonds = 10;
   const c = p.compasses;
-  assert.ok(buyShopItem(p, 'compass') && p.compasses === c + 1 && p.gold === 900);
+  p.gold = 2000;
+  assert.ok(buyShopItem(p, 'compass') && p.compasses === c + 1 && p.gold === 1850);
   assert.ok(buyShopItem(p, 'heart') && p.spareHearts === 1);
   assert.ok(buyShopItem(p, 'helmet-ember'));
   assert.equal(p.equipped.helmet, 'ember');
@@ -131,19 +124,46 @@ test('shop: power-ups stack, cosmetics are bought once and equipped', async () =
   assert.equal(equip(p, 'cart-golden'), false, 'not owned');
 });
 
-test('free gold and diamond ads pay out, ease after level 20, and have daily limits', () => {
+test('free gold and diamond ads pay out, ease after level 20, and are once a day', () => {
   const p = newPlayer();
   const day = '2026-12-01';
-  assert.deepEqual(rewardAdWatched(p, day, 'freeGold'), { gold: 100 });
-  assert.equal(p.gold, 100);
-  assert.deepEqual(rewardAdWatched(p, day, 'freeDiamond'), { diamonds: 1 });
-  assert.equal(p.diamonds, 1);
-  p.level = 25;
-  assert.deepEqual(rewardAdWatched(p, day, 'freeGold'), { gold: 70 });
-  for (let i = 2; i < AD_LIMITS.freeGoldPerDay; i++) rewardAdWatched(p, day, 'freeGold');
+  assert.deepEqual(rewardAdWatched(p, day, 'freeGold'), { gold: 150 });
+  assert.equal(p.gold, 150);
+  assert.deepEqual(rewardAdWatched(p, day, 'freeDiamond'), { diamonds: 2 });
+  assert.equal(p.diamonds, 2);
   assert.equal(adsLeft(p, day).freeGold, 0);
-  assert.ok(!rewardAdWatched(p, day, 'freeGold'));
-  assert.equal(adsLeft(p, '2026-12-02').freeGold, AD_LIMITS.freeGoldPerDay);
+  assert.ok(!rewardAdWatched(p, day, 'freeGold'), 'once a day');
+  assert.ok(!rewardAdWatched(p, day, 'freeDiamond'), 'once a day');
+  p.level = 25;
+  assert.deepEqual(rewardAdWatched(p, '2026-12-02', 'freeGold'), { gold: 120 });
+  for (const k of ['freeGoldPerDay', 'freeDiamondPerDay', 'compassPerDay', 'doubleDailyPerDay', 'luckyLampPerDay']) assert.equal(AD_LIMITS[k], 1);
+});
+
+test("Miner's Chest: every 5th ad watched opens a big chest", async () => {
+  const { noteAdForChest, MINER_CHEST } = await import('../src/core/economy.js');
+  const p = newPlayer();
+  for (let i = 1; i < MINER_CHEST.every; i++) assert.equal(noteAdForChest(p, 0.9), null);
+  const pay = noteAdForChest(p, 0.9);
+  assert.ok(pay && pay.gold >= 200 && pay.diamonds >= 3);
+  assert.equal(p.gold, MINER_CHEST.pay.gold);
+  assert.equal(p.adChest, 0);
+  // From level 50 the chest can hold a Mythical fragment.
+  p.level = 60;
+  for (let i = 1; i < MINER_CHEST.every; i++) noteAdForChest(p, 0.01);
+  assert.ok(noteAdForChest(p, 0.01).found);
+});
+
+test('Mythical rounds never end: finishing a round pays a bonus and starts the next', async () => {
+  const { roundProgress, mythRound } = await import('../src/core/economy.js');
+  const p = newPlayer();
+  p.level = 60;
+  assert.deepEqual(roundProgress(p), { round: 1, done: 0, need: 1 });
+  const first = completeLevel(p, { level: 60, time: 60, usedPowerUps: true, items: ['gold', 'ancient-chest'] }).reward;
+  assert.equal(first.found.roundDone, 1);
+  assert.equal(mythRound(p), 2);
+  const second = completeLevel(p, { level: 61, time: 60, usedPowerUps: true, items: ['gold', 'ancient-chest'] }).reward;
+  assert.equal(second.found.roundDone, 2);
+  assert.ok(second.found.roundPay.gold > first.found.roundPay.gold, 'each round pays more');
 });
 
 test('a Mythical in the mine pays its gold and diamonds once', () => {

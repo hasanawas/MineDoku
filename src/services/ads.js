@@ -72,7 +72,22 @@ function mockAd({ title, seconds, skippable, kind = '' }) {
   });
 }
 
+// Called with the ad's kind each time a rewarded ad is watched to the end
+// (the Miner's Chest counts them, see MINER_CHEST in src/core/economy.js).
+let onWatched = null;
+export const onRewardWatched = (fn) => (onWatched = fn);
+
 export async function showRewarded(kind) {
+  const watched = await playRewarded(kind);
+  if (watched) {
+    try {
+      await onWatched?.(kind);
+    } catch {}
+  }
+  return watched;
+}
+
+async function playRewarded(kind) {
   if (!adsEnabled()) return false;
   if (MODE === 'admob') return admobRewarded();
   const title = {
@@ -153,7 +168,10 @@ async function startAdMob() {
   lib = m;
   if (canRequestAds) {
     // one at a time, so the phone never loads two ads at once
-    prepare('rewarded').then(() => setTimeout(() => ready.interstitial || prepare('interstitial'), 3000));
+    // Only rewarded ads are used (Hasan 2026-12-12: no forced ads). Loading an
+    // interstitial that never shows would count as an unmatched request and
+    // lower the app's match rate, so none is loaded.
+    prepare('rewarded');
   }
 }
 
@@ -175,11 +193,20 @@ function prepare(type) {
     () => true,
     (e) => {
       lastAdError = why(e) || 'load failed';
+      // No ad this time (normal while the app is new): try again a little
+      // later, so one is ready by the time the player taps.
+      if (type === 'rewarded') {
+        retryIn = Math.min(retryIn * 2, 5 * 60000);
+        setTimeout(() => ready.rewarded === load2 && (ready.rewarded = null, prepare('rewarded')), retryIn);
+      }
       return false;
     },
   );
+  const load2 = ready[type];
+  if (type === 'rewarded') load2.then((ok) => ok && (retryIn = 15000));
   return ready[type];
 }
+let retryIn = 15000;
 async function loaded(type) {
   await initAds();
   if (!lib) return false;
@@ -237,7 +264,6 @@ async function admobInterstitial() {
     await closed;
   } catch {}
   ready.interstitial = null;
-  setTimeout(() => ready.interstitial || prepare('interstitial'), 2500);
   syncBanner();
 }
 
@@ -255,21 +281,28 @@ function admobBanner(el) {
   }
   initAds().then(syncBanner);
 }
-const bannerWanted = () =>
-  bannerSlot?.isConnected &&
-  document.body.classList.contains('in-game') &&
-  !document.querySelector('dialog[open], .reward-panel, .curtain, .trophy, .ad-overlay');
+// Shown under the board, and on the Mine cleared screen once it is up
+// (Hasan 2026-12-13), whose buttons then sit above the banner's strip.
+const rewardUp = () => document.querySelector('#reward:not(.preparing)');
+const bannerWanted = () => {
+  if (document.querySelector('dialog[open], .curtain, .trophy, .ad-overlay, .reveal')) return false;
+  if (rewardUp()) return true;
+  return bannerSlot?.isConnected && document.body.classList.contains('in-game') && !document.querySelector('.reward:not(.preparing)');
+};
 let bannerBusy = Promise.resolve();
 function syncBanner() {
   bannerBusy = bannerBusy.then(async () => {
     if (!lib || !canRequestAds) return;
     const want = Boolean(bannerWanted());
+    document.body.classList.toggle('banner-on', want && Boolean(rewardUp()));
     if (want === bannerShown) return;
     bannerShown = want;
     try {
       if (want) {
         await lib.AdMob.showBanner({
           adId: ADMOB_UNITS.banner,
+          // The fixed 320x50 size, so it always fits its 50 px slot and never
+          // overlaps a button (an accidental tap breaks AdMob's rules).
           adSize: lib.BannerAdSize.BANNER,
           position: lib.BannerAdPosition.BOTTOM_CENTER,
           isTesting: TESTING,

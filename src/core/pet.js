@@ -15,7 +15,7 @@ import { addReward } from './economy.js';
 export const PET = {
   unlockLevel: 3,
   maxLevel: 20,
-  adFeedsPerDay: 8,
+  adFeedsPerDay: 1, // Hasan 2026-12-10: ad freebies once a day
   goldFeed: { gold: 300, perDay: 1 },
   sleepyAfterDays: 2,
 };
