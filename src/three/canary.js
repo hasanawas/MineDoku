@@ -1,4 +1,7 @@
-// The pet canary: a round, glossy cartoon bird built from code (no model files).
+// The pet canary: a round, soft cartoon bird built from code (no model files).
+// Its body and head are covered in soft down (shell fur: thin see-through
+// copies of each surface, each showing fewer strands), so it looks feathered
+// instead of plastic (Hasan picked "cute, soft feathers", 2026-12-15).
 // Five looks as it grows: a fluffy Chick, the Canary, the Lantern Canary with a
 // tiny miner's hard hat and lamp, the Golden Canary with polished gold
 // feathers, and the Crystal Canary that shimmers like ice with a gem crown.
@@ -72,14 +75,58 @@ export function featherMat(color, look, lite, { part = 'body' } = {}) {
     map: tex,
     bumpMap: tex,
     bumpScale: 0.35 * look.fluff,
-    roughness: 0.62,
+    roughness: 0.78,
     sheen: 0.6,
     sheenRoughness: 0.4,
     sheenColor: new THREE.Color(color).lerp(new THREE.Color(0xffffff), 0.25),
-    clearcoat: 0.12,
-    clearcoatRoughness: 0.6,
   });
 }
+
+// ---------- Soft down ----------
+// Each shell pushes the surface out a little further and keeps fewer strands;
+// strands are drawn in the shader (no texture), thick at the root, tapered at
+// the tip, a touch darker deep in the down. All shells share one shader.
+function furMaterial(color, look, shell, len, density) {
+  const m = look.metal
+    ? new THREE.MeshStandardMaterial({ color, metalness: 0.75, roughness: 0.32, envMapIntensity: 1.5 })
+    : look.crystal
+      ? new THREE.MeshStandardMaterial({ color, roughness: 0.35, metalness: 0.1, emissive: 0x2a8fd0, emissiveIntensity: 0.22, envMapIntensity: 1.6 })
+      : new THREE.MeshStandardMaterial({ color, roughness: 0.88 });
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uShell = { value: shell };
+    sh.uniforms.uLen = { value: len };
+    sh.uniforms.uDen = { value: density };
+    sh.vertexShader = 'uniform float uShell; uniform float uLen; varying vec2 vFurUv;\n' + sh.vertexShader.replace(
+      '#include <begin_vertex>',
+      '#include <begin_vertex>\n transformed += normal * uLen * uShell; transformed.y -= 0.25 * uLen * uShell * uShell; vFurUv = uv;'
+    );
+    sh.fragmentShader = 'uniform float uShell; uniform float uDen; varying vec2 vFurUv;\n' + sh.fragmentShader.replace(
+      '#include <color_fragment>',
+      `#include <color_fragment>
+      vec2 g = vFurUv * vec2(uDen * 2.0, uDen);
+      float rnd = fract(sin(dot(floor(g), vec2(12.9898, 78.233))) * 43758.5453);
+      float d = length(fract(g) - 0.5) * 2.0;
+      float top = 0.55 + 0.45 * rnd;
+      if (uShell > 0.0 && (uShell > top || d > (1.0 - uShell / top) * 1.35)) discard;
+      diffuseColor.rgb *= mix(0.6, 1.08, uShell) * (0.92 + 0.16 * rnd);`
+    );
+  };
+  m.customProgramCacheKey = () => 'canary-fur';
+  return m;
+}
+
+// Gives a mesh a coat of down: its own material becomes the root layer and
+// `shells` see-through copies sit just above it (they follow its scale).
+function furCoat(mesh, color, look, { shells, len = 0.035, density = 150 }) {
+  mesh.material = furMaterial(color, look, 0, len, density);
+  for (let i = 1; i <= shells; i++) {
+    const shell = new THREE.Mesh(mesh.geometry, furMaterial(color, look, i / shells, len, density));
+    shell.renderOrder = i;
+    mesh.add(shell);
+  }
+}
+// how far the down stands off the skin, so eyes, cheeks and beak sit on top
+const FUR = 0.035;
 
 export const sphere = (r, mat, seg = 32) => new THREE.Mesh(new THREE.SphereGeometry(r, seg, Math.round(seg * 0.75)), mat);
 
@@ -132,6 +179,10 @@ export function makeCanary(stage = 'canary', { lite = false } = {}) {
   neckFluff.scale.set(1, 0.8, 0.95);
   neckFluff.position.set(0, 0.98, 0.07);
   bird.add(body, belly, neckFluff);
+  const shells = lite ? 8 : 18;
+  furCoat(body, look.body, look, { shells });
+  furCoat(belly, look.belly, look, { shells, len: FUR * 1.2 });
+  furCoat(neckFluff, look.body, look, { shells });
 
   // Head, turned by its own group.
   const neck = new THREE.Group();
@@ -146,12 +197,13 @@ export function makeCanary(stage = 'canary', { lite = false } = {}) {
   const skull = sphere(R, bodyM, 48);
   skull.position.copy(C);
   head.add(skull);
+  furCoat(skull, look.body, look, { shells, len: FUR * 0.8, density: 170 });
 
   // Eyes: big, glossy, with a highlight, a little to the sides.
   const eyes = [];
   for (const s of [-1, 1]) {
     const eye = new THREE.Group();
-    eye.position.copy(onHead(s * 0.5, 0.18, 0.85, -R * 0.06));
+    eye.position.copy(onHead(s * 0.5, 0.18, 0.85, FUR * 0.8 - R * 0.06));
     eye.rotation.y = s * 0.52;
     const ball = sphere(look.head * 0.24, eyeM, 24);
     ball.scale.set(1, 1.12, 0.6);
@@ -164,14 +216,14 @@ export function makeCanary(stage = 'canary', { lite = false } = {}) {
     eyes.push(eye);
     const cheek = sphere(look.head * 0.16, cheekM, 16);
     cheek.scale.set(1, 0.7, 0.35);
-    cheek.position.copy(onHead(s * 0.62, -0.22, 0.72, -R * 0.04));
+    cheek.position.copy(onHead(s * 0.62, -0.22, 0.72, FUR * 0.8 - R * 0.04));
     cheek.rotation.y = s * 0.75;
     head.add(cheek);
   }
 
   // Beak: a short upper and lower cone that open to chirp.
   const beak = new THREE.Group();
-  beak.position.copy(onHead(0, -0.08, 1, -R * 0.08));
+  beak.position.copy(onHead(0, -0.08, 1, FUR * 0.6 - R * 0.08));
   const upperGeo = new THREE.ConeGeometry(look.head * 0.24, look.head * 0.5, 20);
   upperGeo.rotateX(Math.PI / 2);
   upperGeo.scale(1, 0.62, 1);
@@ -209,6 +261,7 @@ export function makeCanary(stage = 'canary', { lite = false } = {}) {
     covert.scale.set(0.24, 0.85, 0.62);
     covert.position.set(s * 0.02, -0.2 * look.wingSize, -0.02);
     wing.add(covert);
+    furCoat(covert, look.wing, look, { shells: Math.ceil(shells / 2), len: FUR * 0.6 });
     const n = stage === 'chick' ? 3 : 5;
     for (let k = 0; k < n; k++) {
       const f = blade((0.5 + k * 0.04) * look.wingSize, 0.12 * look.wingSize, k % 2 ? tipM : wingM);
