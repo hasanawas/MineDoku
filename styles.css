@@ -7288,3 +7288,80 @@ dialog button.x-gold:disabled { opacity: 0.5; }
     animation: none;
   }
 }
+
+/* Mine cleared with the banner showing (Android): the panel lifts above the
+   banner's 50 px strip, with a clear gap, so no button sits next to the ad. */
+body.banner-on .reward-panel {
+  margin-bottom: calc(50px + 18px + env(safe-area-inset-bottom));
+  transition: margin-bottom 0.25s ease-out;
+}
+
+/* Tabbed sheets (Shop, Challenges): every tab is exactly the same size, and
+   only the list inside scrolls, never the sheet (Hasan 2026-12-13). */
+dialog.sheet:has(.tab-sheet) {
+  width: min(460px, 94vw);
+  max-width: min(460px, 94vw);
+  overflow: hidden;
+}
+.tab-sheet {
+  display: flex;
+  flex-direction: column;
+  height: min(78dvh, 700px);
+  max-height: none;
+  min-height: 0;
+}
+.tab-sheet > .shop-grid,
+.tab-sheet > .x-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  align-content: start;
+  padding-bottom: 6px;
+}
+.tab-sheet > .win-actions { flex: none; margin-top: 10px; }
+.tab-sheet > .shop-tabs, .tab-sheet > .shop-head { flex: none; }
+.tab-sheet .shop-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.tab-sheet .shop-art { width: 72px; height: 72px; }
+.shop-card.used { opacity: 0.6; }
+.shop-card .ad-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: linear-gradient(180deg, #9a6cff, #6a3ad8);
+  border-color: #26105a;
+  color: #fff;
+}
+
+/* Miner's Chest: every ad watched fills one step of a big chest. */
+.miner-chest {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 10px;
+  padding: 8px 12px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #3a2a50, #241a34);
+  border: 1px solid rgba(180, 139, 255, 0.35);
+}
+.miner-chest .mc-ic { width: 44px; height: 44px; flex: none; }
+.miner-chest .mc-ic img { width: 100%; height: 100%; object-fit: contain; }
+.miner-chest .mc-body { flex: 1; display: grid; gap: 4px; }
+.miner-chest strong { font-family: var(--game); color: #e6d4ff; font-size: 1rem; }
+
+/* Treasure Book: the endless Mythical round. */
+.bk-round {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  margin: 4px 0 8px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #3a2410, #24160a);
+  border: 1px solid rgba(255, 200, 90, 0.35);
+}
+.bk-round strong { font-family: var(--game); color: #ffd27a; font-size: 1.1rem; }
+.bk-round-pay { display: inline-flex; align-items: center; gap: 4px; font-size: 0.85rem; color: var(--ink-soft); }
+.bk-round-pay .item-icon { width: 16px; height: 16px; }

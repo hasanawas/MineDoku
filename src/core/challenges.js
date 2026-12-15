@@ -69,21 +69,22 @@ const rngFrom = (seed) => {
 
 // ---------- Rewarded-ad limits for these features (per day) ----------
 
+// Hasan (2026-12-10): each ad freebie only once a day.
 export const EXTRA_AD_LIMITS = {
-  wheel: 3, // extra wheel spins
-  gift: 3, // skip the gift timer
-  chest: 6, // open a bonus chest now
-  mystery: 3, // mystery cart
+  wheel: 1, // extra wheel spin
+  gift: 1, // skip the gift timer
+  chest: 2, // open a bonus chest now
+  mystery: 1, // mystery cart
   task: 1, // finish a daily task at once
   track: 1, // +1 step on the weekly track
-  boss: 3, // another try at the boss mine
+  boss: 1, // another try at the boss mine
   streak: 1, // save a missed login day
-  special2x: 2, // double a Daily Dig or boss payout
-  achieve2x: 5, // double an achievement payout
-  event2x: 3, // double the event tokens from a mine
-  gift2x: 3, // double a free gift
-  wheel2x: 3, // double a wheel prize
-  stuck: 5, // the free Compass offered when a player is stuck
+  special2x: 1, // double a Daily Dig or boss payout
+  achieve2x: 1, // double an achievement payout
+  event2x: 1, // double the event tokens from a mine
+  gift2x: 1, // double a free gift
+  wheel2x: 1, // double a wheel prize
+  stuck: 2, // the free Compass offered when a player is stuck
 };
 
 export function extraAds(state, day) {
@@ -257,12 +258,13 @@ export const WHEEL = [
   { pay: { gold: 40 }, w: 17 },
   { pay: { diamonds: 5 }, w: 2, jackpot: true },
 ];
-// The free spin and the free gift come back every 4 hours while a player is
-// new, then every 24 hours from level 20. Ads open them sooner or double them.
+// The free spin (and the switched-off free gift) come back every 24 hours.
+// Ads open them sooner or double them, once a day.
 export const EASY_TIMER_UNTIL = 20;
 export const FREE_TIMER_EARLY_MS = 4 * 3600 * 1000;
 export const FREE_TIMER_LATE_MS = 24 * 3600 * 1000;
-export const freeTimerMs = (level) => ((level || 1) < EASY_TIMER_UNTIL ? FREE_TIMER_EARLY_MS : FREE_TIMER_LATE_MS);
+// Hasan (2026-12-10): the free spin comes back every 24 hours for everyone.
+export const freeTimerMs = () => FREE_TIMER_LATE_MS;
 
 export const spinMsLeft = (state, now) => (state.spinAt != null ? Math.max(0, state.spinAt + freeTimerMs(state.level) - now) : 0);
 export const freeSpinReady = (state, now) => spinMsLeft(state, now) === 0;

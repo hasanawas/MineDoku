@@ -12,18 +12,18 @@ import { levelInfo } from './schedule.js';
 import { createRng } from './rng.js';
 import { MYTHICALS, TREASURE_IDS, MYTHICAL_IDS, FRAGMENTS_TO_COMPLETE, isMythical, isFragment, mythicalOf } from './treasures.js';
 
-// Prices were raised on 2026-12-09 (Hasan): rewards from ads should feel
-// worth watching, so gold and diamonds buy less than before.
+// Prices were raised on 2026-12-09 and again on 2026-12-15 (Hasan): gold and
+// diamonds should feel precious, so players want them and choose to watch ads.
 export const PRICES = {
-  compass: { gold: 100 },
-  map: { diamonds: 6 },
+  compass: { gold: 150 },
+  map: { diamonds: 9 },
 };
 
 // Lives: each level starts with 3. A dig where nothing is buried costs one.
 // With none left, a player can watch an ad or pay a diamond for one more life,
 // or restart the level.
 export const LIVES_PER_LEVEL = 3;
-export const CONTINUE_PRICE = { diamonds: 1 };
+export const CONTINUE_PRICE = { diamonds: 2 };
 
 export const STARTER_PACK = { compasses: 3, maps: 1 };
 
@@ -66,20 +66,22 @@ export const DAILY_CHEST = [
   { diamonds: 3, gold: 100 }, // day 7: the big chest
 ];
 
-// Rewarded ads: how many a day, and what each gives. Ads are the game's only
-// income, so they are generous: new players get plenty, and after level 20
-// the free gold eases off a little, but the daily limits stay high.
+// Rewarded ads: how many a day, and what each gives. Hasan (2026-12-10/12):
+// each ad freebie only once a day, never forced, and every ad a big win, so an
+// ad is worth more than a level's pay and the game never feels like an ad
+// machine. Loot x2 sits on the win screen, so it allows a few a day.
+// The extra life is also limited to once per level (see app.js).
 export const AD_LIMITS = {
-  compassPerDay: 5,
-  doubleGoldPerDay: 10,
-  lifePerDay: 8,
-  freeGoldPerDay: 10,
-  freeDiamondPerDay: 5,
+  compassPerDay: 1,
+  doubleGoldPerDay: 4,
+  lifePerDay: 4,
+  freeGoldPerDay: 1,
+  freeDiamondPerDay: 1,
   doubleDailyPerDay: 1,
-  doubleMythicalPerDay: 5,
-  luckyLampPerDay: 3,
+  doubleMythicalPerDay: 1,
+  luckyLampPerDay: 1,
 };
-export const AD_REWARDS = { freeGold: 100, freeGoldLater: 70, freeDiamond: 1, easeAfter: 20 };
+export const AD_REWARDS = { freeGold: 150, freeGoldLater: 120, freeDiamond: 2, easeAfter: 20 };
 
 // How much gold a "Free gold" ad gives a player on this level.
 export const freeGoldFor = (level) => (level > AD_REWARDS.easeAfter ? AD_REWARDS.freeGoldLater : AD_REWARDS.freeGold);
@@ -89,6 +91,9 @@ export const freeGoldFor = (level) => (level > AD_REWARDS.easeAfter ? AD_REWARDS
 // collected, before the next mine. Levels 30-59: every 2nd level; from 60:
 // every level. Never more than one every 3 minutes.
 export const INTERSTITIAL = { firstLevel: 30, every: 2, everyLevelFrom: 60, minGapMs: 3 * 60 * 1000 };
+// Hasan (2026-12-12): no forced ads. Every ad is one the player chooses to
+// watch for a reward. The rules above stay in case this is ever turned back on.
+export const INTERSTITIAL_ON = false;
 
 // A random number unique to each player. It is mixed into every level's seed
 // so each player digs their own mines.
@@ -170,10 +175,26 @@ export function mythicalState(state, id) {
   return (state.mythicals[id] ??= { found: 0, frags: 0 });
 }
 
+// Rounds (Hasan 2026-12-11: the Mythical chase never ends). Round 1 is done
+// when every Mythical unlocked so far is completed once; then round 2 starts,
+// and so on forever. Each finished round pays a growing bonus, and every
+// Mythical pays 10% more per round reached.
+export const ROUND_BONUS = { gold: 500, diamonds: 8 };
+export const ROUND_PAY_STEP = 0.1;
+export const mythRound = (state) => state.mythRound || 1;
+export const roundBonusFor = (round) => ({ gold: ROUND_BONUS.gold * round, diamonds: ROUND_BONUS.diamonds + 2 * (round - 1) });
+// How far the player is in the current round, among the Mythicals unlocked at `level`.
+export function roundProgress(state, level = state.level || 1) {
+  const round = mythRound(state);
+  const open = MYTHICALS.filter((t) => t.unlock <= level);
+  const done = open.filter((t) => (state.mythicals?.[t.id]?.found || 0) >= round).length;
+  return { round, done, need: open.length };
+}
+
 // What completing a Mythical pays now, with the stars already held.
 export function mythicalPayFor(state, id) {
   const base = MYTHICALS.find((t) => t.id === id).pay;
-  const k = 1 + STAR_BONUS * starsFor(mythicalState(state, id).found);
+  const k = (1 + STAR_BONUS * starsFor(mythicalState(state, id).found)) * (1 + ROUND_PAY_STEP * (mythRound(state) - 1));
   return { gold: Math.round(base.gold * k), diamonds: Math.round(base.diamonds * k) };
 }
 
@@ -200,7 +221,42 @@ export function collectMythical(state, items) {
   out.frags = m.frags;
   out.stars = starsFor(m.found);
   out.newStar = out.completed && STAR_AT.includes(m.found);
+  // The round is finished once every unlocked Mythical reached it.
+  if (out.completed) {
+    const { round, done, need } = roundProgress(state, Math.max(state.level || 1, MYTHICALS.find((t) => t.id === id).unlock));
+    if (need && done >= need) {
+      out.roundDone = round;
+      out.roundPay = roundBonusFor(round);
+      state.mythRound = round + 1;
+      out.pay = { gold: out.pay.gold + out.roundPay.gold, diamonds: out.pay.diamonds + out.roundPay.diamonds };
+    }
+  }
   return out;
+}
+
+// ---- Miner's Chest ----
+// Every rewarded ad a player chooses to watch fills one step of the Miner's
+// Chest; a full chest opens with a big prize (Hasan 2026-12-12: ads should
+// feel like progress, a win for the player and for the game).
+export const MINER_CHEST = { every: 5, pay: { gold: 250, diamonds: 4, compasses: 1 }, fragmentChance: 0.25 };
+// Counts one watched ad. Returns the prize when the chest fills, else null.
+// `roll` is a number in [0, 1) for the Mythical fragment chance.
+export function noteAdForChest(state, roll = Math.random()) {
+  state.adChest = (state.adChest || 0) + 1;
+  if (state.adChest < MINER_CHEST.every) return null;
+  state.adChest = 0;
+  const pay = { ...MINER_CHEST.pay };
+  addReward(state, pay);
+  const open = MYTHICALS.filter((t) => t.unlock <= (state.level || 1));
+  if (open.length && roll < MINER_CHEST.fragmentChance) {
+    const id = open[Math.floor((roll / MINER_CHEST.fragmentChance) * open.length)].id;
+    const found = collectMythical(state, [`${id}-piece`]);
+    if (found) {
+      addReward(state, found.pay);
+      pay.found = found;
+    }
+  }
+  return pay;
 }
 
 // ---- Collection sets ----
@@ -342,6 +398,7 @@ export function rewardAdWatched(state, today, kind, amount = 0) {
 }
 
 export function shouldShowInterstitial(state, nextLevel, now = Date.now()) {
+  if (!INTERSTITIAL_ON) return false;
   if (nextLevel < INTERSTITIAL.firstLevel) return false;
   if (now - (state.lastInterstitialAt || 0) < INTERSTITIAL.minGapMs) return false;
   const every = nextLevel >= INTERSTITIAL.everyLevelFrom ? 1 : INTERSTITIAL.every;
@@ -419,17 +476,17 @@ export function claimBreakthrough(state, level) {
 // Power-ups are used up; helmets and carts are kept and show on the miner in
 // the 3D mine. Prices climb so there is always something to save up for.
 export const SHOP = [
-  { id: 'compass', kind: 'powerup', name: 'Compass', note: 'Shows your next safe move', price: { gold: 100 } },
-  { id: 'heart', kind: 'powerup', name: 'Spare heart', note: 'Used for you when you run out of lives', price: { gold: 150 } },
-  { id: 'map', kind: 'powerup', name: 'Treasure Map', note: "Reveals one colour's treasure", price: { diamonds: 6 } },
-  { id: 'pack', kind: 'powerup', name: "Prospector's pack", note: '3 Compasses and a Treasure Map', price: { diamonds: 12 } },
-  { id: 'helmet-ember', kind: 'helmet', style: 'ember', name: 'Ember helmet', note: 'A red hard hat', price: { gold: 500 } },
-  { id: 'helmet-cobalt', kind: 'helmet', style: 'cobalt', name: 'Cobalt helmet', note: 'A deep blue hard hat', price: { gold: 600 } },
-  { id: 'helmet-frost', kind: 'helmet', style: 'frost', name: 'Frost helmet', note: 'A white hard hat', price: { gold: 900 } },
-  { id: 'helmet-golden', kind: 'helmet', style: 'golden', name: 'Golden helmet', note: 'Polished gold', price: { diamonds: 25 } },
-  { id: 'cart-iron', kind: 'cart', style: 'iron', name: 'Iron cart', note: 'Riveted steel', price: { gold: 800 } },
-  { id: 'cart-copper', kind: 'cart', style: 'copper', name: 'Copper cart', note: 'Warm and shiny', price: { gold: 1500 } },
-  { id: 'cart-golden', kind: 'cart', style: 'golden', name: 'Golden cart', note: 'For the richest miners', price: { diamonds: 40 } },
+  { id: 'compass', kind: 'powerup', name: 'Compass', note: 'Shows your next safe move', price: { gold: 150 } },
+  { id: 'heart', kind: 'powerup', name: 'Spare heart', note: 'Used for you when you run out of lives', price: { gold: 250 } },
+  { id: 'map', kind: 'powerup', name: 'Treasure Map', note: "Reveals one colour's treasure", price: { diamonds: 9 } },
+  { id: 'pack', kind: 'powerup', name: "Prospector's pack", note: '3 Compasses and a Treasure Map', price: { diamonds: 18 } },
+  { id: 'helmet-ember', kind: 'helmet', style: 'ember', name: 'Ember helmet', note: 'A red hard hat', price: { gold: 800 } },
+  { id: 'helmet-cobalt', kind: 'helmet', style: 'cobalt', name: 'Cobalt helmet', note: 'A deep blue hard hat', price: { gold: 1000 } },
+  { id: 'helmet-frost', kind: 'helmet', style: 'frost', name: 'Frost helmet', note: 'A white hard hat', price: { gold: 1500 } },
+  { id: 'helmet-golden', kind: 'helmet', style: 'golden', name: 'Golden helmet', note: 'Polished gold', price: { diamonds: 40 } },
+  { id: 'cart-iron', kind: 'cart', style: 'iron', name: 'Iron cart', note: 'Riveted steel', price: { gold: 1200 } },
+  { id: 'cart-copper', kind: 'cart', style: 'copper', name: 'Copper cart', note: 'Warm and shiny', price: { gold: 2500 } },
+  { id: 'cart-golden', kind: 'cart', style: 'golden', name: 'Golden cart', note: 'For the richest miners', price: { diamonds: 60 } },
   // Earned in the Treasure Book, never sold.
   { id: 'helmet-gemstone', kind: 'helmet', style: 'gemstone', name: 'Gemstone helmet', note: 'Find each of the 10 treasures at least once', reward: 'gems' },
   { id: 'cart-mythic', kind: 'cart', style: 'mythic', name: 'Mythic cart', note: 'Complete each of the 4 Mythicals', reward: 'mythic' },

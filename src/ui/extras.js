@@ -244,7 +244,7 @@ export function openHub(tab = hubTab) {
   const w = waiting(P());
   const dots = { daily: w.calendar || w.dig || w.tasks, weekly: w.track || w.boss, event: w.event, trophies: w.trophies };
   const body = { daily: dailyTab, weekly: weeklyTab, event: eventTab, trophies: trophiesTab }[tab]();
-  ctx.openModal(`<div class="x-sheet x-hub">
+  ctx.openModal(`<div class="x-sheet x-hub tab-sheet">
     <nav class="shop-tabs x-tabs" role="tablist">
       ${TABS.map((t) => `<button role="tab" class="${t.id === tab ? 'active' : ''}" aria-selected="${t.id === tab}" data-action="x-tab" data-tab="${t.id}">${t.name}${dots[t.id] && t.id !== tab ? '<i class="xt-dot"></i>' : ''}</button>`).join('')}
     </nav>
@@ -411,7 +411,16 @@ function eventTab() {
 function trophiesTab() {
   const p = P();
   const adOk = ctx.adsEnabled() && extraAdsLeft(p, dayKey(), 'achieve2x') > 0;
-  return `<ul class="x-list">${ACHIEVEMENTS.map((a) => {
+  // Ready to claim first, then the closest to done (Hasan 2026-12-13);
+  // fully finished trophies go last.
+  const rank = (a) => {
+    const s = achievementStatus(p, a);
+    if (s.ready) return 2;
+    if (s.done) return -1;
+    return Math.min(0.999, s.have / s.goal);
+  };
+  const sorted = ACHIEVEMENTS.map((a, i) => ({ a, i, r: rank(a) })).sort((x, y) => y.r - x.r || x.i - y.i).map((x) => x.a);
+  return `<ul class="x-list">${sorted.map((a) => {
     const s = achievementStatus(p, a);
     const pay = ACHIEVEMENT_PAY(s.tier);
     const stars = a.tiers.map((_, k) => `<i class="${k < s.claimed ? 'on' : ''}">★</i>`).join('');

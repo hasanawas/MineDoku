@@ -63,7 +63,7 @@ test('a newly unlocked treasure or Mythical is always in its first mine', () => 
   }
 });
 
-test('once unlocked, about 1 mine in 3 has a Mythical fragment and 1 in 15 a whole one', () => {
+test('once unlocked, Mythicals are very rare: about 1 mine in 25 has a fragment and 1 in 150 a whole one', () => {
   let whole = 0;
   let pieces = 0;
   for (let l = 200; l < 2600; l++) {
@@ -72,8 +72,8 @@ test('once unlocked, about 1 mine in 3 has a Mythical fragment and 1 in 15 a who
     pieces += items.filter(isFragment).length;
     assert.ok(items.filter((id) => isMythical(id) || isFragment(id)).length <= 1);
   }
-  assert.ok(whole > 110 && whole < 220, `whole ${whole}`);
-  assert.ok(pieces > 680 && pieces < 920, `pieces ${pieces}`);
+  assert.ok(whole > 6 && whole < 32, `whole ${whole}`);
+  assert.ok(pieces > 65 && pieces < 135, `pieces ${pieces}`);
 });
 
 test('the Mythical in season drops more fragments', () => {
