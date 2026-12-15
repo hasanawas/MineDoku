@@ -7433,3 +7433,8 @@ body.on-landing .topbar {
   padding-left: max(14px, env(safe-area-inset-left));
   padding-right: max(14px, env(safe-area-inset-right));
 }
+@media (min-width: 700px) {
+  .landing .tap-hint {
+    left: var(--hint-x, 50%);
+  }
+}

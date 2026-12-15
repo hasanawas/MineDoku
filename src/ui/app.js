@@ -441,6 +441,8 @@ function renderHomeNow() {
     </section>
   `;
   requestAnimationFrame(() => (placeRails(), placeOverBar()));
+  // The buttons slide in: measure again once they have landed.
+  document.querySelector('.landing .home-tiles')?.addEventListener('animationend', () => placeOverBar(), { once: true });
   document.fonts?.ready.then(() => (placeRails(), placeOverBar()));
   selectStation(level);
   mountMine();
@@ -455,6 +457,10 @@ function placeOverBar() {
   if (!bar) return;
   const top = bar.getBoundingClientRect().top;
   if (top > 0) document.documentElement.style.setProperty('--bar-top', `${Math.round(innerHeight - top)}px`);
+  // On tablets and laptops the hint lines up over Shop and Book (the middle of
+  // the Level plank), not over the gap next to PLAY.
+  const plank = bar.querySelector('.tile-level')?.getBoundingClientRect();
+  if (plank?.width) document.documentElement.style.setProperty('--hint-x', `${Math.round((plank.left + plank.right) / 2)}px`);
 }
 addEventListener('resize', () => placeOverBar());
 
