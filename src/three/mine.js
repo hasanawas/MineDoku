@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from '../vendor/three/RoomEnvironment.js';
 import { makeMiner } from './miner-rig.js';
 import { makeCanary } from './canary.js';
+import { mergeStatic } from './merge.js';
 import { makeFlyingCanary } from './canary-flight.js';
 import { buildTunnel, shellPoint } from './tunnel.js';
 import { makeRenderer, governor, compileGently } from './quality.js';
@@ -252,6 +253,8 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
   scene.add(sleepers, plates);
 
   // Ground: a strip of gravel under the track.
+  let groundGeo = null;
+  let tunnelGeo = null;
   {
     const rows = Math.ceil((tEnd - tStart) / 0.1) + 1;
     const cols = 14;
@@ -281,6 +284,7 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
     const ground = new THREE.Mesh(geo, keep(new THREE.MeshStandardMaterial({ map: gravel, bumpMap: gravel, bumpScale: 3, color: 0x9a8a7a, roughness: 1 })));
     ground.receiveShadow = true;
     scene.add(ground);
+    groundGeo = geo;
   }
 
   // Rock walls and ceiling: one continuous natural tunnel, plus loose rubble
@@ -289,19 +293,26 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
     const tunnel = buildTunnel({ trackFrame, tStart, tEnd, rock: (t) => LAYER_ROCK[layerOf(Math.max(1, Math.round(t)))] });
     disposables.push({ dispose: tunnel.dispose });
     scene.add(tunnel.mesh);
+    tunnelGeo = tunnel.mesh.geometry;
     const perLevel = 9;
-    const count = (last - first + 2) * perLevel;
     const geo = keep(lumpy(new THREE.IcosahedronGeometry(1, 3), 0.12, 4));
     const rockMap = keep(rockTexture({ base: '#9a8a7a', light: '200,185,165', dark: '40,30,22', repeat: [2, 2] }));
-    const rocks = new THREE.InstancedMesh(geo, keep(new THREE.MeshStandardMaterial({ map: rockMap, bumpMap: rockMap, bumpScale: 4, roughness: 0.9 })), count);
+    const rockMat = keep(new THREE.MeshStandardMaterial({ map: rockMap, bumpMap: rockMap, bumpScale: 4, roughness: 0.9 }));
     const gemGeo = keep(new THREE.OctahedronGeometry(0.12, 0));
-    const gemCount = (last - first + 2) * 5;
-    const gems = new THREE.InstancedMesh(gemGeo, keep(new THREE.MeshStandardMaterial({ roughness: 0.15, metalness: 0.3, emissiveIntensity: 0.9 })), gemCount);
+    const gemMat = keep(new THREE.MeshStandardMaterial({ roughness: 0.15, metalness: 0.3, emissiveIntensity: 0.9 }));
+    // Rocks and gems are grouped in stretches of a few levels, one instanced
+    // mesh each, so the stretches out of view are skipped instead of drawing
+    // every rock in the mine each frame.
+    const CHUNK = 4;
+    const chunks = new Map();
+    const chunkOf = (lv) => {
+      const key = Math.floor(lv / CHUNK);
+      if (!chunks.has(key)) chunks.set(key, { rocks: [], gems: [] });
+      return chunks.get(key);
+    };
     let seed = 1;
     const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
     const colour = new THREE.Color();
-    let n = 0;
-    let g = 0;
     for (let lv = first; lv <= last + 1; lv++) {
       const layer = layerOf(Math.max(1, lv));
       for (let k = 0; k < perLevel; k++) {
@@ -314,11 +325,10 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
         const pos = p.clone().addScaledVector(side, u).add(new THREE.Vector3(0, lift + s * 0.35, 0));
         q.setFromEuler(new THREE.Euler(rnd() * 6, rnd() * 6, rnd() * 6));
         m4.compose(pos, q, new THREE.Vector3(s * (1 + rnd() * 0.5), s * (0.55 + rnd() * 0.3), s));
-        rocks.setMatrixAt(n, m4);
         colour.setHex(LAYER_ROCK[layer]).offsetHSL(0, 0, 0.04 + (rnd() - 0.5) * 0.08);
-        rocks.setColorAt(n++, colour);
+        chunkOf(lv).rocks.push([m4.clone(), colour.clone()]);
       }
-      for (let k = 0; k < 5 && g < gemCount; k++) {
+      for (let k = 0; k < 5; k++) {
         const t = lv - 0.5 + rnd();
         const { p, side } = trackFrame(t);
         const dir = rnd() > 0.5 ? 1 : -1;
@@ -328,16 +338,25 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
         q.setFromEuler(new THREE.Euler(rnd() * 6, rnd() * 6, rnd() * 6));
         const s = 0.5 + rnd() * 0.5;
         m4.compose(pos, q, new THREE.Vector3(s, s * 1.4, s));
-        gems.setMatrixAt(g, m4);
-        gems.setColorAt(g++, colour.setHex(LAYER_GEMS[layer]));
+        chunkOf(lv).gems.push([m4.clone(), new THREE.Color(LAYER_GEMS[layer])]);
       }
     }
-    rocks.count = n;
-    gems.count = g;
-    rocks.receiveShadow = true;
-    scene.add(rocks, gems);
+    const instanced = (geom, material, list) => {
+      const im = new THREE.InstancedMesh(geom, material, list.length);
+      list.forEach(([mm, cc], i) => (im.setMatrixAt(i, mm), im.setColorAt(i, cc)));
+      im.computeBoundingSphere();
+      return im;
+    };
+    for (const { rocks, gems } of chunks.values()) {
+      if (rocks.length) {
+        const im = instanced(geo, rockMat, rocks);
+        im.receiveShadow = true;
+        scene.add(im);
+      }
+      if (gems.length) scene.add(instanced(gemGeo, gemMat, gems));
+    }
     // Gems glow faintly in their own colour.
-    gems.material.onBeforeCompile = (shader) => {
+    gemMat.onBeforeCompile = (shader) => {
       shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * 0.55;');
     };
   }
@@ -350,7 +369,7 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
     const g = new THREE.Group();
     g.position.copy(p);
     g.rotation.y = Math.atan2(-ahead.x, -ahead.z);
-    const frame = timberFrame(4.4, 3.2);
+    const frame = mergeStatic(timberFrame(4.4, 3.2));
     g.add(frame);
     const state = lv < level ? 'cleared' : lv === level ? 'current' : 'locked';
     // The station where the next Mythical unlocks glows orange, as a goal ahead.
@@ -365,12 +384,17 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
       keep(new THREE.MeshStandardMaterial({ color: 0x3a2a1e })),
     ]);
     // Box faces: +z is index 4; the sign faces back down the track, towards the camera.
+    // The four edges share one material, so they draw as one group (3 calls, not 6).
+    sign.geometry.clearGroups();
+    sign.geometry.addGroup(0, 24, 0);
+    sign.geometry.addGroup(24, 6, 4);
+    sign.geometry.addGroup(30, 6, 5);
     sign.position.set(0, 2.62, 0.2);
     sign.userData.level = lv;
     sign.castShadow = true;
     g.add(sign);
     signs.push(sign);
-    const lamp = lantern();
+    const lamp = mergeStatic(lantern());
     lamp.position.set(-1.75, 2.75, 0.3);
     g.add(lamp);
     if (state === 'locked') {
@@ -388,7 +412,7 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
         g.add(b);
       }
       if (lv === level + 1) {
-        const dyn = buildDynamite();
+        const dyn = mergeStatic(buildDynamite());
         dyn.scale.setScalar(0.32);
         dyn.position.set(-1.2, 0.35, 0.5);
         g.add(dyn);
@@ -415,7 +439,9 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
   }
 
   // A pool of warm lights that follows the stations nearest the camera.
-  const lights = Array.from({ length: 4 }, () => {
+  // Weak phones get two (each light costs every pixel of every lit surface).
+  const lowGfx = gfx.tier === 'low';
+  const lights = Array.from({ length: lowGfx ? 2 : 4 }, () => {
     const l = new THREE.PointLight(0xffb469, 9, 11, 1.6);
     scene.add(l);
     return l;
@@ -434,6 +460,9 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
   // ---- Cart and miner -------------------------------------------------------------
   const cartGroup = new THREE.Group();
   const cartMesh = buildCart({ style: cartStyle, showLoad: false });
+  // The spinning wheels merge on their own; the rest of the cart is one piece.
+  cartMesh.userData.wheels.forEach((w) => mergeStatic(w));
+  mergeStatic(cartMesh, { keep: cartMesh.userData.wheels });
   cartMesh.rotation.y = Math.PI / 2; // cart's long side runs across the track
   cartMesh.scale.setScalar(0.92);
   cartGroup.add(cartMesh);
@@ -601,6 +630,31 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
     camera.fov = w / h < 0.8 ? 64 : w / h > 1.2 ? 42 : 50;
     camera.updateProjectionMatrix();
   }
+  // Only the stretch of mine near the camera is drawn: the fog hides
+  // everything beyond about seven levels ahead, and the camera never looks
+  // back. The tunnel and gravel are single meshes in track order, so a draw
+  // range picks out the rows in view; stations outside the stretch are hidden.
+  const VIEW_BACK = 1.5;
+  const VIEW_AHEAD = 7.5;
+  let lastWin = null;
+  function drawWindow(t) {
+    const a = Math.max(tStart, t - VIEW_BACK);
+    const b = Math.min(tEnd, t + VIEW_AHEAD);
+    const key = Math.round(a * 10);
+    if (key === lastWin) return;
+    lastWin = key;
+    if (tunnelGeo) {
+      const r0 = Math.max(0, Math.floor((a - tStart) * 12));
+      const r1 = Math.ceil((b - tStart) * 12);
+      tunnelGeo.setDrawRange(r0 * 84 * 6, Math.max(0, r1 - r0) * 84 * 6);
+    }
+    if (groundGeo) {
+      const r0 = Math.max(0, Math.floor((a - tStart) * 10));
+      const r1 = Math.ceil((b - tStart) * 10);
+      groundGeo.setDrawRange(r0 * 14 * 6, Math.max(0, r1 - r0) * 14 * 6);
+    }
+    for (const [lv, st] of stations) st.group.visible = lv * STEP >= a - 1 && lv * STEP <= b + 0.5;
+  }
   const ro = new ResizeObserver(resize);
   ro.observe(canvas);
   resize();
@@ -656,6 +710,7 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
     camera.position.copy(camPos);
     trackPoint(camT - 0.08, camLook).add(tmp.set(0, 1.35, 0));
     camera.lookAt(camLook);
+    drawWindow(camT);
     trackPoint(camT + 2.4, deep.position).add(tmp.set(0, 1.6, 0));
     if (blastAt >= 0) {
       const age = time - blastAt;
@@ -838,6 +893,32 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
     focusT = cartT + 0.35;
     camT = focusT;
     ride = { from: cartT, to: level - 0.35, start: 0.35 + introDelay, duration: 3.2, target: null, easeOut: true, resolve: null };
+  }
+
+  // Weak phones: the rock, gravel, timber and signs use simpler lighting
+  // (Lambert, no fine bump detail). The miner, cart and pet keep their looks.
+  // In tests this roughly doubled the home screen's frame rate on a slow chip.
+  if (lowGfx) {
+    const swap = new Map();
+    const lite = (m) => {
+      if (!m?.isMeshStandardMaterial) return m;
+      if (!swap.has(m)) {
+        const l = new THREE.MeshLambertMaterial({ color: m.color, map: m.map, emissive: m.emissive, emissiveMap: m.emissiveMap, emissiveIntensity: m.emissiveIntensity, transparent: m.transparent, opacity: m.opacity, side: m.side, vertexColors: m.vertexColors, flatShading: m.flatShading, depthWrite: m.depthWrite, alphaTest: m.alphaTest });
+        if (m.onBeforeCompile) l.onBeforeCompile = m.onBeforeCompile;
+        swap.set(m, l);
+        keep(l);
+      }
+      return swap.get(m);
+    };
+    const skip = new Set();
+    cartGroup.traverse((o) => skip.add(o));
+    scene.traverse((o) => {
+      if (!o.isMesh || skip.has(o)) return;
+      o.material = Array.isArray(o.material) ? o.material.map(lite) : lite(o.material);
+    });
+    // Lambert doesn't take the reflection light the other surfaces get, so a
+    // flat warm ambient makes up for it (an ambient light costs almost nothing).
+    scene.add(new THREE.AmbientLight(0xffd9b0, 1.6));
   }
 
   // Compile the shaders before the first frame (in the background where the

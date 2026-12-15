@@ -7438,3 +7438,17 @@ body.on-landing .topbar {
     left: var(--hint-x, 50%);
   }
 }
+
+/* Weak phones (gfx-low, set by quality.js): no live blur over the moving 3D
+   mine. A blur behind a panel is redrawn every frame the scene moves, which
+   costs a budget graphics chip more than the whole panel. A more solid panel
+   looks the same at a glance. */
+.gfx-low .landing-bar .wallet .pill,
+.gfx-low .station-picker {
+  backdrop-filter: none;
+  background: rgba(30, 25, 21, 0.9);
+}
+.gfx-low dialog::backdrop {
+  backdrop-filter: none;
+  background: rgba(5, 4, 3, 0.78);
+}

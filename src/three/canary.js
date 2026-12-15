@@ -86,7 +86,7 @@ export function featherMat(color, look, lite, { part = 'body' } = {}) {
 // Each shell pushes the surface out a little further and keeps fewer strands;
 // strands are drawn in the shader (no texture), thick at the root, tapered at
 // the tip, a touch darker deep in the down. All shells share one shader.
-function furMaterial(color, look, shell, len, density) {
+function furMaterial(color, look, shell, len, density, stacked = false) {
   const m = look.metal
     ? new THREE.MeshStandardMaterial({ color, metalness: 0.75, roughness: 0.32, envMapIntensity: 1.5 })
     : look.crystal
@@ -96,34 +96,64 @@ function furMaterial(color, look, shell, len, density) {
     sh.uniforms.uShell = { value: shell };
     sh.uniforms.uLen = { value: len };
     sh.uniforms.uDen = { value: density };
-    sh.vertexShader = 'uniform float uShell; uniform float uLen; varying vec2 vFurUv;\n' + sh.vertexShader.replace(
+    // Stacked: every shell lives in one mesh and reads its height from the
+    // aShell attribute, so the whole coat is one draw call instead of one per shell.
+    const head = stacked
+      ? 'uniform float uLen; attribute float aShell; varying float vShell; varying vec2 vFurUv;\n'
+      : 'uniform float uShell; uniform float uLen; varying float vShell; varying vec2 vFurUv;\n';
+    const s = stacked ? 'aShell' : 'uShell';
+    sh.vertexShader = head + sh.vertexShader.replace(
       '#include <begin_vertex>',
-      '#include <begin_vertex>\n transformed += normal * uLen * uShell; transformed.y -= 0.25 * uLen * uShell * uShell; vFurUv = uv;'
+      `#include <begin_vertex>\n transformed += normal * uLen * ${s}; transformed.y -= 0.25 * uLen * ${s} * ${s}; vFurUv = uv; vShell = ${s};`
     );
-    sh.fragmentShader = 'uniform float uShell; uniform float uDen; varying vec2 vFurUv;\n' + sh.fragmentShader.replace(
+    sh.fragmentShader = 'uniform float uDen; varying float vShell; varying vec2 vFurUv;\n' + sh.fragmentShader.replace(
       '#include <color_fragment>',
       `#include <color_fragment>
       vec2 g = vFurUv * vec2(uDen * 2.0, uDen);
       float rnd = fract(sin(dot(floor(g), vec2(12.9898, 78.233))) * 43758.5453);
       float d = length(fract(g) - 0.5) * 2.0;
       float top = 0.55 + 0.45 * rnd;
-      if (uShell > 0.0 && (uShell > top || d > (1.0 - uShell / top) * 1.35)) discard;
-      diffuseColor.rgb *= mix(0.6, 1.08, uShell) * (0.92 + 0.16 * rnd);`
+      if (vShell > 0.0 && (vShell > top || d > (1.0 - vShell / top) * 1.35)) discard;
+      diffuseColor.rgb *= mix(0.6, 1.08, vShell) * (0.92 + 0.16 * rnd);`
     );
   };
-  m.customProgramCacheKey = () => 'canary-fur';
+  m.customProgramCacheKey = () => (stacked ? 'canary-fur-stack' : 'canary-fur');
   return m;
 }
 
+// The same geometry repeated n times in one buffer, with aShell = 1/n .. 1.
+function stackGeometry(geo, n) {
+  const src = geo;
+  const count = src.attributes.position.count;
+  const out = new THREE.BufferGeometry();
+  for (const name of ['position', 'normal', 'uv']) {
+    const a = src.attributes[name];
+    if (!a) continue;
+    const arr = new Float32Array(a.array.length * n);
+    for (let i = 0; i < n; i++) arr.set(a.array, i * a.array.length);
+    out.setAttribute(name, new THREE.BufferAttribute(arr, a.itemSize));
+  }
+  const shell = new Float32Array(count * n);
+  for (let i = 0; i < n; i++) shell.fill((i + 1) / n, i * count, (i + 1) * count);
+  out.setAttribute('aShell', new THREE.BufferAttribute(shell, 1));
+  if (src.index) {
+    const idx = src.index.array;
+    const big = count * n > 65535;
+    const arr = big ? new Uint32Array(idx.length * n) : new Uint16Array(idx.length * n);
+    for (let i = 0; i < n; i++) for (let k = 0; k < idx.length; k++) arr[i * idx.length + k] = idx[k] + i * count;
+    out.setIndex(new THREE.BufferAttribute(arr, 1));
+  }
+  return out;
+}
+
 // Gives a mesh a coat of down: its own material becomes the root layer and
-// `shells` see-through copies sit just above it (they follow its scale).
+// `shells` see-through layers sit just above it (they follow its scale), all
+// drawn together as one mesh.
 function furCoat(mesh, color, look, { shells, len = 0.035, density = 150 }) {
   mesh.material = furMaterial(color, look, 0, len, density);
-  for (let i = 1; i <= shells; i++) {
-    const shell = new THREE.Mesh(mesh.geometry, furMaterial(color, look, i / shells, len, density));
-    shell.renderOrder = i;
-    mesh.add(shell);
-  }
+  const coat = new THREE.Mesh(stackGeometry(mesh.geometry, shells), furMaterial(color, look, 0, len, density, true));
+  coat.renderOrder = 1;
+  mesh.add(coat);
 }
 // how far the down stands off the skin, so eyes, cheeks and beak sit on top
 const FUR = 0.035;
