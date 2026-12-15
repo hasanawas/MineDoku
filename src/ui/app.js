@@ -794,7 +794,7 @@ async function trophyMoment(id) {
   el.innerHTML = `<canvas></canvas>
     <div class="trophy-plaque"><span>NEW MYTHICAL!</span></div>
     <div class="trophy-name">${esc(TREASURE_BY_ID[id].name)}</div>
-    <div class="trophy-note">Added to the trophy shelf in your mine</div>`;
+    <div class="trophy-note">Added to your Treasure Book</div>`;
   document.body.appendChild(el);
   let stop = () => {};
   if (threeOk) {

@@ -342,35 +342,6 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
     };
   }
 
-  // ---- Trophy shelf ----------------------------------------------------------
-  // Every Mythical the player has completed stands on its own on the ground
-  // beside their station (no shelf), so the trophies are there each time.
-  const TROPHY = { 'ancient-chest': ancientChest, 'pharaoh-mask': pharaohMask, 'dragon-egg': dragonEgg, 'mountain-crown': mountainCrown };
-  function trophyShelf(ids) {
-    const shelf = new THREE.Group();
-    const cubes = gemCubes(renderer, gpuOpen ? null : gpuLater);
-    disposables.push(cubes);
-    ids.slice(0, 4).forEach((id, k) => {
-      const obj = TROPHY[id]?.();
-      if (!obj) return;
-      const box = new THREE.Box3().setFromObject(obj);
-      const size = box.getSize(new THREE.Vector3());
-      obj.scale.multiplyScalar(0.5 / Math.max(size.x, size.y, size.z));
-      const b2 = new THREE.Box3().setFromObject(obj);
-      obj.position.set(-0.5 + k * 0.3, 0.02 - b2.min.y, -k * 0.38);
-      applyGemEnv(obj, cubes);
-      obj.traverse((o) => o.isMesh && (o.castShadow = true));
-      shelf.add(obj);
-    });
-    const glow = new THREE.PointLight(0xffc06a, 3, 3, 1.5);
-    glow.position.set(0, 0.7, 0.5);
-    shelf.add(glow);
-    // Just inside the right-hand post, where the camera sees it behind the cart.
-    shelf.position.set(1.3, 0.02, -0.4);
-    shelf.rotation.y = -0.35;
-    return shelf;
-  }
-
   // ---- Stations ------------------------------------------------------------
   const stations = new Map(); // level -> { group, sign, lamp }
   const signs = [];
@@ -438,7 +409,6 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
       g.add(halo);
       g.userData.mythicHalo = halo;
     }
-    if (lv === level && trophies.length) g.add(trophyShelf(trophies));
     g.userData.planks = g.children.filter((c) => c.geometry?.parameters?.width === 4.7);
     scene.add(g);
     stations.set(lv, { group: g, sign, lamp, state });
