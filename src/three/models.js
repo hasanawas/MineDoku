@@ -1,6 +1,7 @@
 // 3D models built from primitives, shared by the treasure renders and the mine
 // scene. Everything is procedural so there are no model files to download.
 import * as THREE from 'three';
+import { hardHat, dynamiteBundle, brassCompass, parchmentMap } from './props.js';
 import { timberTexture } from './textures.js';
 import { RoundedBoxGeometry } from '../vendor/three/RoundedBoxGeometry.js';
 import { stone, platinum, silverBar } from './gems.js';
@@ -631,10 +632,10 @@ function cartPreview(style) {
 }
 function prospectorPack() {
   const g = new THREE.Group();
-  const c = compass();
+  const c = brassCompass();
   c.position.set(-0.7, 0.2, 0.2);
   c.scale.setScalar(0.75);
-  const m = treasureMap();
+  const m = parchmentMap();
   m.position.set(0.6, -0.1, -0.3);
   m.scale.setScalar(0.8);
   g.add(m, c);
@@ -728,7 +729,7 @@ export function gemCurrency() {
 export const BUILDERS = {
   'cur-gold': goldCoins,
   'cur-gem': gemCurrency,
-  dynamite,
+  dynamite: dynamiteBundle,
   gold,
   silver: silverBar,
   fossil,
@@ -743,17 +744,17 @@ export const BUILDERS = {
   'pharaoh-mask': pharaohMask,
   'dragon-egg': dragonEgg,
   'mountain-crown': mountainCrown,
-  compass,
-  map: treasureMap,
+  compass: brassCompass,
+  map: parchmentMap,
   heart,
   chest,
   pack: prospectorPack,
-  'helmet-classic': minerPreview('classic'),
-  'helmet-ember': minerPreview('ember'),
-  'helmet-cobalt': minerPreview('cobalt'),
-  'helmet-frost': minerPreview('frost'),
-  'helmet-golden': minerPreview('golden'),
-  'helmet-gemstone': minerPreview('gemstone'),
+  'helmet-classic': () => hardHat('classic'),
+  'helmet-ember': () => hardHat('ember'),
+  'helmet-cobalt': () => hardHat('cobalt'),
+  'helmet-frost': () => hardHat('frost'),
+  'helmet-golden': () => hardHat('golden'),
+  'helmet-gemstone': () => hardHat('gemstone'),
   'cart-timber': cartPreview('timber'),
   'cart-iron': cartPreview('iron'),
   'cart-copper': cartPreview('copper'),
@@ -972,6 +973,25 @@ export function cart({ style = 'timber', showLoad = true } = {}) {
       body.add(r);
     }
   }
+  // Iron angle brackets up the four corners, and a coupling ring at each end.
+  const bracketM = new THREE.MeshStandardMaterial({ color: 0x34383d, metalness: 0.8, roughness: 0.45 });
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      const a = new THREE.Vector3(sx * 0.552, -0.45, sz * 0.375);
+      const b = new THREE.Vector3(sx * 0.742, 0.45, sz * 0.505);
+      const len = a.distanceTo(b);
+      const br = new THREE.Mesh(new THREE.BoxGeometry(0.07, len, 0.07), bracketM);
+      br.position.copy(a).add(b).multiplyScalar(0.5);
+      br.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
+      body.add(br);
+    }
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.018, 6, 16), bracketM);
+    ring.rotation.y = Math.PI / 2;
+    ring.position.set(sx * 0.98, -0.3, 0);
+    const plateEnd = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.16, 0.2), bracketM);
+    plateEnd.position.set(sx * 0.9, -0.3, 0);
+    body.add(ring, plateEnd);
+  }
   body.position.y = 0.72;
   g.add(body);
   // Load: ore with gold nuggets and gems on top.
@@ -1014,12 +1034,19 @@ export function cart({ style = 'timber', showLoad = true } = {}) {
     g.add(axle);
     for (const z of [-0.4, 0.4]) {
       const w = new THREE.Group();
-      const tyre = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.08, 24), iron);
-      tyre.rotation.x = Math.PI / 2;
-      const flange = new THREE.Mesh(new THREE.CylinderGeometry(0.235, 0.235, 0.025, 24), iron);
-      flange.rotation.x = Math.PI / 2;
+      // A spoked cast wheel: rim, flange, hub and three bars making six spokes.
+      const tyre = new THREE.Mesh(new THREE.TorusGeometry(0.175, 0.035, 8, 28), iron);
+      tyre.scale.z = 1.6;
+      const flange = new THREE.Mesh(new THREE.TorusGeometry(0.205, 0.022, 6, 28), iron);
       flange.position.z = z > 0 ? -0.04 : 0.04;
-      w.add(tyre, flange);
+      const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.1, 12), iron);
+      hub.rotation.x = Math.PI / 2;
+      w.add(tyre, flange, hub);
+      for (let k = 0; k < 3; k++) {
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.03, 0.03), iron);
+        bar.rotation.z = (k * Math.PI) / 3;
+        w.add(bar);
+      }
       w.position.set(x, 0.2, z);
       g.add(w);
       wheels.push(w);
