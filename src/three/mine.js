@@ -343,36 +343,11 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
   }
 
   // ---- Trophy shelf ----------------------------------------------------------
-  // Every Mythical the player has completed sits on a plank shelf beside their
-  // station, so the trophies are there each time they open the game.
+  // Every Mythical the player has completed stands on its own on the ground
+  // beside their station (no shelf), so the trophies are there each time.
   const TROPHY = { 'ancient-chest': ancientChest, 'pharaoh-mask': pharaohMask, 'dragon-egg': dragonEgg, 'mountain-crown': mountainCrown };
   function trophyShelf(ids) {
     const shelf = new THREE.Group();
-    const wood = keep(new THREE.MeshStandardMaterial({ map: keep(timberTexture([1, 0.3])), color: 0xa07858, roughness: 0.82 }));
-    const iron = keep(new THREE.MeshStandardMaterial({ color: 0x2c2a28, metalness: 0.8, roughness: 0.5 }));
-    const velvet = keep(new THREE.MeshStandardMaterial({ color: 0x3e0a12, roughness: 1 }));
-    const plank = new THREE.Mesh(keep(new THREE.BoxGeometry(1.5, 0.08, 0.5)), wood);
-    const lip = new THREE.Mesh(keep(new THREE.BoxGeometry(1.52, 0.05, 0.04)), wood);
-    lip.position.set(0, 0.05, 0.25);
-    const back = new THREE.Mesh(keep(new THREE.BoxGeometry(1.5, 0.55, 0.04)), wood);
-    back.position.set(0, 0.3, -0.24);
-    shelf.add(plank, lip, back);
-    for (const x of [-0.6, 0.6]) {
-      const leg = new THREE.Mesh(keep(new THREE.BoxGeometry(0.08, 1.1, 0.08)), wood);
-      leg.position.set(x, -0.55, 0);
-      const brace = new THREE.Mesh(keep(new THREE.BoxGeometry(0.04, 0.32, 0.03)), iron);
-      brace.position.set(x, -0.14, 0.12);
-      brace.rotation.x = -0.75;
-      shelf.add(leg, brace);
-    }
-    // A small velvet cushion in each of the four places.
-    const cushionGeo = keep(new THREE.CylinderGeometry(0.11, 0.12, 0.03, 20));
-    for (let k = 0; k < 4; k++) {
-      const c = new THREE.Mesh(cushionGeo, velvet);
-      c.position.set(-0.54 + k * 0.36, 0.058, 0);
-      c.receiveShadow = true;
-      shelf.add(c);
-    }
     const cubes = gemCubes(renderer, gpuOpen ? null : gpuLater);
     disposables.push(cubes);
     ids.slice(0, 4).forEach((id, k) => {
@@ -380,18 +355,18 @@ export function createMine(canvas, { level, layerOf, onSelect, reduceMotion = fa
       if (!obj) return;
       const box = new THREE.Box3().setFromObject(obj);
       const size = box.getSize(new THREE.Vector3());
-      obj.scale.multiplyScalar(0.36 / Math.max(size.x, size.y, size.z));
+      obj.scale.multiplyScalar(0.5 / Math.max(size.x, size.y, size.z));
       const b2 = new THREE.Box3().setFromObject(obj);
-      obj.position.set(-0.54 + k * 0.36, 0.075 - b2.min.y, 0);
+      obj.position.set(-0.5 + k * 0.3, 0.02 - b2.min.y, -k * 0.38);
       applyGemEnv(obj, cubes);
       obj.traverse((o) => o.isMesh && (o.castShadow = true));
       shelf.add(obj);
     });
     const glow = new THREE.PointLight(0xffc06a, 3, 3, 1.5);
-    glow.position.set(0, 0.6, 0.5);
+    glow.position.set(0, 0.7, 0.5);
     shelf.add(glow);
     // Just inside the right-hand post, where the camera sees it behind the cart.
-    shelf.position.set(1.5, 1.05, 0.35);
+    shelf.position.set(1.3, 0.02, -0.4);
     shelf.rotation.y = -0.35;
     return shelf;
   }
