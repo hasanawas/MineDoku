@@ -44,7 +44,7 @@ export function tier() {
   return 'high';
 }
 
-const CAP = { high: 1.75, mid: 1.5, low: 1.25 };
+const CAP = { high: 1.75, mid: 1.5, low: 1 };
 // Most pixels a full-screen scene may draw per frame. A phone screen is small,
 // so it gets its full sharpness; a tablet or laptop screen has 3-6x the area,
 // and drawing it at the phone's density made it stutter, then the governor
@@ -79,6 +79,8 @@ export function settings() {
 // froze the screen for a moment whenever a new 3D scene opened.
 export function makeRenderer(canvas, { alpha = false, shadows = false } = {}) {
   const q = settings();
+  // Lets the page drop costly see-through blurs over the 3D scene on weak phones.
+  document.documentElement.classList.toggle('gfx-low', q.tier === 'low');
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: q.antialias, alpha, powerPreference: 'high-performance' });
   renderer.debug.checkShaderErrors = false;
   renderer.setPixelRatio(q.dpr);
@@ -179,6 +181,11 @@ export async function compileGently(renderer, scene, camera, { hidden = false } 
     for (const g of [o, ...glass]) for (let x = g; x && x !== scene; x = x.parent) up.push([x, x.visible]);
     drawn.forEach((x) => (x.visible = false));
     up.forEach(([x]) => (x.visible = true));
+    // Drawn even if it is out of the camera's view right now (the camera may
+    // not be in place yet): otherwise its shader is skipped here and built in
+    // the first real frame, all at once, which is the freeze this avoids.
+    const culled = o.frustumCulled;
+    o.frustumCulled = false;
     const autoClear = renderer.autoClear;
     const test = renderer.getScissorTest();
     renderer.getScissor(scissor);
@@ -192,6 +199,7 @@ export async function compileGently(renderer, scene, camera, { hidden = false } 
       renderer.setScissor(scissor);
       renderer.setScissorTest(test);
       renderer.autoClear = autoClear;
+      o.frustumCulled = culled;
       for (let k = up.length - 1; k >= 0; k--) up[k][0].visible = up[k][1];
       drawn.forEach((x, k) => (x.visible = was[k]));
     }
