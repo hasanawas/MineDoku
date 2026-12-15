@@ -1187,7 +1187,7 @@ async function openLevel(levelNumber, special = null) {
   openDailyChest();
   // The layer is announced only on the two hardest layers; easier mines just show the level.
   const tier = DIFFICULTIES.indexOf(session.info.difficulty);
-  levelIntro(special ? (special.kind === 'boss' ? 'Boss mine' : 'Daily Dig') : showsLayer(tier) ? session.info.difficulty.name : `Level ${levelNumber}`, tier);
+  levelIntro(special ? (special.kind === 'boss' ? 'Boss mine' : 'Daily Dig') : session.info.boss ? 'Boss Level' : showsLayer(tier) ? session.info.difficulty.name : `Level ${levelNumber}`, tier);
   watchForStuck();
   // A saved mine whose treasures were all dug but whose win never ran (an older
   // version crashed there) finishes now instead of sitting full with nothing to do.
@@ -2394,6 +2394,7 @@ async function checkWin() {
       wasReplay ? '<span class="rw-badge plain">Practice run, no rewards</span>' : '',
       reward.perfect ? '<span class="rw-badge gold">★ No power-ups bonus</span>' : '',
       reward.rush ? '<span class="rw-badge gold">Weekend Gold Rush ×1.5</span>' : '',
+      reward.boss ? '<span class="rw-badge gold">Boss level: gold ×2</span>' : '',
       petGold ? `<span class="rw-badge pet">Canary +${petGold} gold</span>` : '',
       chest ? '<span class="rw-badge gift">Bonus chest earned!</span>' : '',
       tokens ? `<span class="rw-badge event" style="--ev:${currentEvent().color}">+${tokens} ${esc(currentEvent().token)}${tokens > 1 ? 's' : ''}</span>` : '',

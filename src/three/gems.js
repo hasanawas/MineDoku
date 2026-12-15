@@ -157,9 +157,14 @@ export function stone(kind) {
   } else {
     m.add(layer(geo, new THREE.MeshBasicMaterial({ color: s.color, refractionRatio: ratio, toneMapped: false }), 'refract'));
   }
-  const shine = layer(geo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false }), 'reflect');
+  const shine = layer(geo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false }), 'reflect');
   shine.renderOrder = 5;
   m.add(shine);
+  // Crisp polished facet edges, the finish that makes the platinum bar look
+  // minted: a faint bright line where two facets meet.
+  const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 12), new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.32, blending: THREE.AdditiveBlending, depthWrite: false }));
+  edges.renderOrder = 6;
+  m.add(edges);
   const g = new THREE.Group();
   g.add(m);
   g.userData.artScale = s.cut === 'pear' ? 1.45 : 1.3;
@@ -215,6 +220,51 @@ export function platinum() {
   plate.position.z = 0.121;
   bar.add(plate);
   bar.rotation.set(-0.5, 0.42, 0.1);
+  g.add(bar);
+  return g;
+}
+
+// Silver (2026-12-15, Hasan: bring every treasure up to the platinum bar): a
+// minted ingot with soft bevelled edges, a stamped assay mark on top and a
+// polished clearcoat, cool and bright so it never looks like platinum.
+export function silverBar() {
+  const g = new THREE.Group();
+  const stamp = stampTexture([
+    ['Ag', 120, 104],
+    ['999.9', 54, 186],
+  ]);
+  const metal = new THREE.MeshPhysicalMaterial({ color: 0xdfe8f4, metalness: 1, roughness: 0.14, clearcoat: 0.7, clearcoatRoughness: 0.06, envMapIntensity: 1.9 });
+  // A cast bar: the top narrower than the base, every edge rounded.
+  const w = 1.9, d = 0.95, top = 0.78, h = 0.42;
+  const shape = new THREE.Shape();
+  shape.moveTo(-w / 2, -d / 2);
+  shape.lineTo(w / 2, -d / 2);
+  shape.lineTo(w / 2, d / 2);
+  shape.lineTo(-w / 2, d / 2);
+  shape.closePath();
+  const geo = new THREE.ExtrudeGeometry(shape, { depth: h, bevelEnabled: true, bevelThickness: 0.07, bevelSize: 0.07, bevelSegments: 5, curveSegments: 8 });
+  // taper the top towards the middle
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const z = pos.getZ(i);
+    const t = Math.min(1, Math.max(0, z / h));
+    const k = 1 - (1 - top) * t;
+    pos.setX(i, pos.getX(i) * k);
+    pos.setY(i, pos.getY(i) * (1 - (1 - top) * 0.6 * t));
+  }
+  geo.computeVertexNormals();
+  geo.center();
+  const bar = new THREE.Mesh(geo, metal);
+  if (stamp) {
+    const face = metal.clone();
+    face.bumpMap = stamp;
+    face.bumpScale = -2.5;
+    face.color = new THREE.Color(0xd2deee);
+    const plate = new THREE.Mesh(new THREE.PlaneGeometry(w * top * 0.86, d * top * 0.8), face);
+    plate.position.z = h / 2 + 0.071;
+    bar.add(plate);
+  }
+  bar.rotation.set(-0.95, 0.1, 0.3);
   g.add(bar);
   return g;
 }
