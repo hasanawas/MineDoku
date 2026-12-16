@@ -6,6 +6,13 @@
 #   ANDROID_KEYSTORE      the upload key (.p12) as one base64 line
 #   ANDROID_KEY_PASSWORD  its password (alias "minedoku")
 # Without them (for example on pull requests) the app is only built, not signed.
+#
+# Release to Play: Actions tab > Android > "Run workflow" on main, with
+# "Send to Google Play" ticked. The signed .aab then goes straight to the
+# closed testing track and is sent for Google's review. This needs one more
+# secret, PLAY_SERVICE_ACCOUNT_JSON: the JSON key of a Google Cloud service
+# account that has release rights for MineDoku in Play Console.
+# Normal pushes to main still only build; they never reach testers.
 name: Android
 
 on:
@@ -13,10 +20,23 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      release_to_play:
+        description: Send to Google Play (closed testing)
+        type: boolean
+        default: true
+      track:
+        description: Play track ("alpha" is the closed testing track)
+        type: string
+        default: alpha
+      release_notes:
+        description: What's new, shown to testers (optional)
+        type: string
+        default: ''
 
 concurrency:
-  group: android-${{ github.ref }}
-  cancel-in-progress: true
+  group: android-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 jobs:
   android:
@@ -126,3 +146,44 @@ jobs:
         with:
           name: MineDoku-${{ env.VERSION_NAME }}
           path: out/
+      - name: Check the Play release can go ahead
+        id: play
+        if: github.event_name == 'workflow_dispatch' && inputs.release_to_play
+        env:
+          PLAY_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          NOTES: ${{ inputs.release_notes }}
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::Releases to Play only go from main. Pick 'main' in the Run workflow box."
+            exit 1
+          fi
+          if [ -z "$PLAY_JSON" ]; then
+            echo "::error::The PLAY_SERVICE_ACCOUNT_JSON secret is missing, so nothing was sent to Play."
+            exit 1
+          fi
+          AAB=$(ls out/*.aab 2>/dev/null | head -1)
+          if [ -z "$AAB" ]; then
+            echo "::error::No signed .aab was made (signing secrets missing?)."
+            exit 1
+          fi
+          echo "aab=$AAB" >> "$GITHUB_OUTPUT"
+          # Play shows these as "What's new" to testers (up to 500 characters).
+          mkdir -p whatsnew
+          printf '%s' "${NOTES:-Version $VERSION_NAME: fixes and improvements.}" | cut -c1-500 > whatsnew/whatsnew-en-US
+          cat whatsnew/whatsnew-en-US
+      - name: Upload to Google Play
+        if: steps.play.outcome == 'success'
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: io.github.hasanawas.minedoku
+          releaseFiles: ${{ steps.play.outputs.aab }}
+          releaseName: ${{ env.VERSION_NAME }}
+          track: ${{ inputs.track }}
+          status: completed
+          whatsNewDirectory: whatsnew
+      - name: Release summary
+        if: steps.play.outcome == 'success'
+        run: |
+          echo "### Sent $VERSION_NAME to Google Play (${{ inputs.track }} track)" >> "$GITHUB_STEP_SUMMARY"
+          echo "Google now reviews it (usually a few hours). Testers get it once the review passes." >> "$GITHUB_STEP_SUMMARY"
