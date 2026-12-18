@@ -1,0 +1,122 @@
+# Release to Play: sends the newest signed build to the Google Play closed test.
+#
+# How to use: Actions tab > "Release to Play" > Run workflow.
+# It does by itself what used to be done by hand:
+#   1. finds the newest successful "Android" build on main,
+#   2. downloads that build's ZIP and unzips it,
+#   3. uploads the signed .aab inside it to the closed testing track,
+#      where Google reviews it and then sends it to testers.
+#
+# Needs one repository secret, PLAY_SERVICE_ACCOUNT_JSON: the JSON key of a
+# Google Cloud service account that Play Console allows to release MineDoku
+# to testing tracks. Free (GitHub Actions on a public repo, Play Developer API).
+name: Release to Play
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_notes:
+        description: What's new, shown to testers (optional)
+        type: string
+        default: ''
+      build_run_id:
+        description: Only to send an older build. The number after /actions/runs/ in its link. Leave empty for the newest.
+        type: string
+        default: ''
+      track:
+        description: Play track. "alpha" is the closed testing track.
+        type: string
+        default: alpha
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: release-play
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Find the newest build
+        id: build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WANTED: ${{ inputs.build_run_id }}
+        run: |
+          if [ -n "$WANTED" ]; then
+            RUNS="$WANTED"
+          else
+            # Newest successful Android runs on main, newest first.
+            RUNS=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/android.yml/runs?branch=main&status=success&per_page=20" --jq '.workflow_runs[].id')
+          fi
+          for RUN in $RUNS; do
+            NAME=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/artifacts" --jq '[.artifacts[] | select(.expired == false) | select(.name | startswith("MineDoku-"))][0].name // empty')
+            if [ -n "$NAME" ]; then
+              echo "Using build $NAME from https://github.com/$GITHUB_REPOSITORY/actions/runs/$RUN"
+              echo "run=$RUN" >> "$GITHUB_OUTPUT"
+              echo "name=$NAME" >> "$GITHUB_OUTPUT"
+              echo "version=${NAME#MineDoku-}" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done
+          echo "::error::No signed build ZIP found. Merge something to main (or run the Android workflow) first."
+          exit 1
+
+      - name: Download and unzip the build
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ steps.build.outputs.name }}
+          run-id: ${{ steps.build.outputs.run }}
+          github-token: ${{ github.token }}
+          path: build
+
+      - name: Get the .aab and the tester notes ready
+        id: aab
+        env:
+          NOTES: ${{ inputs.release_notes }}
+          VERSION: ${{ steps.build.outputs.version }}
+        run: |
+          ls -l build
+          AAB=$(ls build/*.aab 2>/dev/null | head -1)
+          if [ -z "$AAB" ]; then
+            echo "::error::The build ZIP has no .aab in it."
+            exit 1
+          fi
+          echo "file=$AAB" >> "$GITHUB_OUTPUT"
+          # Play shows this as "What's new" to testers (500 characters at most).
+          mkdir -p whatsnew
+          printf '%s' "${NOTES:-Version $VERSION: fixes and improvements.}" | cut -c1-500 > whatsnew/whatsnew-en-US
+          cat whatsnew/whatsnew-en-US
+
+      - name: Check the Play key is set
+        env:
+          PLAY_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          if [ -z "$PLAY_JSON" ]; then
+            echo "::error::The PLAY_SERVICE_ACCOUNT_JSON secret is missing (Settings > Secrets and variables > Actions)."
+            exit 1
+          fi
+
+      - name: Upload to the closed test
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: io.github.hasanawas.minedoku
+          releaseFiles: ${{ steps.aab.outputs.file }}
+          releaseName: ${{ steps.build.outputs.version }}
+          track: ${{ inputs.track }}
+          status: completed
+          whatsNewDirectory: whatsnew
+
+      - name: Summary
+        env:
+          VERSION: ${{ steps.build.outputs.version }}
+          TRACK: ${{ inputs.track }}
+        run: |
+          {
+            echo "### Sent $VERSION to Google Play ($TRACK track)"
+            echo "Google reviews it now (usually a few hours). Testers get it once the review passes."
+          } >> "$GITHUB_STEP_SUMMARY"
