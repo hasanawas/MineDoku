@@ -8,7 +8,7 @@
 #      where Google reviews it and then sends it to testers.
 #
 # Sign-in to Google Play, either way works:
-#   - Keyless (same as Coin Clash): repository VARIABLES PLAY_WIF_PROVIDER and
+#   - Keyless (same as Coin Clash): built in below; repository VARIABLES PLAY_WIF_PROVIDER and
 #     PLAY_SERVICE_ACCOUNT (Workload Identity Federation, no key file).
 #   - Or a repository SECRET PLAY_SERVICE_ACCOUNT_JSON holding a JSON key.
 # The service account needs "Release apps to testing tracks" for MineDoku in
@@ -26,6 +26,12 @@ on:
         description: Only to send an older build. The number after /actions/runs/ in its link. Leave empty for the newest.
         type: string
         default: ''
+
+# Keyless sign-in (not secret: an address and an account name, no password).
+# Repository variables with the same names override these.
+env:
+  WIF_PROVIDER: ${{ vars.PLAY_WIF_PROVIDER || 'projects/769319800260/locations/global/workloadIdentityPools/github/providers/minedoku-repo' }}
+  WIF_ACCOUNT: ${{ vars.PLAY_SERVICE_ACCOUNT || 'github-play-upload@coin-clash-517900.iam.gserviceaccount.com' }}
 
 permissions:
   actions: read
@@ -95,8 +101,8 @@ jobs:
         id: login
         env:
           PLAY_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
-          WIF: ${{ vars.PLAY_WIF_PROVIDER }}
-          SA: ${{ vars.PLAY_SERVICE_ACCOUNT }}
+          WIF: ${{ env.WIF_PROVIDER }}
+          SA: ${{ env.WIF_ACCOUNT }}
         run: |
           if [ -n "$WIF" ] && [ -n "$SA" ]; then
             echo "Keyless sign-in as $SA"
@@ -114,8 +120,8 @@ jobs:
         if: steps.login.outputs.mode == 'wif'
         uses: google-github-actions/auth@v2
         with:
-          workload_identity_provider: ${{ vars.PLAY_WIF_PROVIDER }}
-          service_account: ${{ vars.PLAY_SERVICE_ACCOUNT }}
+          workload_identity_provider: ${{ env.WIF_PROVIDER }}
+          service_account: ${{ env.WIF_ACCOUNT }}
 
       - name: Upload to the closed test
         uses: r0adkll/upload-google-play@v1
