@@ -7,9 +7,12 @@
 #   3. uploads the signed .aab inside it to the closed testing track,
 #      where Google reviews it and then sends it to testers.
 #
-# Needs one repository secret, PLAY_SERVICE_ACCOUNT_JSON: the JSON key of a
-# Google Cloud service account that Play Console allows to release MineDoku
-# to testing tracks. Free (GitHub Actions on a public repo, Play Developer API).
+# Sign-in to Google Play, either way works:
+#   - Keyless (same as Coin Clash): repository VARIABLES PLAY_WIF_PROVIDER and
+#     PLAY_SERVICE_ACCOUNT (Workload Identity Federation, no key file).
+#   - Or a repository SECRET PLAY_SERVICE_ACCOUNT_JSON holding a JSON key.
+# The service account needs "Release apps to testing tracks" for MineDoku in
+# Play Console. Free (GitHub Actions on a public repo, Play Developer API).
 name: Release to Play Closed Testing
 
 on:
@@ -27,6 +30,7 @@ on:
 permissions:
   actions: read
   contents: read
+  id-token: write  # keyless sign-in to Google
 
 concurrency:
   group: release-play-closed-testing
@@ -87,23 +91,41 @@ jobs:
           printf '%s' "${NOTES:-Version $VERSION: fixes and improvements.}" | cut -c1-500 > whatsnew/whatsnew-en-US
           cat whatsnew/whatsnew-en-US
 
-      - name: Check the Play key is set
+      - name: Check how to sign in to Google Play
+        id: login
         env:
           PLAY_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          WIF: ${{ vars.PLAY_WIF_PROVIDER }}
+          SA: ${{ vars.PLAY_SERVICE_ACCOUNT }}
         run: |
-          if [ -z "$PLAY_JSON" ]; then
-            echo "::error::The PLAY_SERVICE_ACCOUNT_JSON secret is missing (Settings > Secrets and variables > Actions)."
+          if [ -n "$WIF" ] && [ -n "$SA" ]; then
+            echo "Keyless sign-in as $SA"
+            echo "mode=wif" >> "$GITHUB_OUTPUT"
+          elif [ -n "$PLAY_JSON" ]; then
+            echo "Sign-in with the JSON key secret"
+            echo "mode=json" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::No Google Play sign-in set. Add the variables PLAY_WIF_PROVIDER and PLAY_SERVICE_ACCOUNT (or the secret PLAY_SERVICE_ACCOUNT_JSON) under Settings > Secrets and variables > Actions."
             exit 1
           fi
+
+      - name: Keyless sign-in to Google
+        id: auth
+        if: steps.login.outputs.mode == 'wif'
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.PLAY_WIF_PROVIDER }}
+          service_account: ${{ vars.PLAY_SERVICE_ACCOUNT }}
 
       - name: Upload to the closed test
         uses: r0adkll/upload-google-play@v1
         with:
-          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          serviceAccountJson: ${{ steps.auth.outputs.credentials_file_path }}
+          serviceAccountJsonPlainText: ${{ steps.login.outputs.mode == 'json' && secrets.PLAY_SERVICE_ACCOUNT_JSON || '' }}
           packageName: io.github.hasanawas.minedoku
           releaseFiles: ${{ steps.aab.outputs.file }}
           releaseName: ${{ steps.build.outputs.version }}
-          track: alpha  # Play's name for the closed testing track
+          tracks: alpha  # Play's name for the closed testing track
           status: completed
           whatsNewDirectory: whatsnew
 
