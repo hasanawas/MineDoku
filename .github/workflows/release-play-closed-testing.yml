@@ -1,6 +1,6 @@
-# Release to Play: sends the newest signed build to the Google Play closed test.
+# Release to Play Closed Testing: sends the newest signed build to the Google Play closed test.
 #
-# How to use: Actions tab > "Release to Play" > Run workflow.
+# How to use: Actions tab > "Release to Play Closed Testing" > Run workflow.
 # It does by itself what used to be done by hand:
 #   1. finds the newest successful "Android" build on main,
 #   2. downloads that build's ZIP and unzips it,
@@ -10,7 +10,7 @@
 # Needs one repository secret, PLAY_SERVICE_ACCOUNT_JSON: the JSON key of a
 # Google Cloud service account that Play Console allows to release MineDoku
 # to testing tracks. Free (GitHub Actions on a public repo, Play Developer API).
-name: Release to Play
+name: Release to Play Closed Testing
 
 on:
   workflow_dispatch:
@@ -23,17 +23,13 @@ on:
         description: Only to send an older build. The number after /actions/runs/ in its link. Leave empty for the newest.
         type: string
         default: ''
-      track:
-        description: Play track. "alpha" is the closed testing track.
-        type: string
-        default: alpha
 
 permissions:
   actions: read
   contents: read
 
 concurrency:
-  group: release-play
+  group: release-play-closed-testing
   cancel-in-progress: false
 
 jobs:
@@ -107,16 +103,15 @@ jobs:
           packageName: io.github.hasanawas.minedoku
           releaseFiles: ${{ steps.aab.outputs.file }}
           releaseName: ${{ steps.build.outputs.version }}
-          track: ${{ inputs.track }}
+          track: alpha  # Play's name for the closed testing track
           status: completed
           whatsNewDirectory: whatsnew
 
       - name: Summary
         env:
           VERSION: ${{ steps.build.outputs.version }}
-          TRACK: ${{ inputs.track }}
         run: |
           {
-            echo "### Sent $VERSION to Google Play ($TRACK track)"
+            echo "### Sent $VERSION to Google Play closed testing"
             echo "Google reviews it now (usually a few hours). Testers get it once the review passes."
           } >> "$GITHUB_STEP_SUMMARY"
