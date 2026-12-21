@@ -125,7 +125,7 @@ function seatedMiner(helmet) {
   const rig = makeMiner();
   const style = HELMETS[helmet] || HELMETS.classic;
   rig.root.traverse((o) => {
-    if (o.isMesh && o.material?.color && o.material.color.getHex() === 0xf2b316) {
+    if (o.isMesh && o.material?.color && o.material.color.getHex() === 0xe2a62a) {
       o.material = o.material.clone();
       o.material.color.setHex(style.color);
       if (style.metalness !== undefined) o.material.metalness = style.metalness;
@@ -158,6 +158,10 @@ function seatedMiner(helmet) {
       p.head = [Math.sin(time * 0.6) * 0.06 - 0.04, Math.sin(time * 0.7 + 0.3) * 0.15, Math.sin(time * 0.4) * 0.04];
       p.spine = [-0.08 + Math.sin(time * 0.9) * 0.02, 0, Math.sin(time * 1.3) * 0.025];
       p.chest = [-0.05 + Math.sin(time * 1.8) * 0.012, 0, 0]; // breathing
+      // the shoulders lift a little with each breath
+      const breath = Math.sin(time * 1.8);
+      p.lSh = [-0.55 + breath * 0.02, 0.15, 0.32];
+      p.rSh = [-0.6 + breath * 0.02, -0.15, -0.3];
       const tap = Math.max(0, Math.sin(time * 6)) * (Math.sin(time * 0.35) > 0.6 ? 1 : 0);
       p.rWr = [-0.3 * tap, 0, 0];
       rig.setPose(p);
