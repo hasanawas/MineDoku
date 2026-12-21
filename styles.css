@@ -4370,6 +4370,16 @@ dialog button.ghost:hover {
   from { transform: translateY(0); }
   to { transform: translateY(calc(var(--s) * -0.008)); }
 }
+/* While the mine is built, the hammer and diamond hold still (app.js adds .build
+   once they have landed). Only the bar keeps moving, on the graphics chip. */
+.boot.build .boot-dig,
+.boot.build .boot-dig *,
+.boot.build .boot-dig *::before,
+.boot.build .boot-dig *::after,
+.boot.build .boot-word,
+.boot.build .boot-word * {
+  animation-play-state: paused !important;
+}
 /* the game is ready: app.js finishes the bar from wherever it is */
 /* the bar keeps moving while everything else holds still */
 .boot.hold:not(.still) .boot-load,

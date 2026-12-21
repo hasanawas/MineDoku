@@ -3250,10 +3250,12 @@ async function init() {
     icons: { gold: GOLD_ICON, diamond: DIAMOND_ICON },
   });
   document.getElementById('player-name').textContent = displayName();
-  // Nothing heavy while the pickaxe swings and the diamond pops. Then the mine
-  // is built behind the loader while the name lands and the bar fills, so it
-  // is ready by 100%: the loader goes straight on to the home screen.
-  await bootAt(1750);
+  // Nothing heavy while the pickaxe swings and the diamond pops. Once both have
+  // landed, the hammer and diamond hold still (.build) while the mine is built,
+  // so the building never competes with their motion. The bar keeps filling on
+  // the graphics chip, so the mine is ready by 100%: the loader goes straight on.
+  await bootAt(2300);
+  boot?.classList.add('build');
   renderHome();
   await bootPlayed();
   // The logo has landed: it holds still while the bar finishes.
