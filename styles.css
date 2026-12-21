@@ -4084,6 +4084,26 @@ dialog button.ghost:hover {
     gem-pop 0.6s cubic-bezier(0.2, 1.6, 0.4, 1) 1.64s both,
     gem-bob 2.4s ease-in-out 2.3s infinite;
 }
+/* a glint that blinks as the diamond lands (opacity and scale only) */
+.boot-blink {
+  position: absolute;
+  left: calc(var(--s) * -0.2);
+  top: calc(var(--s) * -0.19);
+  width: calc(var(--s) * 0.4);
+  height: calc(var(--s) * 0.4);
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(circle, #fff 0 10%, rgba(170, 235, 255, 0.7) 28%, rgba(170, 235, 255, 0) 68%);
+  opacity: 0;
+  animation: gem-blink 0.6s ease-in-out 2.3s both;
+}
+@keyframes gem-blink {
+  0% { opacity: 0; transform: scale(0.4); }
+  20% { opacity: 1; transform: scale(1); }
+  40% { opacity: 0.15; transform: scale(0.75); }
+  60% { opacity: 1; transform: scale(1.05); }
+  100% { opacity: 0; transform: scale(1.35); }
+}
 @keyframes gem-pop {
   from { transform: translateY(calc(var(--s) * 0.06)) scale(0) rotate(-25deg); }
 }
@@ -4375,10 +4395,11 @@ dialog button.ghost:hover {
 .boot.build .boot-dig,
 .boot.build .boot-dig *,
 .boot.build .boot-dig *::before,
-.boot.build .boot-dig *::after,
-.boot.build .boot-word,
-.boot.build .boot-word * {
+.boot.build .boot-dig *::after {
   animation-play-state: paused !important;
+}
+.boot.build .boot-dig .boot-blink {
+  animation-play-state: running !important;
 }
 /* the game is ready: app.js finishes the bar from wherever it is */
 /* the bar keeps moving while everything else holds still */
