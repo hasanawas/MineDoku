@@ -3016,6 +3016,8 @@ practiceSheet.addEventListener('close', () => {
 });
 
 let walkthrough = null;
+// A brand-new player sees the How to play video first, then the hands-on practice mine.
+let introThenPractice = false;
 async function openHowTo() {
   await ensureArt(['compass', 'map', 'heart']);
   howto.innerHTML = howToHtml(ART);
@@ -3026,6 +3028,12 @@ async function openHowTo() {
 
 howto.addEventListener('close', () => {
   walkthrough?.stop();
+  if (introThenPractice) {
+    // the practice mine marks the intro as seen when it closes
+    introThenPractice = false;
+    openPractice();
+    return;
+  }
   localStorage.setItem(SEEN_HOWTO, '1');
   if (player.isNew) {
     player.isNew = false;
@@ -3280,8 +3288,12 @@ async function init() {
   // which made the home screen stutter right as the loader faded. So it waits
   // until the cart's arrival has played and the phone is idle.
   setTimeout(() => (window.requestIdleCallback ? requestIdleCallback(() => initAds(), { timeout: 3000 }) : initAds()), 4500);
-  // New players get the hands-on practice mine first (the video is in Settings).
-  if (!localStorage.getItem(SEEN_HOWTO)) openPractice();
+  // New players watch the How to play video, then get the hands-on practice mine
+  // (Hasan 2026-12-21: some players didn't understand the game). The video is also in Settings.
+  if (!localStorage.getItem(SEEN_HOWTO)) {
+    introThenPractice = true;
+    openHowTo();
+  }
   else if (player.isNew) {
     player.isNew = false;
     welcome();
