@@ -46,40 +46,67 @@ function fabricTexture(seed = 11) {
 }
 // Red and black flannel check.
 function flannelTexture() {
+  const r = rng(21);
   const [c, g] = canvas(128);
-  g.fillStyle = '#7d1a17';
+  g.fillStyle = '#5e2420';
   g.fillRect(0, 0, 128, 128);
-  g.fillStyle = 'rgba(15,10,10,0.55)';
+  // the checks: dark and soft, with faded edges
+  g.fillStyle = 'rgba(22,14,12,0.42)';
   for (let k = 0; k < 4; k++) {
-    g.fillRect(k * 32 + 8, 0, 12, 128);
-    g.fillRect(0, k * 32 + 8, 128, 12);
+    g.fillRect(k * 32 + 6, 0, 16, 128);
+    g.fillRect(0, k * 32 + 6, 128, 16);
   }
-  g.fillStyle = 'rgba(255,220,200,0.12)';
+  g.fillStyle = 'rgba(170,110,90,0.10)';
   for (let k = 0; k < 4; k++) {
     g.fillRect(k * 32 + 26, 0, 2, 128);
     g.fillRect(0, k * 32 + 26, 128, 2);
+  }
+  // weave and wear: fine threads, a few faded and grimy spots
+  for (let i = 0; i < 3000; i++) {
+    const v = r() < 0.5 ? 'rgba(255,230,210,0.05)' : 'rgba(10,6,6,0.12)';
+    g.fillStyle = v;
+    g.fillRect(r() * 128, r() * 128, 3, 1);
+  }
+  for (let i = 0; i < 30; i++) {
+    const x = r() * 128;
+    const y = r() * 128;
+    const gr = g.createRadialGradient(x, y, 0, x, y, 10);
+    gr.addColorStop(0, 'rgba(30,22,16,0.22)');
+    gr.addColorStop(1, 'rgba(30,22,16,0)');
+    g.fillStyle = gr;
+    g.fillRect(x - 10, y - 10, 20, 20);
   }
   return tex(c, { repeat: [3, 3], srgb: true });
 }
 function denimTexture(seed = 4) {
   const r = rng(seed);
   const [c, g] = canvas(128);
-  g.fillStyle = '#34507a';
+  g.fillStyle = '#2c3f60';
   g.fillRect(0, 0, 128, 128);
-  for (let i = 0; i < 2200; i++) {
-    const v = r() < 0.5 ? 'rgba(220,230,255,0.10)' : 'rgba(10,20,40,0.18)';
+  // twill: diagonal threads
+  for (let i = 0; i < 2600; i++) {
+    const v = r() < 0.5 ? 'rgba(200,215,245,0.08)' : 'rgba(8,14,30,0.20)';
     g.fillStyle = v;
-    g.fillRect(r() * 128, r() * 128, 2, 1);
+    g.fillRect(r() * 128, r() * 128, 3, 1);
   }
-  // dirt
-  for (let i = 0; i < 40; i++) {
+  // worn-pale spots where the cloth rubs, and grease and dirt in patches
+  for (let i = 0; i < 26; i++) {
     const x = r() * 128;
     const y = r() * 128;
-    const gr = g.createRadialGradient(x, y, 0, x, y, 14);
-    gr.addColorStop(0, 'rgba(60,40,20,0.25)');
-    gr.addColorStop(1, 'rgba(60,40,20,0)');
+    const gr = g.createRadialGradient(x, y, 0, x, y, 16);
+    gr.addColorStop(0, 'rgba(120,140,170,0.18)');
+    gr.addColorStop(1, 'rgba(120,140,170,0)');
     g.fillStyle = gr;
-    g.fillRect(x - 14, y - 14, 28, 28);
+    g.fillRect(x - 16, y - 16, 32, 32);
+  }
+  for (let i = 0; i < 34; i++) {
+    const x = r() * 128;
+    const y = r() * 128;
+    const gr = g.createRadialGradient(x, y, 0, x, y, 12);
+    gr.addColorStop(0, 'rgba(40,30,18,0.28)');
+    gr.addColorStop(1, 'rgba(40,30,18,0)');
+    g.fillStyle = gr;
+    g.fillRect(x - 12, y - 12, 24, 24);
   }
   return tex(c, { repeat: [3, 3], srgb: true });
 }
@@ -117,7 +144,7 @@ export function minerMaterials() {
   if (M) return M;
   const fab = fabricTexture();
   M = {
-    skin: new THREE.MeshPhysicalMaterial({ color: 0xc98c6a, roughness: 0.55, sheen: 0.6, sheenColor: new THREE.Color(0xffc8b0), sheenRoughness: 0.5, bumpMap: skinTexture(), bumpScale: 0.6 }),
+    skin: new THREE.MeshPhysicalMaterial({ color: 0xb8805f, roughness: 0.55, sheen: 0.6, sheenColor: new THREE.Color(0xffc8b0), sheenRoughness: 0.5, bumpMap: skinTexture(), bumpScale: 0.6 }),
     dirt: new THREE.MeshStandardMaterial({ color: 0x3a2a1e, roughness: 1, transparent: true, opacity: 0.35 }),
     lip: new THREE.MeshStandardMaterial({ color: 0x9a5548, roughness: 0.45 }),
     hair: new THREE.MeshStandardMaterial({ color: 0x2e1f14, roughness: 0.85, bumpMap: fab, bumpScale: 2 }),
@@ -127,13 +154,13 @@ export function minerMaterials() {
     mouth: new THREE.MeshStandardMaterial({ color: 0x2a0d0b, roughness: 0.9 }),
     teeth: new THREE.MeshStandardMaterial({ color: 0xece6d6, roughness: 0.4 }),
     flannel: new THREE.MeshStandardMaterial({ map: flannelTexture(), roughness: 0.9, bumpMap: fab, bumpScale: 1.2 }),
-    denim: new THREE.MeshStandardMaterial({ map: denimTexture(), roughness: 0.88, bumpMap: fab, bumpScale: 1.5 }),
+    denim: new THREE.MeshStandardMaterial({ map: denimTexture(), color: 0x8c8c94, roughness: 0.88, bumpMap: fab, bumpScale: 1.5 }),
     leather: new THREE.MeshStandardMaterial({ color: 0x4a2f1c, roughness: 0.55 }),
-    glove: new THREE.MeshStandardMaterial({ color: 0x8a6440, roughness: 0.8, bumpMap: fab, bumpScale: 2 }),
+    glove: new THREE.MeshStandardMaterial({ color: 0x6e4c2e, roughness: 0.75, bumpMap: fab, bumpScale: 2 }),
     boot: new THREE.MeshStandardMaterial({ color: 0x2e2018, roughness: 0.6 }),
     sole: new THREE.MeshStandardMaterial({ color: 0x141110, roughness: 0.9 }),
     brass: new THREE.MeshStandardMaterial({ color: 0xc9953f, metalness: 1, roughness: 0.3 }),
-    hat: new THREE.MeshPhysicalMaterial({ color: 0xf2b316, roughness: 0.35, clearcoat: 0.8, clearcoatRoughness: 0.25 }),
+    hat: new THREE.MeshPhysicalMaterial({ color: 0xe2a62a, roughness: 0.5, clearcoat: 0.4, clearcoatRoughness: 0.4 }),
     hatScuff: new THREE.MeshStandardMaterial({ color: 0x6b4f1e, roughness: 0.9, transparent: true, opacity: 0.25 }),
     lampBody: new THREE.MeshStandardMaterial({ color: 0x2b2b2e, metalness: 0.7, roughness: 0.35 }),
     lens: new THREE.MeshBasicMaterial({ color: 0xfff3c4, toneMapped: false }),
@@ -265,7 +292,7 @@ function buildHead(M) {
   ridge.rotation.y = Math.PI / 2;
   ridge.scale.set(1, 0.95, 1.1);
   hat.add(ridge);
-  const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.155, 0.16, 0.012, 48), M.hat);
+  const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.145, 0.012, 48), M.hat);
   brim.scale.set(1, 1, 1.12);
   brim.position.set(0, 0.002, 0.012);
   hat.add(brim);
