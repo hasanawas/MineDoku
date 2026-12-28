@@ -100,6 +100,27 @@ jobs:
           sed -i -E "s/versionCode [0-9]+/versionCode $CODE/; s/versionName \"[^\"]*\"/versionName \"$NAME\"/" build.gradle
           grep -E "versionCode|versionName|targetSdk" build.gradle ../variables.gradle || true
           echo "VERSION_NAME=$NAME" >> "$GITHUB_ENV"
+      - name: Turn on R8 (smaller, faster app)
+        working-directory: apk/android/app
+        run: |
+          # Google Play recommends R8: it strips unused code and resources from the
+          # release build, so the app is smaller and uses less memory. Capacitor
+          # and its plugins are found by name at run time, so they are kept whole.
+          sed -i -E "s/minifyEnabled false/minifyEnabled true\n            shrinkResources true/; s/proguard-android\.txt/proguard-android-optimize.txt/" build.gradle
+          grep -q "minifyEnabled true" build.gradle || { echo "::error::Could not turn on R8 in build.gradle"; exit 1; }
+          cat >> proguard-rules.pro <<'PRO'
+
+          # Capacitor's bridge and every plugin are looked up by name from the web page.
+          -keep class com.getcapacitor.** { *; }
+          -keep @com.getcapacitor.annotation.CapacitorPlugin public class * { *; }
+          -keep class io.github.hasanawas.minedoku.** { *; }
+          -keep class com.getcapacitor.community.admob.** { *; }
+          -keep class io.capawesome.** { *; }
+          -keep class com.capacitorjs.plugins.** { *; }
+          -keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod,JavascriptInterface
+          -keepclassmembers class * { @android.webkit.JavascriptInterface <methods>; }
+          PRO
+          grep -n -A3 "release {" build.gradle
       - name: Build
         working-directory: apk/android
         run: ./gradlew bundleRelease assembleRelease --no-daemon -q
